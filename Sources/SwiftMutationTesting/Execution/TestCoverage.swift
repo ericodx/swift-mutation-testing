@@ -212,7 +212,7 @@ struct CoverageOutputParser: Sendable {
     static func testID(withoutLocation id: String) -> String? {
         let parts = id.split(separator: "/", omittingEmptySubsequences: false)
         guard parts.count >= 2 else { return nil }
-        if parts.count >= 3, parts.last.map({ $0.contains(".swift:") }) == true {
+        if parts.last.map({ $0.contains(".swift:") }) == true {
             return parts.dropLast().joined(separator: "/")
         }
         return id
