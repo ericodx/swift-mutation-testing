@@ -116,7 +116,7 @@ Scans stdout/stderr for known failure and crash patterns: the whole verdict for 
 | Framework | Pattern |
 |---|---|
 | XCTest | `Test Case '-[…]' failed` |
-| Swift Testing | `Test <name>` followed by `recorded an issue` or `failed` |
+| Swift Testing | `Test <name>` at the start of the line — after indentation and at most one status symbol (`✘`, `✗`, or the one it prints to a terminal) — followed by `recorded an issue` or `failed`; a line a test printed that mentions a failed test further in (`INFO: Test connect() failed, retrying`) names nothing, since it would otherwise stop a passing run and report its mutant killed |
 
 Swift Testing names an individual test either by its display name in quotes — `Test "a check"` — or,
 when it has none, by its function signature — `Test aCheck()`, `Test aCheck(value:)`. Both forms are

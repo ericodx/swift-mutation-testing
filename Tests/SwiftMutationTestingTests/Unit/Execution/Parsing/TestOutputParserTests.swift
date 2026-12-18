@@ -228,6 +228,23 @@ struct TestOutputParserTests {
         #expect(TestOutputParser().failingTests(in: line).isEmpty)
     }
 
+    @Test(
+        "Given a line a passing test or its code printed that mentions a failed test, when parsed, then no test is named",
+        arguments: [
+            "INFO: Test connect() failed, retrying",
+            "warning: Test \"fixture loads\" failed to clean up its folder",
+            "[db] Test fixture() recorded an issue with the schema",
+        ]
+    )
+    func doesNotNameATestForPrintedLines(line: String) {
+        #expect(TestOutputParser().failingTests(in: line).isEmpty)
+    }
+
+    @Test("Given a failure line with the symbol Swift Testing prints to a terminal, when parsed, then the test is named")
+    func namesTheTestAfterATerminalSymbol() {
+        #expect(TestOutputParser().failingTests(in: "􀢄  Test aCheck() recorded an issue at F.swift:1:1") == ["aCheck()"])
+    }
+
     @Test("Given a captured Swift Testing run, when parsed, then the mutant is killed rather than crashed")
     func parsesCapturedSwiftTestingRunAsKilled() throws {
         let output = try loadTestFixture("spm_swift_testing_failures")
