@@ -261,6 +261,46 @@ struct ProcessRunnerTests {
         #expect(ContinuousClock.now - start < .seconds(10))
     }
 
+    @Test("Given a deadline that passes before the process starts, when it runs, then it is still stopped")
+    func aDeadlinePassedBeforeTheStartStopsTheProcess() async throws {
+        let runner = Self.runnerWhoseDeadlinePassesBeforeTheStart()
+        let start = ContinuousClock.now
+
+        let result = try await runner.launchCapturing(shell("sleep 30", timeout: 0))
+
+        #expect(result.exitCode == -1)
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
+    @Test("Given a deadline that passes before an uncaptured process starts, when it runs, then it is still stopped")
+    func aDeadlinePassedBeforeAnUncapturedStartStopsTheProcess() async throws {
+        let runner = Self.runnerWhoseDeadlinePassesBeforeTheStart()
+        let start = ContinuousClock.now
+
+        let exitCode = try await runner.launch(
+            executableURL: URL(fileURLWithPath: "/bin/sleep"),
+            arguments: ["30"],
+            workingDirectoryURL: URL(fileURLWithPath: "/tmp"),
+            timeout: 0
+        )
+
+        #expect(exitCode == -1)
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
+    private static func runnerWhoseDeadlinePassesBeforeTheStart() -> ProcessRunner {
+        let fired = DispatchSemaphore(value: 0)
+        var runner = ProcessRunner(onTimeout: { pid in
+            guard pid > 0 else {
+                fired.signal()
+                return
+            }
+            kill(pid, SIGKILL)
+        })
+        runner.willStart = { _ = fired.wait(timeout: .now() + 10) }
+        return runner
+    }
+
     @Test("Given a launched process, when it runs, then it leads a process group of its own")
     func aLaunchedProcessLeadsItsOwnGroup() async throws {
         let runner = ProcessRunner(onTimeout: { _ in })
