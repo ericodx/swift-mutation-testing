@@ -38,6 +38,28 @@ struct TestCoverageTests {
         #expect(coverage.sites == ["abcd1234:9": [test]])
     }
 
+    @Test("Given records inside a top-level Swift Testing test, when parsed, then its id loses its location too")
+    func recordsInsideATopLevelSwiftTestingTestBelongToIt() {
+        let id = "PkgTests.plus()/AddTests.swift:13:2"
+        let output = [event("testStarted", id), record, event("testEnded", id)].joined(separator: "\n")
+
+        let coverage = CoverageOutputParser().parse(output)
+
+        #expect(coverage.sites == ["abcd1234:9": [TestReference(library: .swiftTesting, id: "PkgTests.plus()")]])
+    }
+
+    @Test("Given a top-level test reached a site, when its filter is built, then it selects that test's full id")
+    func filterOfATopLevelTestSelectsIt() throws {
+        let id = "PkgTests.plus()/AddTests.swift:13:2"
+        let output = [event("testStarted", id), record, event("testEnded", id)].joined(separator: "\n")
+        let test = try #require(CoverageOutputParser().parse(output).sites["abcd1234:9"]?.first)
+
+        let filter = try Regex(TestBundleInvocation.swiftTestingFilter(for: test.id))
+
+        #expect(id.contains(filter))
+        #expect(!"PkgTests.plusMore()/AddTests.swift:20:2".contains(filter))
+    }
+
     @Test("Given a record before any test and one after the last, when parsed, then the site is outside")
     func recordsOutsideEveryWindowAreOutside() {
         let other = SupportDeclarations.reachedMarker + " abcd1234:40"
@@ -99,6 +121,7 @@ struct TestCoverageTests {
     @Test("Given test ids, when the location is removed, then only a trailing file position goes")
     func testIDWithoutLocation() {
         #expect(CoverageOutputParser.testID(withoutLocation: "M.S/f()/S.swift:5:6") == "M.S/f()")
+        #expect(CoverageOutputParser.testID(withoutLocation: "M.f()/S.swift:13:2") == "M.f()")
         #expect(CoverageOutputParser.testID(withoutLocation: "M.S/f(x:)") == "M.S/f(x:)")
         #expect(CoverageOutputParser.testID(withoutLocation: "M.S") == nil)
     }
