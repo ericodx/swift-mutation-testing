@@ -89,7 +89,7 @@ actor CacheStore {
 
     func storeCoverage(_ coverage: TestCoverage) {
         guard !noCache else { return }
-        self.coverage = coverage
+        self.coverage = self.coverage?.updated(with: coverage) ?? coverage
     }
 
     func result(for key: MutantCacheKey) -> ExecutionStatus? {

@@ -76,6 +76,42 @@ struct MutantExecutorCoverageMapTests {
         #expect(await launcher.baselines == [true, true])
     }
 
+    @Test("Given a map from a run that mutated only one file, when a run mutates another, then it collects again")
+    func aMapForOtherFilesCollectsAgain() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let first = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)]])
+        _ = try await fixture.execute(launcher: first, only: ["m0", "m1"])
+        let second = CoverageLauncher(
+            sitesByTest: ["S/b()": [fixture.site(9, in: fixture.otherFile)]], killers: ["S/b()"]
+        )
+
+        let results = try await fixture.execute(launcher: second, only: ["m2"])
+
+        #expect(await second.baselines == [true])
+        #expect(results.map(\.status) == [.killed(by: "S/b()")])
+        #expect(await second.runs.map(\.filters) == [["^CoreTests\\.S\\/b\\(\\)/"]])
+    }
+
+    @Test("Given runs over other functions of one file, when a function measured first runs again, then it is reached")
+    func aFunctionMeasuredEarlierKeepsItsTests() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let first = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)], "S/b()": [fixture.site(40)]])
+        _ = try await fixture.execute(launcher: first, only: ["m0", "m1"])
+        let second = CoverageLauncher(
+            sitesByTest: ["S/a()": [fixture.site(9)], "S/b()": [fixture.site(9, in: fixture.otherFile)]]
+        )
+        _ = try await fixture.execute(launcher: second, only: ["m0", "m2"])
+        try fixture.forgetVerdicts()
+        let third = CoverageLauncher(sitesByTest: ["S/b()": [fixture.site(40)]], killers: ["S/b()"])
+
+        let results = try await fixture.execute(launcher: third, only: ["m1"])
+
+        #expect(await third.baselines == [false])
+        #expect(results.map(\.status) == [.killed(by: "S/b()")])
+    }
+
     @Test("Given --no-cache, when executed, then nothing is collected and every mutant runs as before")
     func noCacheRunsAsBefore() async throws {
         let fixture = try Fixture()
@@ -94,13 +130,15 @@ struct MutantExecutorCoverageMapTests {
     private struct Fixture {
         let directory: URL
         let sourceFile: URL
+        let otherFile: URL
         let testFile: URL
 
         init() throws {
             directory = try FileHelpers.makeTemporaryDirectory()
             sourceFile = directory.appendingPathComponent("Sources/Core/A.swift")
+            otherFile = directory.appendingPathComponent("Sources/Core/B.swift")
             testFile = directory.appendingPathComponent("Tests/CoreTests/STests.swift")
-            for file in [sourceFile, testFile] {
+            for file in [sourceFile, otherFile, testFile] {
                 try FileManager.default.createDirectory(
                     at: file.deletingLastPathComponent(), withIntermediateDirectories: true
                 )
@@ -108,13 +146,14 @@ struct MutantExecutorCoverageMapTests {
             try "func f() { let x = true }\nfunc g() { let y = true }".write(
                 to: sourceFile, atomically: true, encoding: .utf8
             )
+            try "func h() { let z = true }".write(to: otherFile, atomically: true, encoding: .utf8)
             try "@Suite struct S { @Test func a() {} @Test func b() {} }".write(
                 to: testFile, atomically: true, encoding: .utf8
             )
         }
 
-        func site(_ bodyStart: Int) -> String {
-            TestCoverage.key(suffix: SupportDeclarations.suffix(for: sourceFile.path), site: bodyStart)
+        func site(_ bodyStart: Int, in file: URL? = nil) -> String {
+            TestCoverage.key(suffix: SupportDeclarations.suffix(for: (file ?? sourceFile).path), site: bodyStart)
         }
 
         func forgetVerdicts() throws {
@@ -126,7 +165,9 @@ struct MutantExecutorCoverageMapTests {
             FileHelpers.cleanup(directory)
         }
 
-        func execute(launcher: CoverageLauncher, noCache: Bool = false) async throws -> [ExecutionResult] {
+        func execute(
+            launcher: CoverageLauncher, noCache: Bool = false, only ids: Set<String> = ["m0", "m1"]
+        ) async throws -> [ExecutionResult] {
             let mutants = [
                 makeMutantDescriptor(
                     id: "m0", filePath: sourceFile.path, utf8Offset: 19, isSchematizable: true, functionBodyStart: 9
@@ -134,16 +175,20 @@ struct MutantExecutorCoverageMapTests {
                 makeMutantDescriptor(
                     id: "m1", filePath: sourceFile.path, utf8Offset: 45, isSchematizable: true, functionBodyStart: 40
                 ),
-            ]
+                makeMutantDescriptor(
+                    id: "m2", filePath: otherFile.path, utf8Offset: 19, isSchematizable: true, functionBodyStart: 9
+                ),
+            ].filter { ids.contains($0.id) }
+            let files = [sourceFile, otherFile].filter { file in mutants.contains { $0.filePath == file.path } }
             var input = makeRunnerInput(
                 projectPath: directory.path,
                 projectType: .spm,
-                schematizedFiles: [
-                    SchematizedFile(originalPath: sourceFile.path, schematizedContent: "let x = false")
-                ],
+                schematizedFiles: files.map {
+                    SchematizedFile(originalPath: $0.path, schematizedContent: "let x = false")
+                },
                 mutants: mutants
             )
-            input.sourceHashes = ["Sources/Core/A.swift": "h1"]
+            input.sourceHashes = ["Sources/Core/A.swift": "h1", "Sources/Core/B.swift": "h2"]
             let configuration = makeRunnerConfiguration(
                 projectPath: directory.path, projectType: .spm, noCache: noCache
             )
