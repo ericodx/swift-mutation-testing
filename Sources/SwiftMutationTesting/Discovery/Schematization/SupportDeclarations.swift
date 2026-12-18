@@ -100,7 +100,8 @@ enum SupportDeclarations {
                     defer { reachedLock.unlock() }
                     if coverageSize() != reachedSize { reachedSites.removeAll(keepingCapacity: true) }
                     if reachedSites.insert(site).inserted {
-                        let line = "\(reachedMarker) \(suffix):\\(site)\\n"
+                        // A newline first: output the test left mid-line must not swallow the marker.
+                        let line = "\\n\(reachedMarker) \(suffix):\\(site)\\n"
                         line.withCString { _ = write(coverageDescriptor, $0, strlen($0)) }
                     }
                     reachedSize = coverageSize()
