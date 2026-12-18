@@ -236,13 +236,17 @@ struct BaselineProbe: Sendable {
     let launcher: any ProcessLaunching
 
     struct Probed: Sendable { var bundles: [TestBundle] = []; var filter: String?; var coverage: TestCoverage? }
-    func probeTestBundles(in sandbox: Sandbox, collectingCoverage: Bool = false) async throws -> Probed
+    func probeTestBundles(
+        in sandbox: Sandbox, collectingCoverage: Bool = false, reaching: [TestReference]? = nil
+    ) async throws -> Probed
 
     func requirePassing(_ outcome: TestRunOutcome, output: String) throws
 }
 ```
 
 Runs the unmutated suite on the SPM path before any mutant: each test bundle with each testing library, or `swift test --skip-build` (`ToolRequests.swiftTest`) when the build left no bundle. A library that reports no tests is dropped from the bundle; one that has tests must pass them, or the run ends with a `BaselineError` (the output goes to the logs directory when `--keep-logs` is set). Returns the probed bundles and the filter `TestTargetSelection` settled on; when no bundle reported any test, every bundle is kept with both libraries. With `collectingCoverage` every request is built with a `coverageDirectory` (the temporary directory) — its output captured in the file the coverage variable names, Swift Testing serialized with its event stream on stderr — and each passing output is parsed by `CoverageOutputParser` and merged into `Probed.coverage`; the `swift test` fallback collects nothing. See the probe under `TestExecutionStage` below for why it exists.
+
+With `reaching`, each bundle runs only those of its module's tests, as the mutants' own coverage runs do. `MutantExecutor.reachingTestsLeft` passes them when a stored coverage map is adopted and every mutant of the batch left to run (not cached) is schematizable, kept in the schema and either unreached or reached by known tests: each of those verdicts then comes from its reaching tests alone, so only they need to pass unmutated. Any other mutant left — one of unknown reach, an incompatible one, one the schema build excluded — keeps the whole suite, as do a run that collects coverage, `--no-cache` and the Xcode path. An incremental run with one mutant left no longer runs the whole suite before it (measured: 64 s of a 169 s run, for a 66-mutant file with 65 verdicts cached).
 
 `requirePassing` is the rule both paths apply to the unmutated run: a passing outcome returns; a timeout throws `didNotFinish`; anything else writes the output as `baseline.log` under `--keep-logs` and throws `testsFailed` with the tests the output names — or, when it names none, the test a `testsFailed` outcome carries, which on Xcode comes from the `.xcresult` bundle — and `runFailed` with the output when there is no name at all.
 

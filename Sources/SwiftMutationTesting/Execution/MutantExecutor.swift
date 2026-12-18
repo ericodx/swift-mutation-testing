@@ -314,7 +314,10 @@ struct MutantExecutor: Sendable {
         let sandbox = schema.sandbox
         let start = Date()
         do {
-            let probed = try await probeBaseline(in: sandbox, deps: deps, collects: run.splitsOnSuiteFailure)
+            let probed = try await probeBaseline(
+                in: sandbox, deps: deps, collects: run.splitsOnSuiteFailure,
+                reaching: await reachingTestsLeft(in: run)
+            )
             var context = TestExecutionContext(
                 artifact: artifact, sandbox: sandbox, pool: pool,
                 configuration: configuration,
@@ -344,8 +347,30 @@ struct MutantExecutor: Sendable {
         }
     }
 
+    /// The tests reaching the mutants of the batch left to run, when each of them will be judged by those tests
+    /// alone: none cached is incompatible or kept out of the schema, and every one has known reaching tests. The
+    /// baseline then needs only those tests to pass. `nil` when any verdict could come from another test.
+    private func reachingTestsLeft(in run: MutantRunContext) async -> [TestReference]? {
+        guard case .spm = configuration.build.projectType, !configuration.build.noCache,
+            let coverage = await run.deps.cacheStore.coverage
+        else { return nil }
+        let excluded = Set(run.schemaBuildExcluded.map(\.id))
+        var reaching: [TestReference] = []
+        for mutant in run.input.mutants where await run.deps.cacheStore.cachedResult(for: mutant) == nil {
+            switch coverage.reach(of: mutant) {
+            case .unreached where mutant.isSchematizable && !excluded.contains(mutant.id):
+                continue
+            case .tests(let tests) where mutant.isSchematizable && !excluded.contains(mutant.id):
+                reaching += tests.filter { !reaching.contains($0) }
+            default:
+                return nil
+            }
+        }
+        return reaching.isEmpty ? nil : reaching
+    }
+
     private func probeBaseline(
-        in sandbox: Sandbox, deps: ExecutionDeps, collects: Bool
+        in sandbox: Sandbox, deps: ExecutionDeps, collects: Bool, reaching: [TestReference]?
     ) async throws -> BaselineProbe.Probed {
         guard case .spm = configuration.build.projectType else {
             return BaselineProbe.Probed(filter: configuration.build.testTarget)
@@ -353,7 +378,7 @@ struct MutantExecutor: Sendable {
         let known = await deps.cacheStore.coverage
         let collecting = collects && !configuration.build.noCache && known == nil
         let probed = try await BaselineProbe(configuration: configuration, launcher: deps.launcher)
-            .probeTestBundles(in: sandbox, collectingCoverage: collecting)
+            .probeTestBundles(in: sandbox, collectingCoverage: collecting, reaching: collecting ? nil : reaching)
         if let coverage = probed.coverage, !coverage.isEmpty {
             await deps.cacheStore.storeCoverage(coverage)
         }

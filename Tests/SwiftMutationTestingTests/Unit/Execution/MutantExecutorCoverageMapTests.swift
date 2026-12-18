@@ -63,6 +63,73 @@ struct MutantExecutorCoverageMapTests {
         #expect(await launcher.runs.map(\.filters) == [["^CoreTests\\.S\\/a\\(\\)/"], ["^CoreTests\\.S\\/a\\(\\)/"]])
     }
 
+    @Test("Given one mutant left uncached, when run, then the baseline runs only the tests reaching it")
+    func theBaselineRunsOnlyTheTestsReachingTheMutantsLeft() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let launcher = CoverageLauncher(
+            sitesByTest: ["S/a()": [fixture.site(9)], "S/b()": [fixture.site(40)], "S/c()": []]
+        )
+        _ = try await fixture.execute(launcher: launcher)
+        let another = makeMutantDescriptor(
+            id: "m3", filePath: fixture.sourceFile.path, utf8Offset: 46, isSchematizable: true, functionBodyStart: 40
+        )
+
+        _ = try await fixture.execute(launcher: launcher, adding: [another])
+
+        #expect(await launcher.baselines == [true, false])
+        #expect(await launcher.baselineFilters.last == ["^CoreTests\\.S\\/b\\(\\)/"])
+    }
+
+    @Test("Given a mutant left whose reach is unknown, when run, then the baseline runs the whole suite")
+    func aMutantOfUnknownReachKeepsTheWholeBaseline() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let launcher = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)]], outside: [fixture.site(40)])
+        _ = try await fixture.execute(launcher: launcher)
+        try fixture.forgetVerdicts()
+
+        _ = try await fixture.execute(launcher: launcher)
+
+        #expect(await launcher.baselines == [true, false])
+        #expect(await launcher.baselineFilters.last == [])
+    }
+
+    @Test("Given an incompatible mutant left, when run, then the baseline runs the whole suite")
+    func anIncompatibleMutantKeepsTheWholeBaseline() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let launcher = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)], "S/b()": [fixture.site(40)]])
+        _ = try await fixture.execute(launcher: launcher)
+        try fixture.forgetVerdicts()
+        let incompatible = makeMutantDescriptor(
+            id: "m2", filePath: fixture.sourceFile.path, utf8Offset: 19, isSchematizable: false,
+            mutatedSourceContent: "func f() { let x = false }\nfunc g() { let y = true }", functionBodyStart: 9
+        )
+
+        _ = try await fixture.execute(launcher: launcher, adding: [incompatible])
+
+        #expect(await launcher.baselineFilters.dropFirst().first == [])
+    }
+
+    @Test("Given a reaching test that fails unmutated, when the narrowed baseline runs, then no mutant is killed")
+    func aReachingTestFailingUnmutatedKillsNothing() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let first = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)], "S/b()": [fixture.site(40)]])
+        _ = try await fixture.execute(launcher: first)
+        try fixture.forgetVerdicts()
+        let second = CoverageLauncher(
+            sitesByTest: ["S/a()": [fixture.site(9)], "S/b()": [fixture.site(40)]], killers: ["S/a()"],
+            failingUnmutated: ["S/a()"]
+        )
+
+        let results = try? await fixture.execute(launcher: second)
+
+        #expect(await second.baselineFilters.first?.isEmpty == false)
+        #expect(results?.contains { $0.status.isKill } != true)
+    }
+
     @Test("Given a map from an earlier run, when a test file changed, then the baseline is collected again")
     func aChangedTestFileCollectsAgain() async throws {
         let fixture = try Fixture()
@@ -126,15 +193,17 @@ struct MutantExecutorCoverageMapTests {
             FileHelpers.cleanup(directory)
         }
 
-        func execute(launcher: CoverageLauncher, noCache: Bool = false) async throws -> [ExecutionResult] {
-            let mutants = [
+        func execute(
+            launcher: CoverageLauncher, noCache: Bool = false, adding extra: [MutantDescriptor] = []
+        ) async throws -> [ExecutionResult] {
+            let mutants = extra + [
                 makeMutantDescriptor(
                     id: "m0", filePath: sourceFile.path, utf8Offset: 19, isSchematizable: true, functionBodyStart: 9
                 ),
                 makeMutantDescriptor(
                     id: "m1", filePath: sourceFile.path, utf8Offset: 45, isSchematizable: true, functionBodyStart: 40
                 ),
-            ]
+            ].sorted { $0.id < $1.id }
             var input = makeRunnerInput(
                 projectPath: directory.path,
                 projectType: .spm,
