@@ -221,6 +221,46 @@ struct ProcessRunnerTests {
         #expect(!FileManager.default.fileExists(atPath: marker))
     }
 
+    @Test("Given a capturing run cancelled while its process runs, when it ends, then it is cancelled, not timed out")
+    func aCapturingRunCancelledMidwayIsCancelled() async throws {
+        let runner = ProcessRunner(onTimeout: { pid in
+            guard pid > 0 else { return }
+            kill(pid, SIGKILL)
+        })
+        let request = shell("sleep 30", timeout: 60)
+        let start = ContinuousClock.now
+
+        let task = Task { try await runner.launchCapturing(request) }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
+    @Test("Given a run cancelled while its process runs, when it ends, then it is cancelled, not timed out")
+    func aRunCancelledMidwayIsCancelled() async throws {
+        let runner = ProcessRunner(onTimeout: { pid in
+            guard pid > 0 else { return }
+            kill(pid, SIGKILL)
+        })
+        let start = ContinuousClock.now
+
+        let task = Task {
+            try await runner.launch(
+                executableURL: URL(fileURLWithPath: "/bin/sleep"),
+                arguments: ["30"],
+                workingDirectoryURL: URL(fileURLWithPath: "/tmp"),
+                timeout: 60
+            )
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        task.cancel()
+
+        await #expect(throws: CancellationError.self) { try await task.value }
+        #expect(ContinuousClock.now - start < .seconds(10))
+    }
+
     @Test("Given a launched process, when it runs, then it leads a process group of its own")
     func aLaunchedProcessLeadsItsOwnGroup() async throws {
         let runner = ProcessRunner(onTimeout: { _ in })
@@ -265,12 +305,14 @@ struct ProcessRunnerTests {
         runner.isCancelled = { true }
         let start = ContinuousClock.now
 
-        _ = try await runner.launch(
-            executableURL: URL(fileURLWithPath: "/bin/sleep"),
-            arguments: ["30"],
-            workingDirectoryURL: URL(fileURLWithPath: "/tmp"),
-            timeout: 60
-        )
+        await #expect(throws: CancellationError.self) {
+            try await runner.launch(
+                executableURL: URL(fileURLWithPath: "/bin/sleep"),
+                arguments: ["30"],
+                workingDirectoryURL: URL(fileURLWithPath: "/tmp"),
+                timeout: 60
+            )
+        }
 
         #expect(stopped.withLock { $0 }.count == 1)
         #expect(stopped.withLock { $0 }.allSatisfy { $0 > 0 })
