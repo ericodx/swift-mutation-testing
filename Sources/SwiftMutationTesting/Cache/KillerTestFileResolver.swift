@@ -10,26 +10,41 @@ struct KillerTestFileResolver: Sendable {
         self.testFilePaths = testFilePaths
         self.projectPath = projectPath
 
-        var functions: [String: String] = [:]
-        var titles: [String: String] = [:]
+        var functions = FilesByName()
+        var titles = FilesByName()
         for path in testFilePaths {
             guard let content = read(path) else { continue }
-            for name in Self.declaredFunctions(in: content) where functions[name] == nil {
-                functions[name] = path
+            for name in Self.declaredFunctions(in: content) {
+                functions.add(name, in: path)
             }
-            for title in Self.testTitles(in: content) where titles[title] == nil {
-                titles[title] = path
+            for title in Self.testTitles(in: content) {
+                titles.add(title, in: path)
             }
         }
         fileByFunction = functions
         fileByTitle = titles
     }
 
+    /// Each name with the one file that declares it; a name two files declare names no file, so a verdict it killed
+    /// is retested when any test file changes instead of when the wrong one does.
+    private struct FilesByName: Sendable {
+        private var files: [String: String] = [:]
+        private var ambiguous: Set<String> = []
+
+        mutating func add(_ name: String, in path: String) {
+            if let known = files[name], known != path { ambiguous.insert(name) } else { files[name] = path }
+        }
+
+        func contains(_ name: String) -> Bool { files[name] != nil }
+
+        subscript(name: String) -> String? { ambiguous.contains(name) ? nil : files[name] }
+    }
+
     let testFilePaths: [String]
 
     private let projectPath: String
-    private let fileByFunction: [String: String]
-    private let fileByTitle: [String: String]
+    private let fileByFunction: FilesByName
+    private let fileByTitle: FilesByName
 
     func resolve(testName: String) -> String? {
         guard let path = resolveXCTestClassName(testName) ?? resolveSwiftTestingFunctionName(testName) else {
@@ -51,14 +66,15 @@ struct KillerTestFileResolver: Sendable {
         }
 
         let fileName = "\(className).swift"
-        return testFilePaths.first { $0.hasSuffix("/\(fileName)") || $0 == fileName }
+        let matching = testFilePaths.filter { $0.hasSuffix("/\(fileName)") || $0 == fileName }
+        return matching.count == 1 ? matching[0] : nil
     }
 
     private func resolveSwiftTestingFunctionName(_ testName: String) -> String? {
         guard let name = testName.split(separator: "/").last.map(String.init) else { return nil }
 
         let baseName = name.firstIndex(of: "(").map { String(name[..<$0]) } ?? name
-        return fileByFunction[baseName] ?? fileByTitle[name]
+        return fileByFunction.contains(baseName) ? fileByFunction[baseName] : fileByTitle[name]
     }
 
     static func declaredFunctions(in content: String) -> [String] {
