@@ -299,8 +299,12 @@ struct TestExecutionStage: Sendable {
         let activationFile: String
         var reaching: [TestReference]?
 
+        /// The reaching tests a bundle is asked for: those of its module, and every test whose module names no
+        /// bundle — a target whose name is no Swift identifier (`My-Tests.xctest` holds module `My_Tests`), an
+        /// XCTest class with an Objective-C name. Asked of a bundle without it, a test filter selects nothing.
         func reaching(in bundle: TestBundle) -> [TestReference]? {
-            reaching?.filter { $0.module == bundle.name }
+            let names = Set(bundles.map(\.name))
+            return reaching?.filter { $0.module == bundle.name || !names.contains($0.module ?? "") }
         }
     }
 

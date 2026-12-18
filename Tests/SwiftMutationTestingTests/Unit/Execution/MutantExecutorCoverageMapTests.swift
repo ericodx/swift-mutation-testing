@@ -76,6 +76,20 @@ struct MutantExecutorCoverageMapTests {
         #expect(await launcher.baselines == [true, true])
     }
 
+    @Test("Given a test target whose module name differs from its bundle, when executed, then its reaching tests run")
+    func reachingTestsOfARenamedModuleRun() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let launcher = CoverageLauncher(
+            sitesByTest: ["S/a()": [fixture.site(9)]], killers: ["S/a()"], bundle: "Core-Tests", module: "Core_Tests"
+        )
+
+        let results = try await fixture.execute(launcher: launcher)
+
+        #expect(results.first?.status == .killed(by: "S/a()"))
+        #expect(await launcher.runs.first?.filters == ["^Core_Tests\\.S\\/a\\(\\)/"])
+    }
+
     @Test("Given --no-cache, when executed, then nothing is collected and every mutant runs as before")
     func noCacheRunsAsBefore() async throws {
         let fixture = try Fixture()

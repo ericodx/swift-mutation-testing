@@ -10,13 +10,23 @@ actor CoverageLauncher: ProcessLaunching {
 
     static let bundle = "CoreTests"
 
+    /// The bundle's file name, and the module its tests' ids start with: they differ for a target whose name is not
+    /// a Swift identifier (`Core-Tests.xctest` holds module `Core_Tests`).
+    private let bundle: String
+    private let module: String
+
     private let sitesByTest: [String: [String]]
     private let outside: [String]
     private let killers: Set<String>
     private(set) var runs: [Run] = []
     private(set) var baselines: [Bool] = []
 
-    init(sitesByTest: [String: [String]], outside: [String] = [], killers: Set<String> = []) {
+    init(
+        sitesByTest: [String: [String]], outside: [String] = [], killers: Set<String> = [],
+        bundle: String = CoverageLauncher.bundle, module: String? = nil
+    ) {
+        self.bundle = bundle
+        self.module = module ?? bundle
         self.sitesByTest = sitesByTest
         self.outside = outside
         self.killers = killers
@@ -37,9 +47,9 @@ actor CoverageLauncher: ProcessLaunching {
         request.recordActivation()
         if request.arguments.first == "build" {
             let macOS = request.workingDirectoryURL
-                .appendingPathComponent(".build/out/Products/Debug/\(Self.bundle).xctest/Contents/MacOS")
+                .appendingPathComponent(".build/out/Products/Debug/\(bundle).xctest/Contents/MacOS")
             try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
-            FileManager.default.createFile(atPath: macOS.appendingPathComponent(Self.bundle).path, contents: Data())
+            FileManager.default.createFile(atPath: macOS.appendingPathComponent(bundle).path, contents: Data())
             return (0, "")
         }
 
@@ -64,7 +74,7 @@ actor CoverageLauncher: ProcessLaunching {
             filters.isEmpty
             ? Array(sitesByTest.keys)
             : sitesByTest.keys.filter { test in
-                filters.contains { TestBundleInvocation.swiftTestingFilter(for: "\(Self.bundle).\(test)") == $0 }
+                filters.contains { TestBundleInvocation.swiftTestingFilter(for: "\(module).\(test)") == $0 }
             }
         if let killer = selected.sorted().first(where: { killers.contains($0) }) {
             return (1, "✘ Test \"\(killer)\" failed after 0.001 seconds with 1 issue.")
@@ -75,7 +85,7 @@ actor CoverageLauncher: ProcessLaunching {
     private func collectedOutput() -> String {
         var lines = outside.map { "\(SupportDeclarations.reachedMarker) \($0)" }
         for (test, sites) in sitesByTest.sorted(by: { $0.key < $1.key }) {
-            let id = "\(Self.bundle).\(test)/File.swift:1:1"
+            let id = "\(module).\(test)/File.swift:1:1"
             lines.append(event("testStarted", id))
             lines += sites.map { "\(SupportDeclarations.reachedMarker) \($0)" }
             lines.append(event("testEnded", id))
