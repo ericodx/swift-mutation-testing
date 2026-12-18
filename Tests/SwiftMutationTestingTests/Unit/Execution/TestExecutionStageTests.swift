@@ -567,6 +567,45 @@ struct TestExecutionStageTests {
         #expect(reportedForM3.count == 1)
     }
 
+    @Test("Given one mutant to measure, when it times out, then it ran once, at the plain timeout")
+    func aLoneMutantThatTimesOutRunsOnceAtThePlainTimeout() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let launcher = TimeoutUnderLoadLauncher(timesOutFirst: [], alwaysTimesOut: ["m0"])
+        let (stage, context, _) = try await makeLoadFixture(
+            in: dir, launcher: launcher, reporter: MockProgressReporter()
+        )
+        let mutant = makeMutantDescriptor(id: "m0", isSchematizable: true)
+
+        let results = try await stage.execute(mutants: [mutant], in: context)
+
+        #expect(results.map(\.status) == [.timeout])
+        let timeouts = await launcher.timeouts["m0"] ?? []
+        #expect(timeouts.count == 1)
+        #expect(timeouts.allSatisfy { $0 > 29 && $0 <= 30 })
+    }
+
+    @Test("Given every other mutant cached, when the one left times out, then it ran once, at the plain timeout")
+    func theOnlyMutantLeftToMeasureRunsOnceAtThePlainTimeout() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let launcher = TimeoutUnderLoadLauncher(timesOutFirst: [], alwaysTimesOut: ["m3"])
+        let (stage, context, deps) = try await makeLoadFixture(
+            in: dir, launcher: launcher, reporter: MockProgressReporter()
+        )
+        let mutants = (0 ..< 4).map { makeMutantDescriptor(id: "m\($0)", utf8Offset: $0, isSchematizable: true) }
+        for mutant in mutants.dropLast() {
+            await deps.cacheStore.store(status: .survived, for: MutantCacheKey.make(for: mutant))
+        }
+
+        let results = try await stage.execute(mutants: mutants, in: context)
+
+        #expect(results.first { $0.descriptor.id == "m3" }?.status == .timeout)
+        let timeouts = await launcher.timeouts["m3"] ?? []
+        #expect(timeouts.count == 1)
+        #expect(timeouts.allSatisfy { $0 > 29 && $0 <= 30 })
+    }
+
     @Test("Given a cached mutant, when the pass runs, then it is neither run nor retried")
     func cachedMutantIsNotRetried() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
