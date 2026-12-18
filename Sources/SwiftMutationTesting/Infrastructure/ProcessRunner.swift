@@ -17,6 +17,7 @@ struct ProcessRunner: Sendable {
     private struct StopFlags {
         let killedByUs: KilledByUsFlag
         let stoppedByRule: KilledByUsFlag
+        let cancelled: KilledByUsFlag
     }
 
     private static let pollInterval: Duration = .milliseconds(100)
@@ -52,10 +53,11 @@ struct ProcessRunner: Sendable {
         process.standardError = FileHandle.nullDevice
 
         let killedByUs = KilledByUsFlag()
+        let cancelled = KilledByUsFlag()
 
-        return try await awaitTermination(of: process, killedByUs: killedByUs) { continuation in
+        return try await awaitTermination(of: process, cancelled: cancelled) { continuation in
             self.startProcess(
-                process, killedByUs: killedByUs, timeout: timeout,
+                process, killedByUs: killedByUs, cancelled: cancelled, timeout: timeout,
                 continuation: continuation
             )
         }
@@ -89,13 +91,14 @@ struct ProcessRunner: Sendable {
         process.standardOutput = fileHandle
         process.standardError = request.discardsStandardError ? FileHandle.nullDevice : fileHandle
 
-        let killedByUs = KilledByUsFlag()
-        let stoppedByRule = KilledByUsFlag()
+        let flags = StopFlags(
+            killedByUs: KilledByUsFlag(), stoppedByRule: KilledByUsFlag(), cancelled: KilledByUsFlag()
+        )
 
-        return try await awaitTermination(of: process, killedByUs: killedByUs) { continuation in
+        return try await awaitTermination(of: process, cancelled: flags.cancelled) { continuation in
             self.startCapturingProcess(
                 process, request: request,
-                flags: StopFlags(killedByUs: killedByUs, stoppedByRule: stoppedByRule),
+                flags: flags,
                 capture: CaptureTarget(fileHandle: fileHandle, tempURL: tempURL),
                 continuation: continuation
             )
@@ -104,13 +107,13 @@ struct ProcessRunner: Sendable {
 
     private func awaitTermination<Result: Sendable>(
         of process: Process,
-        killedByUs: KilledByUsFlag,
+        cancelled: KilledByUsFlag,
         start: (CheckedContinuation<Result, any Error>) -> Void
     ) async throws -> Result {
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation(start)
         } onCancel: {
-            killedByUs.mark()
+            cancelled.mark()
             onTimeout(process.processIdentifier)
         }
     }
@@ -118,6 +121,7 @@ struct ProcessRunner: Sendable {
     private func startProcess(
         _ process: Process,
         killedByUs: KilledByUsFlag,
+        cancelled: KilledByUsFlag,
         timeout: Double,
         continuation: CheckedContinuation<Int32, any Error>
     ) {
@@ -127,7 +131,7 @@ struct ProcessRunner: Sendable {
             onTimeout(process.processIdentifier)
         }
 
-        run(process, timeoutTask: timeoutTask, continuation: continuation) { terminated in
+        run(process, timeoutTask: timeoutTask, cancelled: cancelled, continuation: continuation) { terminated in
             killedByUs.value ? -1 : terminated.terminationStatus
         }
     }
@@ -171,7 +175,8 @@ struct ProcessRunner: Sendable {
             try? FileManager.default.removeItem(at: capture.tempURL)
         }
         run(
-            process, timeoutTask: timeoutTask, continuation: continuation, onLaunchFailure: discardCapture
+            process, timeoutTask: timeoutTask, cancelled: flags.cancelled, continuation: continuation,
+            onLaunchFailure: discardCapture
         ) { terminated in
             capture.fileHandle.closeFile()
             let output = (try? readCapturedOutput(capture.tempURL)) ?? ""
@@ -189,6 +194,7 @@ struct ProcessRunner: Sendable {
     private func run<Result: Sendable>(
         _ process: Process,
         timeoutTask: Task<Void, any Error>,
+        cancelled: KilledByUsFlag,
         continuation: CheckedContinuation<Result, any Error>,
         onLaunchFailure: () -> Void = {},
         result: @escaping @Sendable (Process) -> Result
@@ -197,7 +203,14 @@ struct ProcessRunner: Sendable {
             processGroups.deregister(terminated.processIdentifier)
             timeoutTask.cancel()
             postTerminationCleanup?(terminated.processIdentifier)
-            continuation.resume(returning: result(terminated))
+            let finished = result(terminated)
+            // A process stopped because its task was cancelled did not time out: reporting the -1 a timeout reports
+            // would record a verdict for a mutant whose tests never finished.
+            if cancelled.value {
+                continuation.resume(throwing: CancellationError())
+            } else {
+                continuation.resume(returning: finished)
+            }
         }
 
         do {
@@ -206,6 +219,7 @@ struct ProcessRunner: Sendable {
             Self.checkOwnGroup(process.processIdentifier)
             track(process)
             if isCancelled() {
+                cancelled.mark()
                 onTimeout(process.processIdentifier)
             }
         } catch {
