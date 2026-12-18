@@ -10,7 +10,10 @@ struct BaselineProbe: Sendable {
         var coverage: TestCoverage?
     }
 
-    func probeTestBundles(in sandbox: Sandbox, collectingCoverage: Bool = false) async throws -> Probed {
+    /// With `reaching`, each bundle runs only those of its module's tests, as the mutants' own runs do.
+    func probeTestBundles(
+        in sandbox: Sandbox, collectingCoverage: Bool = false, reaching: [TestReference]? = nil
+    ) async throws -> Probed {
         let selection = TestTargetSelection.make(
             target: configuration.build.testTarget, bundleURLs: TestBundleInvocation.bundleURLs(in: sandbox)
         )
@@ -25,7 +28,8 @@ struct BaselineProbe: Sendable {
 
         for url in urls {
             let libraries = try await probeLibraries(
-                of: url, in: sandbox, filter: selection.filter, coverage: &probed.coverage
+                of: url, in: sandbox, filter: selection.filter, coverage: &probed.coverage,
+                reaching: reaching.map { tests in tests.filter { $0.module == Self.module(of: url) } }
             )
             if !libraries.isEmpty {
                 probed.bundles.append(TestBundle(url: url, libraries: libraries))
@@ -38,11 +42,16 @@ struct BaselineProbe: Sendable {
         return probed
     }
 
+    private static func module(of bundleURL: URL) -> String {
+        TestBundle(url: bundleURL, libraries: []).name
+    }
+
     private func probeLibraries(
         of bundleURL: URL,
         in sandbox: Sandbox,
         filter: String?,
-        coverage: inout TestCoverage?
+        coverage: inout TestCoverage?,
+        reaching: [TestReference]?
     ) async throws -> Set<TestingFramework> {
         let invocation = TestBundleInvocation(bundleURL: bundleURL, framework: configuration.build.testingFramework)
         var present: Set<TestingFramework> = []
@@ -56,6 +65,7 @@ struct BaselineProbe: Sendable {
                 options: TestBundleInvocation.Options(
                     libraries: [library],
                     stoppingAtFirstFailure: false,
+                    reaching: reaching,
                     coverageDirectory: coverage == nil ? nil : FileManager.default.temporaryDirectory
                 )
             )

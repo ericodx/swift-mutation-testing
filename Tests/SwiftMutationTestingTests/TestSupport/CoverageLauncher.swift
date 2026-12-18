@@ -9,17 +9,25 @@ actor CoverageLauncher: ProcessLaunching {
     }
 
     static let bundle = "CoreTests"
+    private static let passed = "✔ Test run with 2 tests in 1 suite passed after 0.1 seconds."
 
     private let sitesByTest: [String: [String]]
     private let outside: [String]
     private let killers: Set<String>
     private(set) var runs: [Run] = []
     private(set) var baselines: [Bool] = []
+    /// The test filters of each baseline launch: empty for the whole suite.
+    private(set) var baselineFilters: [[String]] = []
+    private let failingUnmutated: Set<String>
 
-    init(sitesByTest: [String: [String]], outside: [String] = [], killers: Set<String> = []) {
+    init(
+        sitesByTest: [String: [String]], outside: [String] = [], killers: Set<String> = [],
+        failingUnmutated: Set<String> = []
+    ) {
         self.sitesByTest = sitesByTest
         self.outside = outside
         self.killers = killers
+        self.failingUnmutated = failingUnmutated
     }
 
     func launch(
@@ -53,19 +61,24 @@ actor CoverageLauncher: ProcessLaunching {
         let arguments = request.arguments
         let filters = arguments.enumerated().filter { $1 == "--filter" }.map { arguments[$0.offset + 1] }
 
-        if mutantID.isEmpty {
-            let collecting = request.additionalEnvironment[SupportDeclarations.coverageEnvironmentVariable] != nil
-            baselines.append(collecting)
-            return (0, collecting ? collectedOutput() : "✔ Test run with 2 tests in 1 suite passed after 0.1 seconds.")
-        }
-
-        runs.append(Run(mutantID: mutantID, filters: filters))
         let selected =
             filters.isEmpty
             ? Array(sitesByTest.keys)
             : sitesByTest.keys.filter { test in
                 filters.contains { TestBundleInvocation.swiftTestingFilter(for: "\(Self.bundle).\(test)") == $0 }
             }
+
+        if mutantID.isEmpty {
+            let collecting = request.additionalEnvironment[SupportDeclarations.coverageEnvironmentVariable] != nil
+            baselines.append(collecting)
+            baselineFilters.append(filters)
+            if let failing = selected.sorted().first(where: { failingUnmutated.contains($0) }) {
+                return (1, "✘ Test \"\(failing)\" failed after 0.001 seconds with 1 issue.")
+            }
+            return (0, collecting ? collectedOutput() : Self.passed)
+        }
+
+        runs.append(Run(mutantID: mutantID, filters: filters))
         if let killer = selected.sorted().first(where: { killers.contains($0) }) {
             return (1, "✘ Test \"\(killer)\" failed after 0.001 seconds with 1 issue.")
         }
