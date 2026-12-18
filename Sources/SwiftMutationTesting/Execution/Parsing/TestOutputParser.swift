@@ -72,10 +72,21 @@ struct TestOutputParser: Sendable {
     }
 
     private func extractSwiftTestingFailure(from line: String) -> String? {
-        guard let marker = line.range(of: "Test ")?.upperBound else { return nil }
-        guard let (name, remainder) = splitTestName(in: line[marker...]) else { return nil }
+        guard let rest = Self.afterTestKeyword(in: line) else { return nil }
+        guard let (name, remainder) = splitTestName(in: rest) else { return nil }
 
         return describesFailure(remainder) ? name : nil
+    }
+
+    /// The text after `Test ` when the line starts with it, after indentation and at most one status symbol
+    /// (`✘`, `✗`, or the symbol Swift Testing prints to a terminal): a line a test printed that mentions a test
+    /// further in is not Swift Testing's.
+    private static func afterTestKeyword(in line: String) -> Substring? {
+        var rest = line.drop(while: { $0 == " " || $0 == "\t" })
+        if !rest.hasPrefix("Test "), let symbol = rest.first, !symbol.isLetter, !symbol.isNumber {
+            rest = rest.dropFirst().drop(while: { $0 == " " })
+        }
+        return rest.hasPrefix("Test ") ? rest.dropFirst("Test ".count) : nil
     }
 
     private func splitTestName(in text: Substring) -> (name: String, remainder: Substring)? {
