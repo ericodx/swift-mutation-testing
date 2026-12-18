@@ -21,7 +21,7 @@ actor CacheStore {
     }
 
     static let directoryName = ".swift-mutation-testing-cache"
-    static let formatVersion = 5
+    static let formatVersion = 6
     static let journalName = "journal.jsonl"
 
     private let storePath: String
@@ -87,7 +87,7 @@ actor CacheStore {
 
     func storeCoverage(_ coverage: TestCoverage) {
         guard !noCache else { return }
-        self.coverage = coverage
+        self.coverage = self.coverage?.updated(with: coverage) ?? coverage
     }
 
     func result(for key: MutantCacheKey) -> ExecutionStatus? {

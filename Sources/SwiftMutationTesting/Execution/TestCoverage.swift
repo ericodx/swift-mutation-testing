@@ -14,8 +14,31 @@ struct TestReference: Hashable, Sendable, Codable {
 struct TestCoverage: Sendable, Codable, Equatable {
     var sites: [String: [TestReference]] = [:]
     var outside: Set<String> = []
+    /// The sites whose reach the collection measured: the functions that had a `reached` call compiled in, the
+    /// ones with mutants in that run. The map says nothing about any other function.
+    var measured: Set<String> = []
 
     var isEmpty: Bool { sites.isEmpty && outside.isEmpty }
+
+    static func sites(of mutants: [MutantDescriptor]) -> Set<String> {
+        Set(mutants.filter(\.isSchematizable).compactMap { key(for: $0) })
+    }
+
+    func covers(_ keys: Set<String>) -> Bool {
+        keys.isSubset(of: measured)
+    }
+
+    /// This map with the sites `newer` measured taken from `newer`, and every other site kept.
+    func updated(with newer: TestCoverage) -> TestCoverage {
+        var updated = TestCoverage(
+            sites: sites.filter { !newer.measured.contains($0.key) },
+            outside: outside.subtracting(newer.measured),
+            measured: measured.union(newer.measured)
+        )
+        updated.sites.merge(newer.sites) { $1 }
+        updated.outside.formUnion(newer.outside)
+        return updated
+    }
 
     static func key(for mutant: MutantDescriptor) -> String? {
         mutant.functionBodyStart.map { key(suffix: SupportDeclarations.suffix(for: mutant.filePath), site: $0) }
@@ -32,7 +55,7 @@ struct TestCoverage: Sendable, Codable, Equatable {
     }
 
     func reach(of mutant: MutantDescriptor) -> Reach {
-        guard let key = Self.key(for: mutant) else { return .unknown }
+        guard let key = Self.key(for: mutant), measured.contains(key) else { return .unknown }
         if outside.contains(key) { return .unknown }
         guard let tests = sites[key] else { return .unreached }
         return .tests(tests)
@@ -41,6 +64,7 @@ struct TestCoverage: Sendable, Codable, Equatable {
     mutating func merge(_ other: TestCoverage) {
         sites.merge(other.sites) { Array(Set($0 + $1)).sorted { $0.id < $1.id } }
         outside.formUnion(other.outside)
+        measured.formUnion(other.measured)
     }
 
     func resolvingTargets(identifiers: [String], targets: Set<String>) -> TestCoverage {
