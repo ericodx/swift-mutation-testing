@@ -314,7 +314,11 @@ struct MutantExecutor: Sendable {
         let sandbox = schema.sandbox
         let start = Date()
         do {
-            let probed = try await probeBaseline(in: sandbox, deps: deps, collects: run.splitsOnSuiteFailure)
+            let excluded = Set(run.schemaBuildExcluded.map(\.id))
+            let instrumented = TestCoverage.sites(of: run.input.mutants.filter { !excluded.contains($0.id) })
+            let probed = try await probeBaseline(
+                in: sandbox, deps: deps, collects: run.splitsOnSuiteFailure, instrumented: instrumented
+            )
             var context = TestExecutionContext(
                 artifact: artifact, sandbox: sandbox, pool: pool,
                 configuration: configuration,
@@ -324,12 +328,15 @@ struct MutantExecutor: Sendable {
                 coverage: await deps.cacheStore.coverage
             )
             if case .xcode = configuration.build.projectType {
-                let collecting = run.splitsOnSuiteFailure && !configuration.build.noCache && context.coverage == nil
+                let collecting =
+                    run.splitsOnSuiteFailure && !configuration.build.noCache
+                    && !(context.coverage?.covers(instrumented) ?? false)
                 let collected = try await TestExecutionStage(deps: deps)
                     .requireXcodeBaselineToPass(in: context, collectingCoverage: collecting)
-                if let collected, !collected.isEmpty {
+                if var collected, !collected.isEmpty {
+                    collected.measured = instrumented
                     await deps.cacheStore.storeCoverage(collected)
-                    context.coverage = collected
+                    context.coverage = await deps.cacheStore.coverage
                 }
             }
             await deps.timings.record(.baseline, start: start)
@@ -345,16 +352,17 @@ struct MutantExecutor: Sendable {
     }
 
     private func probeBaseline(
-        in sandbox: Sandbox, deps: ExecutionDeps, collects: Bool
+        in sandbox: Sandbox, deps: ExecutionDeps, collects: Bool, instrumented: Set<String>
     ) async throws -> BaselineProbe.Probed {
         guard case .spm = configuration.build.projectType else {
             return BaselineProbe.Probed(filter: configuration.build.testTarget)
         }
         let known = await deps.cacheStore.coverage
-        let collecting = collects && !configuration.build.noCache && known == nil
+        let collecting = collects && !configuration.build.noCache && !(known?.covers(instrumented) ?? false)
         let probed = try await BaselineProbe(configuration: configuration, launcher: deps.launcher)
             .probeTestBundles(in: sandbox, collectingCoverage: collecting)
-        if let coverage = probed.coverage, !coverage.isEmpty {
+        if var coverage = probed.coverage, !coverage.isEmpty {
+            coverage.measured = instrumented
             await deps.cacheStore.storeCoverage(coverage)
         }
         return probed

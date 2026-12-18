@@ -68,13 +68,50 @@ struct TestCoverageTests {
         let test = TestReference(library: .xctest, id: "PkgTests.ATests/testA")
         let coverage = TestCoverage(
             sites: [TestCoverage.key(suffix: suffix, site: 9): [test], TestCoverage.key(suffix: suffix, site: 40): []],
-            outside: [TestCoverage.key(suffix: suffix, site: 40)]
+            outside: [TestCoverage.key(suffix: suffix, site: 40)],
+            measured: Set([9, 40, 70].map { TestCoverage.key(suffix: suffix, site: $0) })
         )
 
         #expect(coverage.reach(of: makeMutantDescriptor(filePath: path, functionBodyStart: 9)) == .tests([test]))
         #expect(coverage.reach(of: makeMutantDescriptor(filePath: path, functionBodyStart: 40)) == .unknown)
         #expect(coverage.reach(of: makeMutantDescriptor(filePath: path, functionBodyStart: 70)) == .unreached)
         #expect(coverage.reach(of: makeMutantDescriptor(filePath: path)) == .unknown)
+    }
+
+    @Test("Given a map that never measured a function, when a mutant in it is placed, then its reach is unknown")
+    func aFunctionTheMapNeverMeasuredIsUnknown() {
+        let suffix = SupportDeclarations.suffix(for: "/p/Sources/A.swift")
+        let test = TestReference(library: .swiftTesting, id: "PkgTests.S/a()")
+        let coverage = TestCoverage(
+            sites: [TestCoverage.key(suffix: suffix, site: 9): [test]],
+            measured: [TestCoverage.key(suffix: suffix, site: 9), TestCoverage.key(suffix: suffix, site: 40)]
+        )
+
+        let path = "/p/Sources/A.swift"
+        #expect(coverage.reach(of: makeMutantDescriptor(filePath: path, functionBodyStart: 40)) == .unreached)
+        #expect(coverage.reach(of: makeMutantDescriptor(filePath: path, functionBodyStart: 70)) == .unknown)
+        #expect(
+            coverage.reach(of: makeMutantDescriptor(filePath: "/p/Sources/B.swift", functionBodyStart: 9)) == .unknown
+        )
+    }
+
+    @Test("Given a map, when updated with a newer one, then the functions it measured are replaced, others kept")
+    func updatingReplacesOnlyTheNewlyMeasuredFunctions() {
+        let a = TestReference(library: .swiftTesting, id: "PkgTests.S/a()")
+        let b = TestReference(library: .swiftTesting, id: "PkgTests.S/b()")
+        let older = TestCoverage(
+            sites: ["aa:1": [a], "aa:5": [a], "bb:1": [a], "bb:2": []], outside: ["aa:5", "bb:2"],
+            measured: ["aa:1", "aa:5", "bb:1", "bb:2"]
+        )
+        let newer = TestCoverage(
+            sites: ["bb:1": [b], "cc:3": [b]], outside: ["cc:3"], measured: ["bb:1", "bb:2", "cc:3"]
+        )
+
+        let updated = older.updated(with: newer)
+
+        #expect(updated.sites == ["aa:1": [a], "aa:5": [a], "bb:1": [b], "cc:3": [b]])
+        #expect(updated.outside == ["aa:5", "cc:3"])
+        #expect(updated.measured == ["aa:1", "aa:5", "bb:1", "bb:2", "cc:3"])
     }
 
     @Test("Given two maps, when merged, then their tests are joined without duplicates and outside sites kept")

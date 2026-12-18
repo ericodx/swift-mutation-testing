@@ -758,8 +758,8 @@ struct CacheStoreTests {
         #expect(await store.activated(for: key) == nil)
     }
 
-    @Test("Given timeouts kept for their durations without a verdict, when checked, then the version is 5")
-    func formatVersionIsFive() {
-        #expect(CacheStore.formatVersion == 5)
+    @Test("Given coverage maps that record which files they instrumented, when checked, then the version is 6")
+    func formatVersionIsSix() {
+        #expect(CacheStore.formatVersion == 6)
     }
 }
