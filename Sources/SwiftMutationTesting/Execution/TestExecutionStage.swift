@@ -300,7 +300,8 @@ struct TestExecutionStage: Sendable {
         var reaching: [TestReference]?
 
         func reaching(in bundle: TestBundle) -> [TestReference]? {
-            reaching?.filter { $0.module == bundle.name }
+            let names = Set(bundles.map(\.name))
+            return reaching?.filter { $0.module == bundle.name || !names.contains($0.module ?? "") }
         }
     }
 
