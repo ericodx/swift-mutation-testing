@@ -54,6 +54,10 @@ flowchart TD
 
 Groups are processed in reverse `bodyStartOffset` order so that a replacement only moves offsets after its start, which is what `Edits` relies on.
 
+`Edits` maps both ends of a mutation. A getter's ternary can choose between two closures whose bodies have
+already grown into switches. Swapping the branches replaces the whole rewritten ternary in that case. The
+getter's `default` keeps both switches, each recording its own original UTF-8 offset.
+
 **Generated switch structure**, for a body of statements:
 
 ```swift
@@ -141,7 +145,17 @@ Walks the AST (`.sourceAccurate`) and records a `FunctionBodyScope`, with its `F
 - `DeinitializerDeclSyntax`
 - `AccessorDeclSyntax`
 
-A declaration without a body records nothing. The visitor answers no lookup itself: `functionScopes` wraps `scopes` in a `FunctionBodyScopes`, which `ParsedSource` keeps for the file, so the scopes are asked without the visitor.
+A declaration without a body records nothing. For a `VariableDeclSyntax` in a type's member list the visitor
+also looks for a shorthand getter (`AccessorBlockSyntax` with `.getter`) and for closures in that getter or
+the property's initializer, including the arguments of a call.
+
+Each of these bodies gets a `.statements` scope only if it has a `return` with a value of its own. A return in
+a `switch` case counts. A return in a nested function or closure belongs to that body alone. So in
+`var check: () -> Bool { { return true } }` only the closure gets a scope. A bare initializer, a builder body
+without a return and an implicit-return closure get none. The property scan skips attributes and macro expansions.
+
+`functionScopes` wraps the scopes and excluded ranges in a `FunctionBodyScopes`, which `ParsedSource` keeps for
+the file.
 
 ---
 
@@ -150,15 +164,25 @@ A declaration without a body records nothing. The visitor answers no lookup itse
 ```swift
 struct FunctionBodyScopes: Sendable {
     let scopes: [FunctionBodyScope]
-    init(scopes: [FunctionBodyScope])
+    init(scopes: [FunctionBodyScope], excludedRanges: [Range<Int>] = [])
     func isSchematizable(utf8Offset: Int) -> Bool
     func innermostScope(containing utf8Offset: Int) -> FunctionBodyScope?
 }
 ```
 
-The function bodies of one file, kept on its `ParsedSource`. `MutantIndexingStage` asks `isSchematizable(utf8Offset:)` to split the mutants into schematizable and incompatible, and `SchemataGenerator` asks `innermostScope(containing:)` to group them; a nested function or accessor gets its own scope rather than its enclosing one's.
+The executable bodies of one file. `MutantIndexingStage` asks `isSchematizable(utf8Offset:)` to split the
+mutants into schematizable and incompatible. It asks `innermostScope(containing:)` for the coverage site,
+the same lookup `SchemataGenerator` uses to group the mutations.
 
-`init` keeps the scopes sorted by start (the outer of two that start together first) with each one's enclosing scope, found with a stack of the scopes still open. A lookup finds by binary search the last scope starting at or before the offset, and climbs the enclosing scopes from there until one still holds it — the first that does is the innermost, since bodies nest or are disjoint. That is a binary search plus the nesting depth per mutant, where it used to filter every scope of the file. `isSchematizable` is `innermostScope` answering a scope.
+`init` sorts the scopes and excluded ranges by start (the outer of two that start together first) and finds
+each one's parent with a stack of the ranges still open. A lookup finds by binary search the last range starting
+at or before the offset and climbs the parents until one holds it. That is a binary search plus the nesting
+depth per mutant. The first match decides the answer, including `nil` for an excluded range.
+
+The property declaration itself is excluded so a local type's property cannot inherit the surrounding function.
+The visitor also excludes each whole closure and, when eligible, records a smaller scope for its statements.
+In `return { [flag = true] in return flag }` the capture therefore gets no site even though the getter has one.
+A mutation in the closure's statements activates when the closure is called.
 
 ---
 
@@ -171,18 +195,21 @@ struct FunctionBodyScope: Sendable {
     let statementsStartOffset: Int
     let statementsEndOffset: Int
     var shape: FunctionBodyShape
+    var includesBraces: Bool { get }
 }
 ```
 
-UTF-8 byte offsets describing one function body, and its shape.
+UTF-8 byte offsets in the original file. The body range is what `SchemataGenerator` replaces. For a closure
+it replaces only the statement list, leaving the braces, captures, parameters, effects and `in` in place.
 
 | Field | Description |
 |---|---|
-| `bodyStartOffset` | Byte offset of the opening `{` |
-| `bodyEndOffset` | Byte offset immediately after the closing `}` |
-| `statementsStartOffset` | Byte offset of the first statement |
-| `statementsEndOffset` | Byte offset immediately after the last statement |
+| `bodyStartOffset` | Start of the braced body, or `statementsStartOffset` for a closure. Also the coverage site |
+| `bodyEndOffset` | End of the braced body, or `statementsEndOffset` for a closure |
+| `statementsStartOffset` | Start of the statement list, including its leading trivia |
+| `statementsEndOffset` | End of the statement list, including its trailing trivia |
 | `shape` | What the body is made of, see `FunctionBodyShape` |
+| `includesBraces` | Whether the generator supplies the outer pair of braces around the switch |
 
 ---
 
