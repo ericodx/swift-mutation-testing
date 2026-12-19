@@ -57,15 +57,95 @@ struct TypeScopeVisitorTests {
         #expect(!visitor.functionScopes.isSchematizable(utf8Offset: mutation.utf8Offset))
     }
 
-    @Test("Given computed property with implicit getter, when walked, then mutation inside is not schematizable")
-    func computedPropertyImplicitGetterIsNotSchematizable() {
+    @Test("Given a shorthand getter with a return, when walked, then its mutation is schematizable")
+    func shorthandGetterWithReturnIsSchematizable() {
         let code = "struct S { var x: Bool { return true } }"
         let source = makeParsedSource(code)
         let visitor = TypeScopeVisitor()
         visitor.walk(source.syntax)
 
         let mutation = BooleanLiteralReplacement().mutations(in: source)[0]
-        #expect(!visitor.functionScopes.isSchematizable(utf8Offset: mutation.utf8Offset))
+        #expect(visitor.functionScopes.isSchematizable(utf8Offset: mutation.utf8Offset))
+    }
+
+    @Test("Given a multi-statement shorthand getter, when walked, then its scope spans the accessor braces")
+    func shorthandGetterScope() throws {
+        let scopes = makeTypeScopeVisitor(PropertyBodyFixture.code).functionScopes
+        let site = try PropertyBodyFixture.sites().getter
+        let point = try PropertyBodyFixture.offset(before: ">=")
+        let end = try PropertyBodyFixture.offset(before: "\n    }\n\n    lazy")
+
+        let scope = try #require(scopes.innermostScope(containing: point))
+        #expect(scope.shape == .statements)
+        #expect(scope.bodyStartOffset == site)
+        #expect(scope.statementsStartOffset == site + 1)
+        #expect(scope.statementsEndOffset == end)
+        #expect(scope.bodyEndOffset == end + "\n    }".utf8.count)
+    }
+
+    @Test("Given stored and returned closures, when walked, then only statements after in form each scope")
+    func propertyClosureScopes() throws {
+        let visitor = makeTypeScopeVisitor(PropertyBodyFixture.code)
+        let scopes = visitor.functionScopes
+        let sites = try PropertyBodyFixture.sites()
+        let storedEnd = try PropertyBodyFixture.offset(before: "\n    })")
+        let returnedEnd = try PropertyBodyFixture.offset(before: "\n        }\n    }\n}")
+
+        #expect(visitor.scopes.count == 3)
+        for (start, end) in [(sites.stored, storedEnd), (sites.returned, returnedEnd)] {
+            let scope = try #require(scopes.innermostScope(containing: start))
+            #expect(scope.shape == .statements)
+            #expect(scope.bodyStartOffset == start)
+            #expect(scope.statementsStartOffset == start)
+            #expect(scope.statementsEndOffset == end)
+            #expect(scope.bodyEndOffset == end)
+            #expect(scopes.innermostScope(containing: start - 1) == nil)
+            #expect(scopes.innermostScope(containing: end) == nil)
+        }
+    }
+
+    @Test("Given a stored closure with returns only in switch cases, when walked, then it has a statement scope")
+    func storedClosureWithSwitchReturns() throws {
+        let code = """
+            struct S {
+                let check: (Int) -> Bool = { value in
+                    switch value {
+                    case 0: return true
+                    default: return false
+                    }
+                }
+            }
+            """
+        let visitor = makeTypeScopeVisitor(code)
+        let points = BooleanLiteralReplacement().mutations(in: makeParsedSource(code))
+        #expect(points.count == 2)
+        for point in points {
+            let scope = try #require(visitor.functionScopes.innermostScope(containing: point.utf8Offset))
+            #expect(scope.shape == .statements)
+        }
+    }
+
+    @Test(
+        "Given an unsupported property expression, when walked, then its mutation has no scope",
+        arguments: [
+            "struct S { let flag = true }",
+            "struct S { var flag: Bool { true } }",
+            "func f() { struct Local { var flag: Bool { true } } }",
+            "struct S { var flag: Bool { return #check(true) } }",
+            "struct S { let log = { func value() -> Int { return 1 }; print(true, value()) } }",
+            "struct S { let check: () -> Bool = { true } }",
+            "struct S { var check: () -> Bool { { true } } }",
+            "struct S { @ViewBuilder var body: some View { if true { Text(\"Hello\") } } }",
+            "func check(_ flag: @autoclosure () -> Bool) -> Bool { flag() }\nstruct S { let x = check(true) }",
+            "struct S { let check = { [flag = true] in return flag } }",
+            "struct S { var check: () -> Bool { { [flag = true] in return flag } } }",
+        ]
+    )
+    func unsupportedPropertyExpression(code: String) throws {
+        let scopes = makeTypeScopeVisitor(code).functionScopes
+        let point = try #require(BooleanLiteralReplacement().mutations(in: makeParsedSource(code)).first)
+        #expect(scopes.innermostScope(containing: point.utf8Offset) == nil)
+        #expect(!scopes.isSchematizable(utf8Offset: point.utf8Offset))
     }
 
     @Test("Given computed property with explicit getter, when walked, then mutation inside is schematizable")

@@ -3,28 +3,18 @@ import SwiftSyntax
 struct SchemataGenerator: Sendable {
     private typealias Entry = (index: Int, point: MutationPoint)
     private typealias ScopeGroup = (scope: FunctionBodyScope, mutations: [Entry])
+    private typealias SwitchCase = (id: String, statements: String)
 
     func generate(
         source: ParsedSource, mutations: [(index: Int, point: MutationPoint)], importStyle: ImportStyle = .implicit
     ) -> SchemaGeneration {
-        var (groups, discarded) = groupByScope(mutations, in: source.functionScopes)
-
+        let grouped = groupByScope(mutations, in: source.functionScopes)
+        var discarded = grouped.discarded
         var bytes = Array(source.file.content.utf8)
         var edits = Edits()
 
-        for group in groups {
-            let body = schemaBody(for: group, in: bytes, edits: edits, path: source.file.path)
-            discarded += body.discarded
-            guard let switchBody = body.switchBody else { continue }
-
-            let scope = group.scope
-            let start = edits.current(scope.bodyStartOffset)
-            let end = edits.current(scope.bodyEndOffset)
-            bytes.replaceSubrange(start ..< end, with: switchBody.utf8)
-            edits.record(
-                start: scope.bodyStartOffset,
-                delta: switchBody.utf8.count - (end - start)
-            )
+        for group in grouped.groups {
+            discarded += apply(group, to: &bytes, edits: &edits, path: source.file.path)
         }
 
         guard !edits.isEmpty else {
@@ -32,7 +22,6 @@ struct SchemataGenerator: Sendable {
         }
 
         let content = String(decoding: bytes, as: UTF8.self)
-
         return SchemaGeneration(
             content: SupportDeclarations.appended(
                 to: content, path: source.file.path, syntax: source.syntax, style: importStyle
@@ -40,6 +29,32 @@ struct SchemataGenerator: Sendable {
             discarded: discarded
         )
     }
+
+    struct Edits {
+        private var starts: [Int] = []
+        private var runningTotals: [Int] = []
+
+        var isEmpty: Bool { starts.isEmpty }
+
+        func current(_ originalOffset: Int) -> Int {
+            var low = 0
+            var high = starts.count
+            while low < high {
+                let middle = (low + high) / 2
+                if starts[middle] < originalOffset { high = middle } else { low = middle + 1 }
+            }
+            guard low < starts.count, let total = runningTotals.last else { return originalOffset }
+            let before = low == 0 ? 0 : runningTotals[low - 1]
+            return originalOffset + (total - before)
+        }
+
+        mutating func record(start: Int, delta: Int) {
+            starts.append(start)
+            runningTotals.append((runningTotals.last ?? 0) + delta)
+        }
+    }
+
+    // MARK: - Private
 
     private func groupByScope(
         _ mutations: [Entry], in scopes: FunctionBodyScopes
@@ -60,33 +75,55 @@ struct SchemataGenerator: Sendable {
         return (groups, discarded)
     }
 
-    private func schemaBody(
-        for group: ScopeGroup, in bytes: [UInt8], edits: Edits, path: String
-    ) -> (switchBody: String?, discarded: [MutationPoint]) {
+    private func apply(
+        _ group: ScopeGroup, to bytes: inout [UInt8], edits: inout Edits, path: String
+    ) -> [MutationPoint] {
         let scope = group.scope
-        let statementsStart = edits.current(scope.statementsStartOffset)
-        let statementsEnd = edits.current(scope.statementsEndOffset)
-
         guard
-            UTF8Splice.isRange(
-                from: edits.current(scope.bodyStartOffset), to: edits.current(scope.bodyEndOffset), in: bytes
-            ),
-            UTF8Splice.isRange(from: statementsStart, to: statementsEnd, in: bytes),
-            let originalStatements = String(bytes: bytes[statementsStart ..< statementsEnd], encoding: .utf8)
+            let replacementRange = mappedRange(scope.replacementRange, edits: edits, in: bytes),
+            let statementsRange = mappedRange(scope.statementsRange, edits: edits, in: bytes),
+            let originalStatements = String(bytes: bytes[statementsRange], encoding: .utf8)
         else {
-            return (nil, group.mutations.map(\.point))
+            return group.mutations.map(\.point)
         }
-        let statementBytes = Array(bytes[statementsStart ..< statementsEnd])
 
-        var cases: [(id: String, statements: String)] = []
+        let statementBytes = Array(bytes[statementsRange])
+        let (cases, discarded) = buildCases(
+            for: group.mutations, in: statementBytes, statementsStart: statementsRange.lowerBound, edits: edits
+        )
+        guard !cases.isEmpty else { return discarded }
+
+        let switchBody = buildSwitchBody(
+            cases: cases, defaultStatements: originalStatements, scope: scope, path: path
+        )
+        bytes.replaceSubrange(replacementRange, with: switchBody.utf8)
+        edits.record(start: scope.bodyStartOffset, delta: switchBody.utf8.count - replacementRange.count)
+        return discarded
+    }
+
+    private func mappedRange(_ originalRange: Range<Int>, edits: Edits, in bytes: [UInt8]) -> Range<Int>? {
+        let start = edits.current(originalRange.lowerBound)
+        let end = edits.current(originalRange.upperBound)
+        guard UTF8Splice.isRange(from: start, to: end, in: bytes) else { return nil }
+        return start ..< end
+    }
+
+    private func buildCases(
+        for mutations: [Entry], in statementBytes: [UInt8], statementsStart: Int, edits: Edits
+    ) -> (cases: [SwitchCase], discarded: [MutationPoint]) {
+        var cases: [SwitchCase] = []
         var discarded: [MutationPoint] = []
 
-        for entry in group.mutations.sorted(by: { $0.index < $1.index }) {
+        for entry in mutations.sorted(by: { $0.index < $1.index }) {
+            // A mutation can span a closure whose statements have already grown into a switch.
+            let start = entry.point.utf8Offset
+            let end = start + entry.point.originalText.utf8.count
             guard
-                let mutated = apply(
-                    entry.point,
-                    to: statementBytes,
-                    at: edits.current(entry.point.utf8Offset) - statementsStart
+                let mutated = UTF8Splice.replacing(
+                    from: edits.current(start) - statementsStart,
+                    to: edits.current(end) - statementsStart,
+                    in: statementBytes,
+                    with: entry.point.mutatedText
                 )
             else {
                 discarded.append(entry.point)
@@ -95,93 +132,34 @@ struct SchemataGenerator: Sendable {
             cases.append((id: MutantID.make(index: entry.index), statements: mutated))
         }
 
-        guard !cases.isEmpty else { return (nil, discarded) }
-
-        let switchBody = buildSwitchBody(
-            cases: cases, defaultStatements: originalStatements, shape: scope.shape, path: path,
-            site: scope.bodyStartOffset
-        )
-        return (switchBody, discarded)
-    }
-
-    struct Edits {
-        private var starts: [Int] = []
-        private var runningTotals: [Int] = []
-
-        var isEmpty: Bool { starts.isEmpty }
-
-        func current(_ originalOffset: Int) -> Int {
-            var low = 0
-            var high = starts.count
-            while low < high {
-                let middle = (low + high) / 2
-                if starts[middle] < originalOffset { high = middle } else { low = middle + 1 }
-            }
-            guard low < starts.count else { return originalOffset }
-            let before = low == 0 ? 0 : runningTotals[low - 1]
-            return originalOffset + (runningTotals[runningTotals.count - 1] - before)
-        }
-
-        mutating func record(start: Int, delta: Int) {
-            starts.append(start)
-            runningTotals.append((runningTotals.last ?? 0) + delta)
-        }
-    }
-
-    private func apply(_ mutation: MutationPoint, to statements: [UInt8], at relativeOffset: Int) -> String? {
-        UTF8Splice.replacing(
-            from: relativeOffset,
-            to: relativeOffset + mutation.originalText.utf8.count,
-            in: statements,
-            with: mutation.mutatedText
-        )
+        return (cases, discarded)
     }
 
     private func buildSwitchBody(
-        cases: [(id: String, statements: String)],
-        defaultStatements: String,
-        shape: FunctionBodyShape,
-        path: String,
-        site: Int
+        cases: [SwitchCase], defaultStatements: String, scope: FunctionBodyScope, path: String
     ) -> String {
-        var result = "{\n"
-        result += "switch \(SupportDeclarations.identifier(for: path)) {\n"
+        let activation = SupportDeclarations.activationCall(for: path)
+        let reached = SupportDeclarations.reachedCall(for: path, site: scope.bodyStartOffset)
+        var switchBlock = "switch \(SupportDeclarations.identifier(for: path)) {\n"
 
         for (id, statements) in cases {
-            result += "case \"\(id)\":\n\(caseBody(statements, shape: shape, path: path))\n"
+            switchBlock += "case \"\(id)\":\n\(branchBody(statements, shape: scope.shape, markerCall: activation))\n"
         }
 
-        result += "default:\n\(defaultBody(defaultStatements, shape: shape, path: path, site: site))\n"
-        result += "}\n}"
-
-        return result
+        switchBlock += "default:\n\(branchBody(defaultStatements, shape: scope.shape, markerCall: reached))\n}"
+        return scope.includesBraces ? "{\n\(switchBlock)\n}" : "\n\(switchBlock)\n"
     }
 
-    private func caseBody(_ statements: String, shape: FunctionBodyShape, path: String) -> String {
-        let activation = SupportDeclarations.activationCall(for: path)
+    private func branchBody(_ statements: String, shape: FunctionBodyShape, markerCall: String) -> String {
         let isBlank = statements.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
 
         switch shape {
         case .expression where !isBlank:
-            return "(\(activation), \(statements)\n).1"
+            return "(\(markerCall), \(statements)\n).1"
         case .conditional(returnsValue: true):
-            return "let _ = \(activation)\nreturn \(statements)"
+            return "let _ = \(markerCall)\nreturn \(statements)"
         case .expression, .conditional, .statements:
-            return "let _ = \(activation)\n\(statements)"
-        }
-    }
-
-    private func defaultBody(_ statements: String, shape: FunctionBodyShape, path: String, site: Int) -> String {
-        let reached = SupportDeclarations.reachedCall(for: path, site: site)
-        let isBlank = statements.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-
-        switch shape {
-        case .expression where !isBlank:
-            return "(\(reached), \(statements)\n).1"
-        case .conditional(returnsValue: true):
-            return "let _ = \(reached)\nreturn \(statements)"
-        case .expression, .conditional, .statements:
-            return "let _ = \(reached)\n\(statements)"
+            return "let _ = \(markerCall)\n\(statements)"
         }
     }
 }
