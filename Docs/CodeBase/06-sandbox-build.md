@@ -26,7 +26,6 @@ struct SandboxFactory: Sendable {
     ) async throws -> Sandbox
 
     static func offCooperativePool<Value: Sendable>(_ work: @escaping @Sendable () throws -> Value) async throws -> Value
-    static func xcodeprojs(in directory: URL) -> [URL]
 
     struct Replacements {
         let byCanonicalPath: [String: String]
@@ -54,9 +53,11 @@ Creates an isolated copy of the project in `$TMPDIR/swift-mutation-testing/xmr-<
 
 ```mermaid
 flowchart TD
-    ITEM["directory entry<br>relative path built on the way down"] --> KIND{"directory and not a symlink?"}
+    ITEM["directory entry<br>relative path built on the way down"] --> CACHE{"cache directory or cache symlink?"}
+    CACHE -- ".swift-mutation-testing-cache" --> DROP["skip"]
+    CACHE -- no --> KIND{"directory and not a symlink?"}
     KIND -- yes --> SKIP{"skipped name?"}
-    SKIP -- ".build, DerivedData, .xmr-*" --> DROP["skip"]
+    SKIP -- ".build, DerivedData, .xmr-*" --> DROP
     SKIP -- no --> XCODEPROJ{".xcodeproj?"}
     XCODEPROJ -- yes --> PROJ["xcuserdata: empty directory<br>xcshareddata: copy<br>everything else: symlink"]
     XCODEPROJ -- no --> RECURSE["mkdir and recurse"]
@@ -79,7 +80,9 @@ flowchart TD
 
 **Post-processing (`create(projectPath:schematizedFiles:)`, and `createClean` with `disablingSwiftLint: true`):**
 
-1. `disableSwiftLintBuildPhases` — for every `.xcodeproj` of the sandbox (`SandboxFactory.xcodeprojs(in:)`: any depth, in path order, not inside `.build`, `DerivedData`, `Pods`, `.xmr-derived-data`, `.derived-data`, a symlinked directory or another `.xcodeproj`/`.xcworkspace`), patches `project.pbxproj`, replacing the `shellScript` of every `PBXShellScriptBuildPhase` that contains `swiftlint` (any case) with `exit 0\n`; the sandbox's `project.pbxproj` is a symlink to the original, so the link is removed and the patched XML written in its place. Before, only the first `.xcodeproj` at the root was patched, and a workspace's other projects linted the schematized code and failed the build.
+The copy pass collects the sandbox paths of `.xcodeproj` directories as it encounters them. It excludes projects under `Pods`, `.derived-data` and `.xcworkspace` directories and never descends through symlinks or into another project to find them. A package with no Xcode projects needs no further traversal.
+
+In path order, `disableSwiftLintBuildPhases` patches each collected project's `project.pbxproj`. It replaces the `shellScript` of every `PBXShellScriptBuildPhase` that contains `swiftlint` (any case) with `exit 0\n`. It removes the sandbox symlink and writes the patched XML in its place, leaving the original intact.
 
 
 ---

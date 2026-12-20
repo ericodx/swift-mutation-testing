@@ -39,6 +39,27 @@ struct SandboxFactoryWarmTests {
         )
     }
 
+    @Test("Given a stale sandbox cache, when the slot is refreshed, then the cache is removed and stays absent")
+    func refreshDoesNotRestoreTheCache() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let (project, factory) = try makeProject(in: dir)
+        let first = try await factory.createClean(projectPath: project.path)
+        try first.cleanup()
+        for root in [first.rootURL, project] {
+            let cache = root.appendingPathComponent(CacheStore.directoryName)
+            try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+            try FileHelpers.write("{}", named: "results.json", in: cache)
+        }
+
+        let refreshed = try await factory.create(projectPath: project.path, schematizedFiles: [])
+        defer { try? refreshed.cleanup() }
+
+        #expect(refreshed.rootURL.path == first.rootURL.path)
+        let cache = refreshed.rootURL.appendingPathComponent(CacheStore.directoryName)
+        #expect(!FileManager.default.fileExists(atPath: cache.path))
+    }
+
     @Test("Given a slot that cannot be pruned, when a sandbox is made, then it throws and the slot is free again")
     func aFailedPruneReleasesTheSlot() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
