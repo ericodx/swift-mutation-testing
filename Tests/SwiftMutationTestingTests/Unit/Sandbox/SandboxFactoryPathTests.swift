@@ -70,12 +70,13 @@ struct SandboxFactoryPathTests {
         #expect(replacements.byRelativePath == ["Sources/A.swift": "a"])
     }
 
-    @Test("Given a directory it cannot list, when projects are looked for, then the others are still searched")
-    func anUnreadableDirectoryIsSkipped() throws {
+    @Test("Given an unreadable cache, when a clean sandbox disables SwiftLint, then it still patches the project")
+    func anUnreadableCacheIsSkipped() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
-        let locked = dir.appendingPathComponent("Locked")
-        try FileManager.default.createDirectory(
-            at: dir.appendingPathComponent("App.xcodeproj"), withIntermediateDirectories: true)
+        let locked = dir.appendingPathComponent(CacheStore.directoryName)
+        let project = dir.appendingPathComponent("App.xcodeproj")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        try FileHelpers.write(swiftLintPbxprojContent(), named: "project.pbxproj", in: project)
         try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
         try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: locked.path)
         defer {
@@ -83,7 +84,11 @@ struct SandboxFactoryPathTests {
             FileHelpers.cleanup(dir)
         }
 
-        #expect(SandboxFactory.xcodeprojs(in: dir).map(\.lastPathComponent) == ["App.xcodeproj"])
+        let sandbox = try await factory.createClean(projectPath: dir.path, disablingSwiftLint: true)
+        defer { try? sandbox.cleanup() }
+
+        let patched = sandbox.rootURL.appendingPathComponent("App.xcodeproj/project.pbxproj")
+        #expect(try String(contentsOf: patched, encoding: .utf8).contains("exit 0"))
     }
 
     @Test("Given work off the cooperative pool, when it returns or throws, then the caller gets the same")
