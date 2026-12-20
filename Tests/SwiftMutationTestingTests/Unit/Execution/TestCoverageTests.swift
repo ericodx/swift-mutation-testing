@@ -38,6 +38,39 @@ struct TestCoverageTests {
         #expect(coverage.sites == ["abcd1234:9": [test]])
     }
 
+    @Test(
+        "Given a finished XCTest bundle, when a Swift Testing-only target follows, then its test has no target yet",
+        arguments: ["passed", "failed"]
+    )
+    func aFinishedBundleDoesNotNameTheNextTarget(_ result: String) {
+        let parser = CoverageOutputParser(xcodeTargets: ["UnitTests": "UnitTests", "FeatureTests": "FeatureTests"])
+        let output = [
+            "Test Suite 'UnitTests.xctest' started", "Test Suite 'UnitTests.xctest' \(result)",
+            "◇ Suite BarSuite started.", "◇ Test bar() started.", record, "✔ Test bar() passed after 0.001 seconds.",
+        ].joined(separator: "\n")
+
+        let coverage = parser.parse(output)
+
+        #expect(coverage.sites["abcd1234:9"]?.map(\.id) == ["/BarSuite/bar()"])
+    }
+
+    @Test("Given a parameterized test, when a case starts and ends, then both records belong to the test")
+    func caseLinesPreserveTheEnclosingTest() {
+        let other = SupportDeclarations.reachedMarker + " abcd1234:40"
+        let output = [
+            "◇ Suite S started.", "◇ Test foo(x:) started.",
+            "◇ Test case passing 1 argument x → 1 to foo(x:) started.", record,
+            "✔ Test case passing 1 argument x → 1 to foo(x:) passed after 0.001 seconds.", other,
+            "✔ Test foo(x:) passed after 0.002 seconds.",
+        ].joined(separator: "\n")
+
+        let coverage = CoverageOutputParser(xcodeTargets: [:]).parse(output)
+
+        let test = TestReference(library: .swiftTesting, id: "/S/foo(x:)")
+        #expect(coverage.sites == ["abcd1234:9": [test], "abcd1234:40": [test]])
+        #expect(coverage.outside.isEmpty)
+    }
+
     @Test("Given a record before any test and one after the last, when parsed, then the site is outside")
     func recordsOutsideEveryWindowAreOutside() {
         let other = SupportDeclarations.reachedMarker + " abcd1234:40"
