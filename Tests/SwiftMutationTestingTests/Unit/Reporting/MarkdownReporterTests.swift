@@ -38,6 +38,8 @@ struct MarkdownReporterTests {
 
                 Killed: 1 · Survived: 1 · Timeouts: 1 · Unviable: 1 · No coverage: 1
 
+                Inconclusive: 1 (timeout: 1, activationUnknown: 0, notActivated: 0)
+
                 ### Results by file
 
                 | File | Score | Killed | Survived | Timeout | Unviable | No coverage |

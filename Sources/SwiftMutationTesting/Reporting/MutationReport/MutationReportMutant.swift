@@ -11,4 +11,5 @@ struct MutationReportMutant: Sendable, Codable {
     let duration: Int?
     let fingerprint: String
     let activated: Bool?
+    let inconclusiveReasons: [String]?
 }

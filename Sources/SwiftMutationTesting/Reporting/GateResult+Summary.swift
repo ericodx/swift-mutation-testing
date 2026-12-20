@@ -45,6 +45,9 @@ extension GateResult.Check {
 
         case .integrityWarnings(let found, let maximum):
             return "\(GateResult.count(found, "integrity warning")) (max \(maximum))"
+
+        case .inconclusive(let found, let maximum):
+            return "\(GateResult.count(found, "inconclusive mutant")) (max \(maximum))"
         }
     }
 

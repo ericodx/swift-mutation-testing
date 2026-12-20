@@ -27,6 +27,10 @@ struct QualityGate: Sendable {
             checks.append(.integrityWarnings(count: summary.integrityWarnings.count, maximum: maximum))
         }
 
+        if let maximum = policy.maxInconclusive {
+            checks.append(.inconclusive(count: summary.inconclusiveCount, maximum: maximum))
+        }
+
         return GateResult(
             checks: checks,
             newUndetected: newUndetected.sorted {

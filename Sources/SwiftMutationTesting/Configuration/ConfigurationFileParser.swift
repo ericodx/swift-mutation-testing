@@ -84,6 +84,10 @@ struct ConfigurationFileParser: Sendable {
         lastKey = key
         if key == "mutators" {
             inMutatorsBlock = true
+        } else if key == "max-inconclusive" {
+            // Preserve a missing scalar for validation even when followed by YAML list items.
+            lastKey = nil
+            result[key] = value
         } else if !value.isEmpty {
             result[key] = value
         }
