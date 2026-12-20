@@ -75,6 +75,13 @@ struct CoverageOutputParser: Sendable {
     private let xcodeTargets: [String: String]?
 
     func parse(_ output: String) -> TestCoverage {
+        parse(output, measuring: nil).coverage
+    }
+
+    func parse(
+        _ output: String, measuring library: TestingFramework?
+    ) -> (coverage: TestCoverage, durations: [TestReference: Double]) {
+        var intervals = library.map { Intervals(library: $0) }
         var coverage = TestCoverage()
         var seen: [String: Set<TestReference>] = [:]
         var console = XcodeConsole()
@@ -89,7 +96,7 @@ struct CoverageOutputParser: Sendable {
                 } else {
                     coverage.outside.insert(key)
                 }
-            } else if let boundary = boundary(in: line, console: &console) {
+            } else if let boundary = boundary(in: line, console: &console, intervals: &intervals) {
                 console.current = boundary
             }
         }
@@ -97,10 +104,43 @@ struct CoverageOutputParser: Sendable {
         for key in coverage.outside where coverage.sites[key] == nil {
             coverage.sites[key] = []
         }
-        return coverage
+        return (coverage, intervals?.durations ?? [:])
     }
 
     // MARK: - Private
+
+    // One process owns each pair of boundaries. A second start or end permanently
+    // disqualifies the normalized ID, even if the first interval was complete.
+    private struct Intervals {
+        let library: TestingFramework
+        var seen: Set<TestReference> = []
+        var starts: [TestReference: (id: String, time: Double)] = [:]
+        var durations: [TestReference: Double] = [:]
+
+        mutating func start(_ test: TestReference, id: String, time: Double?) {
+            guard seen.insert(test).inserted, let time, time.isFinite else {
+                invalidate(test)
+                return
+            }
+            starts[test] = (id, time)
+        }
+
+        mutating func end(_ test: TestReference, id: String, time: Double?) {
+            guard let start = starts.removeValue(forKey: test), start.id == id, let time,
+                time > start.time, (time - start.time).isFinite
+            else {
+                invalidate(test)
+                return
+            }
+            durations[test] = time - start.time
+        }
+
+        mutating func invalidate(_ test: TestReference) {
+            seen.insert(test)
+            starts[test] = nil
+            durations[test] = nil
+        }
+    }
 
     private struct XcodeConsole {
         var current: TestReference?
@@ -110,7 +150,6 @@ struct CoverageOutputParser: Sendable {
 
     private static let marker = SupportDeclarations.reachedMarker + " "
     private static let xctestStarted = "Test Case '-["
-    private static let eventPrefix = "{\"kind\":\"event\""
     private static let barrier = "XCTestOutputBarrier"
     private static let bundleStarted = "Test Suite '"
     private static let suiteStarted = "◇ Suite "
@@ -123,22 +162,34 @@ struct CoverageOutputParser: Sendable {
         return String(line.dropFirst(Self.marker.count))
     }
 
-    private func boundary(in line: Substring, console: inout XcodeConsole) -> TestReference?? {
+    private func boundary(
+        in line: Substring, console: inout XcodeConsole, intervals: inout Intervals?
+    ) -> TestReference?? {
         if line.hasPrefix(Self.xctestStarted) {
-            return xctestBoundary(in: line, console: console)
+            return xctestBoundary(in: line, console: console, intervals: &intervals)
         }
         guard let xcodeTargets else {
-            return line.hasPrefix(Self.eventPrefix) ? swiftTestingBoundary(in: line) : nil
+            return line.first == "{" ? swiftTestingBoundary(in: line, intervals: &intervals) : nil
         }
         return consoleBoundary(in: line, targets: xcodeTargets, console: &console)
     }
 
-    private func xctestBoundary(in line: Substring, console: XcodeConsole) -> TestReference?? {
+    private func xctestBoundary(
+        in line: Substring, console: XcodeConsole, intervals: inout Intervals?
+    ) -> TestReference?? {
         let inner = line.dropFirst(Self.xctestStarted.count)
         guard let close = inner.range(of: "]'") else { return nil }
         let parts = inner[..<close.lowerBound].split(separator: " ", maxSplits: 1)
         guard parts.count == 2 else { return nil }
         let remainder = inner[close.upperBound...]
+        if intervals?.library == .xctest {
+            let test = TestReference(library: .xctest, id: "\(parts[0])/\(parts[1])")
+            if remainder == " started." {
+                intervals?.start(test, id: test.id, time: 0)
+            } else {
+                intervals?.end(test, id: test.id, time: Self.xctestSeconds(remainder))
+            }
+        }
         guard remainder.hasPrefix(" started") else { return .some(nil) }
         guard let targets = xcodeTargets else {
             return .some(TestReference(library: .xctest, id: "\(parts[0])/\(parts[1])"))
@@ -148,6 +199,11 @@ struct CoverageOutputParser: Sendable {
         let target = targets[module] ?? console.bundle ?? module
         let type = qualified.count == 2 ? qualified[1] : qualified[0]
         return .some(TestReference(library: .xctest, id: "\(target)/\(type)/\(parts[1])"))
+    }
+
+    private static func xctestSeconds(_ text: Substring) -> Double? {
+        guard let match = text.wholeMatch(of: #/ passed \(([0-9]+(?:\.[0-9]+)?) seconds\)\./#) else { return nil }
+        return match.1 == "0.000" ? 0.001 : Double(match.1)
     }
 
     private func consoleBoundary(
@@ -193,20 +249,38 @@ struct CoverageOutputParser: Sendable {
         return name
     }
 
-    private func swiftTestingBoundary(in line: Substring) -> TestReference?? {
+    private func swiftTestingBoundary(in line: Substring, intervals: inout Intervals?) -> TestReference?? {
         guard
             let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
+            object["kind"] as? String == "event",
             let payload = object["payload"] as? [String: Any],
             let kind = payload["kind"] as? String,
             let testID = payload["testID"] as? String,
             let test = Self.testID(withoutLocation: testID)
         else { return nil }
 
+        let reference = TestReference(library: .swiftTesting, id: test)
+        if intervals?.library == .swiftTesting, test.hasSuffix(")") {
+            switch kind {
+            case "testStarted": intervals?.start(reference, id: testID, time: Self.absoluteTime(payload))
+            case "testEnded": intervals?.end(reference, id: testID, time: Self.absoluteTime(payload))
+            case "testSkipped": intervals?.invalidate(reference)
+            default: break
+            }
+        }
+
         switch kind {
-        case "testStarted": return .some(TestReference(library: .swiftTesting, id: test))
+        case "testStarted": return .some(reference)
         case "testEnded": return .some(nil)
         default: return nil
         }
+    }
+
+    private static func absoluteTime(_ payload: [String: Any]) -> Double? {
+        guard let instant = payload["instant"] as? [String: Any],
+            let number = instant["absolute"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID()
+        else { return nil }
+        return number.doubleValue
     }
 
     static func testID(withoutLocation id: String) -> String? {

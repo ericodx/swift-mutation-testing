@@ -12,11 +12,20 @@ actor CoverageLauncher: ProcessLaunching {
 
     private let sitesByTest: [String: [String]]
     private let outside: [String]
+    private let durations: [String: Double]
+    private let hangs: Bool
+    private(set) var probes: [ProcessRequest] = []
+    private(set) var launches: [ProcessRequest] = []
     private let killers: Set<String>
     private(set) var runs: [Run] = []
     private(set) var baselines: [Bool] = []
 
-    init(sitesByTest: [String: [String]], outside: [String] = [], killers: Set<String> = []) {
+    init(
+        sitesByTest: [String: [String]], outside: [String] = [], killers: Set<String> = [],
+        durations: [String: Double] = [:], hangs: Bool = false
+    ) {
+        self.durations = durations
+        self.hangs = hangs
         self.sitesByTest = sitesByTest
         self.outside = outside
         self.killers = killers
@@ -43,6 +52,7 @@ actor CoverageLauncher: ProcessLaunching {
             return (0, "")
         }
 
+        if request.activeID.isEmpty { probes.append(request) } else { launches.append(request) }
         if request.arguments.first == "xctest" {
             return (TestBundleInvocation.noTestsExitCode, "")
         }
@@ -60,6 +70,7 @@ actor CoverageLauncher: ProcessLaunching {
         }
 
         runs.append(Run(mutantID: mutantID, filters: filters))
+        if hangs { return (-1, "") }
         let selected =
             filters.isEmpty
             ? Array(sitesByTest.keys)
@@ -78,14 +89,14 @@ actor CoverageLauncher: ProcessLaunching {
             let id = "\(Self.bundle).\(test)/File.swift:1:1"
             lines.append(event("testStarted", id))
             lines += sites.map { "\(SupportDeclarations.reachedMarker) \($0)" }
-            lines.append(event("testEnded", id))
+            lines.append(event("testEnded", id, at: 1 + (durations[test] ?? 0)))
         }
         lines.append("✔ Test run with \(sitesByTest.count) tests in 1 suite passed after 0.1 seconds.")
         return lines.joined(separator: "\n")
     }
 
-    private func event(_ kind: String, _ id: String) -> String {
-        "{\"kind\":\"event\",\"payload\":{\"instant\":{\"absolute\":1,\"since1970\":2},\"kind\":\"\(kind)\","
+    private func event(_ kind: String, _ id: String, at time: Double = 1) -> String {
+        "{\"kind\":\"event\",\"payload\":{\"instant\":{\"absolute\":\(time),\"since1970\":2},\"kind\":\"\(kind)\","
             + "\"messages\":[],\"testID\":\"\(id)\"},\"version\":0}"
     }
 }

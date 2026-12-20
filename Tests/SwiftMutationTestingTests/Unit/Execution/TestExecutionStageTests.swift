@@ -607,3 +607,198 @@ struct TestExecutionStageTests {
         #expect(phases == [.mutants, .stragglers, .unactivatedKills])
     }
 }
+
+extension TestExecutionStageTests {
+    @Test("Given a 26-second budget, when the first request spends it all, then confirmation starts over at 90")
+    func deadlineExhaustedBetweenChildren() async throws {
+        let launcher = DeadlineLauncher { _, index in .init(elapsed: index == 1 ? 26 : 7) }
+        var fixture = try await DeadlineFixture(launcher: launcher)
+        defer { fixture.cleanUp() }
+        fixture.useBothLibraries()
+        let results = try await fixture.execute()
+        let requests = await launcher.requests
+        #expect(requests.map(\.timeout) == [26, 90, 83])
+        #expect(requests.map(\.selectedTests.count) == [2, 2, 1])
+        #expect(requests.first?.selectedTests == requests.dropFirst().first?.selectedTests)
+        #expect(results.map(\.testDuration) == [14])
+    }
+
+    @Test("Given one launch, when the measured time or cap varies, then the floor applies once and the cap wins")
+    func deadlineFloorAndCap() async throws {
+        let cases: [(Double, Double, Double)] = [(0.1, 90, 10), (2.125, 90, 11.5), (25, 90, 90), (1, 4, 4)]
+        for (seconds, cap, expected) in cases {
+            let launcher = DeadlineLauncher { request, _ in .init(code: -1, elapsed: request.timeout) }
+            var fixture = try await DeadlineFixture(timeout: cap, launcher: launcher)
+            defer { fixture.cleanUp() }
+            let url = fixture.context.bundles[0].url
+            fixture.context.baselineDurations[url] = [DeadlineFixture.a: seconds]
+            _ = try await fixture.execute()
+            #expect(await launcher.requests.map(\.timeout) == [expected, cap])
+            #expect(fixture.entries.map(\.duration) == [cap])
+            #expect(await fixture.stage.deps.cacheStore.durations(for: fixture.mutants) == [cap])
+        }
+    }
+
+    @Test(
+        "Given a two-second selection that stalls under load, when confirmation passes, then only its 18 seconds count"
+    )
+    func deadlineSurvivorAfterBarrier() async throws {
+        let held = DeadlineGate()
+        let started = DeadlineGate()
+        let nextWorker = DeadlineGate()
+        let launcher = DeadlineLauncher { request, index in
+            if request.activeID != "m0" {
+                if request.activeID == "m1" { await started.release() } else { await nextWorker.release() }
+                await held.wait()
+                return .init()
+            }
+            if index == 1 {
+                await started.wait()
+                return .init(code: -1, output: "provisional", activates: false, elapsed: 11)
+            }
+            return .init(output: "settled", elapsed: 18)
+        }
+        let fixture = try await DeadlineFixture(count: 3, workers: 2, launcher: launcher)
+        defer { fixture.cleanUp() }
+        let task = Task { try await fixture.execute() }
+        // The third launch proves the executor has collected the first timeout.
+        await nextWorker.wait()
+        let log = fixture.directory.appendingPathComponent("m0.log")
+        #expect(await launcher.requests.count == 3)
+        #expect(fixture.entries.isEmpty)
+        #expect(await fixture.reporter.events.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: log.path))
+        await held.release()
+        let results = try await task.value
+        let requests = await launcher.requests.filter { $0.activeID == "m0" }
+        #expect(requests.map(\.timeout) == [11, 90])
+        #expect(requests.first?.selectedTests == requests.last?.selectedTests)
+        #expect(Set(requests.compactMap(\.markerPath)).count == 2)
+        #expect(results.first?.status == .survived)
+        #expect(results.first?.activated == true)
+        #expect(results.first?.testDuration == 18)
+        #expect(fixture.entries.filter { $0.fingerprint == "f0" }.map(\.duration) == [18])
+        #expect(await fixture.reporter.events.count == 3)
+        let text = try String(contentsOf: log, encoding: .utf8)
+        #expect(text.contains("settled") && !text.contains("provisional"))
+    }
+
+    @Test(
+        "Given four measured hangs on four cores with eight workers, when retried, then two confirmations run together"
+    )
+    func deadlineConfirmedTimeouts() async throws {
+        let pair = DeadlineGate()
+        let launcher = DeadlineLauncher { _, index in
+            if index == 2 { await pair.meetPair() }
+            return .init(code: -1)
+        }
+        let fixture = try await DeadlineFixture(count: 4, workers: 8, launcher: launcher)
+        defer { fixture.cleanUp() }
+        let results = try await fixture.execute()
+        let requests = await launcher.requests
+        #expect(Set(requests.prefix(4).map(\.activeID)).count == 4)
+        #expect(await launcher.peak == 2)
+        #expect(results.map(\.status) == Array(repeating: .timeout, count: 4))
+        #expect(await fixture.reporter.events.count == 4)
+        #expect(fixture.entries.map(\.fingerprint).sorted() == ["f0", "f1", "f2", "f3"])
+        #expect(fixture.entries.allSatisfy { $0.status == .timeout })
+        try await fixture.stage.deps.cacheStore.persist()
+        let reloaded = CacheStore(storePath: fixture.directory.appendingPathComponent("results.json").path)
+        try await reloaded.load()
+        for mutant in fixture.mutants {
+            #expect(requests.filter { $0.activeID == mutant.id }.map(\.timeout) == [11, 90])
+            #expect(await reloaded.cachedResult(for: mutant) == nil)
+        }
+        #expect(await reloaded.durations(for: fixture.mutants) == [0, 0, 0, 0])
+    }
+
+    @Test(
+        "Given cancellation during either measured launch, when the launcher returns minus one, then the slot is released"
+    )
+    func deadlineCancellation() async throws {
+        for pass in 1 ... 2 {
+            let started = DeadlineGate()
+            let held = DeadlineGate()
+            let launcher = DeadlineLauncher { _, index in
+                if index == pass {
+                    await started.release()
+                    await held.wait()
+                }
+                return .init(code: -1)
+            }
+            let fixture = try await DeadlineFixture(launcher: launcher)
+            defer { fixture.cleanUp() }
+            let task = Task { try await fixture.execute() }
+            await started.wait()
+            task.cancel()
+            await held.release()
+            await #expect(throws: CancellationError.self) { try await task.value }
+            #expect(await launcher.requests.map(\.timeout) == (pass == 1 ? [11] : [11, 90]))
+            #expect(fixture.entries.isEmpty)
+            #expect(await fixture.reporter.events.isEmpty)
+            let slot = try await fixture.context.pool.acquire()
+            await fixture.context.pool.release(slot)
+        }
+    }
+
+    @Test("Given a throwing measured launcher, when execution fails, then the error propagates without a verdict")
+    func deadlineLaunchError() async throws {
+        struct Failure: Error {}
+        let fixture = try await DeadlineFixture(launcher: DeadlineLauncher { _, _ in throw Failure() })
+        defer { fixture.cleanUp() }
+        await #expect(throws: Failure.self) { try await fixture.execute() }
+        #expect(fixture.entries.isEmpty)
+        #expect(await fixture.launcher.requests.map(\.timeout) == [11])
+    }
+
+    @Test("Given reproduction or no bundles, when tests launch, then the existing selection and loaded timeout remain")
+    func deadlineBypassSelection() async throws {
+        for reproduction in [true, false] {
+            var fixture = try await DeadlineFixture(reproducing: reproduction)
+            defer { fixture.cleanUp() }
+            fixture.context.testFilter = "Target"
+            if !reproduction { fixture.context.bundles = [] }
+            _ = try await fixture.execute()
+            let requests = await fixture.launcher.requests
+            #expect(requests.map(\.timeout) == [180])
+            #expect(requests.map(\.selectedTests) == [reproduction ? ["Target"] : []])
+            #expect(requests.first?.arguments.contains("--skip-build") == !reproduction)
+            #expect(requests.first?.arguments.contains("--event-stream-version") == false)
+            #expect(requests.first?.stopRule == (reproduction ? nil : .firstTestFailure))
+        }
+    }
+
+    @Test(
+        "Given absent reach or a missing body, when a guessed suite passes, then the full suite gets a fresh loaded budget"
+    )
+    func deadlineGuessedSuite() async throws {
+        for missingBody in [true, false] {
+            let launcher = DeadlineLauncher { _, _ in .init(elapsed: 7) }
+            var fixture = try await DeadlineFixture(launcher: launcher)
+            defer { fixture.cleanUp() }
+            if !missingBody { fixture.context.coverage = nil }
+            fixture.context.targetedSuites = ["FooTests": TargetedSuite(name: "FooTests", testTarget: "CoreTests")]
+            let mutant = missingBody ? makeMutantDescriptor() : fixture.mutants[0]
+            _ = try await fixture.stage.execute(mutants: [mutant], in: fixture.context)
+            #expect(await launcher.requests.map(\.selectedTests) == [["FooTests"], []])
+            #expect(await launcher.requests.map(\.timeout) == [180, 180])
+        }
+    }
+
+    @Test("Given an Xcode selection, when tests launch, then only-testing and the loaded timeout remain")
+    func deadlineXcodeSelection() async throws {
+        let fixture = try await DeadlineFixture()
+        defer { fixture.cleanUp() }
+        let context = TestExecutionContext(
+            artifact: makeBuildArtifact(in: fixture.directory), sandbox: fixture.context.sandbox,
+            pool: fixture.context.pool, configuration: makeRunnerConfiguration(timeout: 90),
+            coverage: fixture.context.coverage, baselineDurations: fixture.context.baselineDurations
+        )
+        _ = try await fixture.stage.execute(mutants: fixture.mutants, in: context)
+        let requests = await fixture.launcher.requests
+        #expect(requests.map(\.timeout) == [180])
+        let arguments = try #require(requests.first?.arguments)
+        let index = try #require(arguments.firstIndex(of: "-only-testing"))
+        #expect(arguments[index + 1] == DeadlineFixture.a.id)
+    }
+}

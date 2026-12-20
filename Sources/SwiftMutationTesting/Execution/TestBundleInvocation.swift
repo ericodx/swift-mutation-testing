@@ -37,28 +37,45 @@ struct TestBundleInvocation: Sendable {
         timeout: Double,
         options: Options = Options()
     ) -> [ProcessRequest] {
+        selections(
+            filter: filter, mutantID: mutantID, workingDirectory: workingDirectory, timeout: timeout, options: options
+        ).map(\.request)
+    }
+
+    struct Selection {
+        let request: ProcessRequest
+        let bundleURL: URL
+        let tests: [TestReference]
+    }
+
+    func selections(
+        filter: String?, mutantID: String, workingDirectory: URL, timeout: Double, options: Options
+    ) -> [Selection] {
         let environment = Self.environment(mutantID: mutantID, activationFile: options.activationFile)
-        let xctest = xctestRequest(
-            filter: filter, tests: options.reaching.map { Self.tests(of: .xctest, in: $0) },
-            environment: environment, workingDirectory: workingDirectory, timeout: timeout
-        )
-        let swiftTesting = swiftTestingRequest(
-            filter: filter, tests: options.reaching.map { Self.tests(of: .swiftTesting, in: $0) },
-            environment: environment, workingDirectory: workingDirectory, timeout: timeout,
-            collectingCoverage: options.coverageDirectory != nil
-        )
+        let order: [TestingFramework] = framework == .xctest ? [.xctest, .swiftTesting] : [.swiftTesting, .xctest]
 
-        let ordered: [(TestingFramework, ProcessRequest?)] =
-            framework == .xctest
-            ? [(.xctest, xctest), (.swiftTesting, swiftTesting)]
-            : [(.swiftTesting, swiftTesting), (.xctest, xctest)]
-
-        return ordered.filter { options.libraries.contains($0.0) }.compactMap { entry in
-            guard var request = entry.1 else { return nil }
+        return order.filter { options.libraries.contains($0) }.compactMap { library in
+            let tests = options.reaching?.filter { $0.library == library }
+            let candidate: ProcessRequest?
+            switch library {
+            case .xctest:
+                candidate = xctestRequest(
+                    filter: filter, tests: tests?.map(\.id), environment: environment,
+                    workingDirectory: workingDirectory, timeout: timeout
+                )
+            case .swiftTesting:
+                candidate = swiftTestingRequest(
+                    filter: filter, tests: tests?.map(\.id), environment: environment,
+                    workingDirectory: workingDirectory, timeout: timeout,
+                    collectingCoverage: options.coverageDirectory != nil
+                )
+            }
+            guard var request = candidate else { return nil }
             if let coverageDirectory = options.coverageDirectory {
                 request = Self.collecting(request, in: coverageDirectory)
             }
-            return options.stoppingAtFirstFailure ? request.stopping(at: .firstTestFailure) : request
+            if options.stoppingAtFirstFailure { request = request.stopping(at: .firstTestFailure) }
+            return Selection(request: request, bundleURL: bundleURL, tests: tests ?? [])
         }
     }
 
@@ -86,10 +103,6 @@ struct TestBundleInvocation: Sendable {
     static let coverageEventStreamArguments = [
         "--no-parallel", "--event-stream-output-path", "/dev/fd/2", "--event-stream-version", "0",
     ]
-
-    static func tests(of library: TestingFramework, in reaching: [TestReference]) -> [String] {
-        reaching.filter { $0.library == library }.map(\.id)
-    }
 
     static func swiftTestingFilter(for id: String) -> String {
         "^" + NSRegularExpression.escapedPattern(for: id) + "/"

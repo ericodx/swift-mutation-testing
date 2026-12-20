@@ -189,6 +189,7 @@ private actor SchemaSuiteLauncher: ProcessLaunching {
     private let crashesAgainstSchemasOver: Int?
     private let crashesUnmutated: Bool
     private let unmutatedBuildOutput: String?
+    private(set) var requests: [ProcessRequest] = []
     private(set) var builtSchemas: [String] = []
     private(set) var builtMutatedSources = 0
     private(set) var builtUnmutatedSources = 0
@@ -210,6 +211,7 @@ private actor SchemaSuiteLauncher: ProcessLaunching {
     }
 
     func launchCapturing(_ request: ProcessRequest) async throws -> (exitCode: Int32, output: String) {
+        requests.append(request)
         request.recordActivation()
         let source =
             (try? String(contentsOf: request.workingDirectoryURL.appendingPathComponent("Foo.swift"), encoding: .utf8))
@@ -240,5 +242,78 @@ private actor SchemaSuiteLauncher: ProcessLaunching {
                 ? caseCount > (crashesAgainstSchemasOver ?? .max)
                 : crashesUnmutated && !source.contains("false"))
         return crashes ? (1, "") : (0, "")
+    }
+}
+
+extension MutantExecutorSchemaBatchTests {
+    @Test("Given a split schema, when batches run, then tests keep the loaded limit without timing flags")
+    func deadlineSplitBatches() async throws {
+        let fixture = try Fixture(mutantCount: SchemaBatches.mutantsPerFunction + 1)
+        defer { fixture.cleanUp() }
+        let launcher = SchemaSuiteLauncher(crashesAgainstSchemasOver: SchemaBatches.mutantsPerFunction)
+        let clock = DeadlineClock()
+        _ = try await MutantExecutor(
+            configuration: makeRunnerConfiguration(projectPath: fixture.directory.path, projectType: .spm, timeout: 90),
+            launcher: launcher, environment: .init(now: clock.now)
+        ).execute(fixture.input)
+        let requests = await launcher.requests
+        let launches = requests.filter { !$0.activeID.isEmpty }
+        #expect(launches.count == fixture.input.mutants.count)
+        #expect(launches.allSatisfy { $0.timeout == 180 && $0.selectedTests.isEmpty })
+        #expect(requests.allSatisfy { !$0.arguments.contains("--event-stream-version") })
+    }
+
+    @Test("Given a schema build failure, when file fallback succeeds, then tests keep the loaded limit")
+    func deadlineFileFallback() async throws {
+        let fixture = try Fixture(mutantCount: 1)
+        defer { fixture.cleanUp() }
+        let launcher = DeadlineLauncher { request, index in
+            .init(code: request.arguments.first == "build" && index == 1 ? 1 : 0)
+        }
+        let reporter = MockProgressReporter()
+        _ = try await MutantExecutor(
+            configuration: makeRunnerConfiguration(projectPath: fixture.directory.path, projectType: .spm, timeout: 90),
+            launcher: launcher, environment: .init(reporter: reporter, now: launcher.clock.now)
+        ).execute(fixture.input)
+        let tests = await launcher.requests.filter { $0.arguments.first == "test" }
+        #expect(tests.map(\.timeout) == [180])
+        #expect(tests.first?.arguments == ["test", "--skip-build"])
+        let fellBack = await reporter.events.contains { if case .fallbackBuildStarted = $0 { true } else { false } }
+        #expect(fellBack)
+    }
+
+    @Test("Given an incompatible or rerouted mutant, when rebuilt, then builds get 240 seconds and tests get 90")
+    func deadlineIncompatibleRebuilds() async throws {
+        for rerouted in [false, true] {
+            let fixture = try Fixture(mutantCount: 1)
+            defer { fixture.cleanUp() }
+            let launcher = SchemaSuiteLauncher(crashesAgainstSchemasOver: 0)
+            let configuration = makeRunnerConfiguration(
+                projectPath: fixture.directory.path, projectType: .spm, timeout: 90, buildTimeout: 240
+            )
+            if rerouted {
+                _ = try await MutantExecutor(configuration: configuration, launcher: launcher).execute(fixture.input)
+            } else {
+                let mutant = makeMutantDescriptor(
+                    filePath: fixture.directory.appendingPathComponent("Foo.swift").path,
+                    originalText: "true", mutatedText: "false", replacementKind: .booleanLiteral,
+                    mutatedSourceContent: "func f() { let v0 = false }"
+                )
+                let pool = makeSimulatorPool()
+                try await pool.setUp()
+                let deps = makeExecutionDeps(
+                    launcher: launcher, cacheStorePath: fixture.directory.appendingPathComponent("cache.json").path
+                )
+                _ = try await IncompatibleMutantExecutor(deps: deps, sandboxFactory: SandboxFactory())
+                    .execute([mutant], configuration: configuration, pool: pool)
+            }
+            let requests = await launcher.requests
+            let builds = requests.filter { $0.arguments.first == "build" }
+            let tests = requests.filter { $0.arguments.first == "test" }
+            #expect(await launcher.builtMutatedSources == 1)
+            #expect(!builds.isEmpty && builds.allSatisfy { $0.timeout == 240 })
+            #expect(tests.count == (rerouted ? 3 : 1))
+            #expect(tests.allSatisfy { $0.timeout == 90 })
+        }
     }
 }

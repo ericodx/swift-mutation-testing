@@ -106,7 +106,7 @@ struct TestExecutionStage: Sendable {
             )
         }
 
-        let (outcome, launched) = try await measure(mutant, in: context, timeout: timeout)
+        let (outcome, launched) = try await measure(mutant, in: context, timeout: timeout, firstAttempt: true)
 
         if case .timedOut = outcome {
             return .timedOut(mutant)
@@ -186,10 +186,11 @@ struct TestExecutionStage: Sendable {
     private func measure(
         _ mutant: MutantDescriptor,
         in context: TestExecutionContext,
-        timeout: Double
+        timeout: Double,
+        firstAttempt: Bool = false
     ) async throws -> (TestRunOutcome, TestLaunchResult) {
         guard let plist = context.artifact.plist else {
-            return try await measureSPM(mutant, in: context, timeout: timeout)
+            return try await measureSPM(mutant, in: context, timeout: timeout, firstAttempt: firstAttempt)
         }
 
         let marker = ActivationMarker(for: mutant.id, in: context.sandbox)
@@ -214,12 +215,15 @@ struct TestExecutionStage: Sendable {
     private func measureSPM(
         _ mutant: MutantDescriptor,
         in context: TestExecutionContext,
-        timeout: Double
+        timeout: Double,
+        firstAttempt: Bool
     ) async throws -> (TestRunOutcome, TestLaunchResult) {
         let slot = try await context.pool.acquire()
 
         do {
-            let measured = try await measureSPMTargetedFirst(mutant, in: context, timeout: timeout)
+            let measured = try await measureSPMTargetedFirst(
+                mutant, in: context, timeout: timeout, firstAttempt: firstAttempt
+            )
             await context.pool.release(slot)
             return measured
         } catch {
@@ -231,14 +235,15 @@ struct TestExecutionStage: Sendable {
     private func measureSPMTargetedFirst(
         _ mutant: MutantDescriptor,
         in context: TestExecutionContext,
-        timeout: Double
+        timeout: Double,
+        firstAttempt: Bool
     ) async throws -> (TestRunOutcome, TestLaunchResult) {
         var activated = false
 
         if !context.configuration.build.reproducing, let reaching = context.coverage.reaching(mutant) {
             let marker = ActivationMarker(for: mutant.id, in: context.sandbox)
             var launched = try await launchSPM(
-                mutant: mutant, in: context, timeout: timeout,
+                mutant: mutant, in: context, timeout: timeout, adapt: firstAttempt,
                 run: SPMRun(filter: nil, bundles: context.bundles, activationFile: marker.path, reaching: reaching)
             )
             let outcome = SPMResultParser().parse(exitCode: launched.exitCode, output: launched.output)
@@ -308,37 +313,83 @@ struct TestExecutionStage: Sendable {
         mutant: MutantDescriptor,
         in context: TestExecutionContext,
         timeout: Double,
+        adapt: Bool = false,
         run: SPMRun
     ) async throws -> TestLaunchResult {
-        let start = Date()
-        let captured = try await self.run(
-            spmRequests(mutant: mutant, in: context, timeout: timeout, run: run),
-            deadline: start.addingTimeInterval(timeout)
-        )
+        let start = deps.now()
+        let build = context.configuration.build
+        let requests: [ProcessRequest]
+        var limit = timeout
 
+        if run.bundles.isEmpty {
+            let request = ToolRequests.swiftTest(
+                in: context.sandbox, filter: run.filter,
+                environment: TestBundleInvocation.environment(mutantID: mutant.id, activationFile: run.activationFile),
+                timeout: timeout
+            )
+            requests = [build.reproducing ? request : request.stopping(at: .firstTestFailure)]
+        } else {
+            let selections = run.bundles.flatMap { bundle in
+                TestBundleInvocation(bundleURL: bundle.url, framework: build.testingFramework)
+                    .selections(
+                        filter: run.filter, mutantID: mutant.id, workingDirectory: context.sandbox.rootURL,
+                        timeout: timeout,
+                        options: TestBundleInvocation.Options(
+                            libraries: bundle.libraries, stoppingAtFirstFailure: !build.reproducing,
+                            activationFile: run.activationFile, reaching: run.reaching(in: bundle)
+                        )
+                    )
+            }
+            requests = selections.map(\.request)
+            if adapt, let reaching = run.reaching {
+                limit = measuredLimit(for: reaching, selections: selections, in: context) ?? timeout
+            }
+        }
+
+        let captured = try await self.run(requests, start: start, limit: limit)
         return TestLaunchResult(
-            exitCode: captured.exitCode,
-            output: captured.output,
-            xcresultPath: "",
-            duration: Date().timeIntervalSince(start)
+            exitCode: captured.exitCode, output: captured.output, xcresultPath: "",
+            duration: start.duration(to: deps.now()) / .seconds(1)
         )
     }
 
+    private func measuredLimit(
+        for reaching: [TestReference], selections: [TestBundleInvocation.Selection], in context: TestExecutionContext
+    ) -> Double? {
+        let build = context.configuration.build
+        guard build.timeoutFactor > 0, !build.noCache, !context.baselineDurations.isEmpty,
+            !selections.isEmpty else { return nil }
+
+        // Every reaching test must be accounted for by exactly one emitted request.
+        var remaining = Set(reaching)
+        var seconds = 0.0
+        for selection in selections {
+            guard let samples = context.baselineDurations[selection.bundleURL] else { return nil }
+            for test in Set(selection.tests) {
+                guard remaining.remove(test) != nil, let duration = samples[test],
+                    duration.isFinite, duration > 0 else { return nil }
+                seconds += duration
+            }
+        }
+        let estimate = build.timeoutFactor * seconds + 3 * Double(selections.count)
+        guard remaining.isEmpty, estimate.isFinite else { return nil }
+        return min(build.timeout, max(10, estimate))
+    }
+
     private func run(
-        _ requests: [ProcessRequest],
-        deadline: Date
+        _ requests: [ProcessRequest], start: ContinuousClock.Instant, limit: Double
     ) async throws -> (exitCode: Int32, output: String) {
         var combined = ""
 
         for request in requests {
-            let remaining = deadline.timeIntervalSinceNow
-
+            try Task.checkCancellation()
+            let remaining = limit - start.duration(to: deps.now()) / .seconds(1)
             guard remaining > 0 else {
                 return (exitCode: SPMResultParser.timedOutExitCode, output: combined)
             }
 
             let captured = try await deps.launcher.launchCapturing(request.withTimeout(remaining))
-
+            try Task.checkCancellation()
             guard captured.exitCode != TestBundleInvocation.noTestsExitCode else { continue }
 
             combined += combined.isEmpty ? captured.output : "\n" + captured.output
@@ -347,41 +398,6 @@ struct TestExecutionStage: Sendable {
         }
 
         return (exitCode: 0, output: combined)
-    }
-
-    private func spmRequests(
-        mutant: MutantDescriptor,
-        in context: TestExecutionContext,
-        timeout: Double,
-        run: SPMRun
-    ) -> [ProcessRequest] {
-        let configuration = context.configuration
-
-        guard run.bundles.isEmpty else {
-            return run.bundles.flatMap { bundle in
-                TestBundleInvocation(bundleURL: bundle.url, framework: configuration.build.testingFramework)
-                    .requests(
-                        filter: run.filter,
-                        mutantID: mutant.id,
-                        workingDirectory: context.sandbox.rootURL,
-                        timeout: timeout,
-                        options: TestBundleInvocation.Options(
-                            libraries: bundle.libraries,
-                            stoppingAtFirstFailure: !configuration.build.reproducing,
-                            activationFile: run.activationFile,
-                            reaching: run.reaching(in: bundle)
-                        )
-                    )
-            }
-        }
-
-        let request = ToolRequests.swiftTest(
-            in: context.sandbox,
-            filter: run.filter,
-            environment: TestBundleInvocation.environment(mutantID: mutant.id, activationFile: run.activationFile),
-            timeout: timeout
-        )
-        return [configuration.build.reproducing ? request : request.stopping(at: .firstTestFailure)]
     }
 
     private func launchOnAnySlot(

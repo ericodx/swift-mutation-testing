@@ -708,3 +708,21 @@ private struct IsolatedResolver {
         return try ConfigurationResolver().resolve(cliArguments: arguments, fileValues: fileValues)
     }
 }
+
+extension ConfigurationResolverTests {
+    @Test("Given an invalid timeout factor in YAML, when resolved, then a usage error names the key")
+    func deadlineInvalidYAML() throws {
+        #expect(ConfigurationResolver.fileKeys.contains("timeout-factor"))
+        for value in ["-0.1", "text", "NaN", "infinity", "1e999"] {
+            do {
+                _ = try resolver.resolve(
+                    cliArguments: ParsedArguments(build: .init(scheme: "App", destination: "platform=macOS")),
+                    fileValues: ["timeout-factor": value]
+                )
+                Issue.record("Accepted \(value)")
+            } catch let error as UsageError {
+                #expect(error.message.contains("timeout-factor"))
+            }
+        }
+    }
+}

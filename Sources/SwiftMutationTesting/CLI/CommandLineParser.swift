@@ -180,6 +180,13 @@ struct CommandLineParser: Sendable {
         case "--timeout":
             values.build.timeout = try nextDouble(for: flag, at: &index, in: arguments)
 
+        case "--timeout-factor":
+            let raw = try nextValue(for: flag, at: &index, in: arguments)
+            guard let factor = Double(raw), factor.isFinite, factor >= 0 else {
+                throw UsageError(message: "\(flag) must be a finite number >= 0")
+            }
+            values.build.timeoutFactor = factor
+
         case "--build-timeout":
             values.build.buildTimeout = try nextDouble(for: flag, at: &index, in: arguments)
 

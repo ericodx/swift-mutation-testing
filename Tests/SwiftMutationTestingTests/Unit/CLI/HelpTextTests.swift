@@ -27,3 +27,11 @@ struct HelpTextTests {
         #expect(line.contains("phases"))
     }
 }
+
+extension HelpTextTests {
+    @Test("Given the help, when reading the timeout factor, then the default and disable switch are visible")
+    func deadlineHelp() throws {
+        let line = try #require(HelpText.usage.split(separator: "\n").first { $0.contains("--timeout-factor <number>") })
+        #expect(line.contains("4") && line.contains("0") && line.contains("disable"))
+    }
+}

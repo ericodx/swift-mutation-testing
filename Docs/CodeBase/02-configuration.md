@@ -37,6 +37,7 @@ struct ParsedArguments: Sendable {
         var destination: String?
         var testTarget: String?
         var timeout: Double?
+        var timeoutFactor: Double?
         var buildTimeout: Double?
         var concurrency: Int?
         var noCache: Bool = false
@@ -95,6 +96,7 @@ struct ParsedArguments: Sendable {
 | `build.testTarget` | `nil` | `--target <value>` |
 | `build.testingFramework` | `nil` | `--testing-framework <xctest\|swift-testing>` |
 | `build.timeout` | `nil` | `--timeout <seconds>` |
+| `build.timeoutFactor` | `nil` | `--timeout-factor <number>` |
 | `build.buildTimeout` | `nil` | `--build-timeout <seconds>` |
 | `build.concurrency` | `nil` | `--concurrency <n>` |
 | `build.noCache` | `false` | `--no-cache` |
@@ -128,6 +130,7 @@ struct ParsedArguments: Sendable {
 struct RunnerConfiguration: Sendable {
     static let defaultXcodeTimeout: Double = 120.0
     static let defaultSPMTimeout: Double = 30.0
+    static let defaultTimeoutFactor = 4.0
     static let defaultBuildTimeout: Double = 120.0
     static let defaultConcurrency = concurrency(forProcessors: ProcessInfo.processInfo.processorCount)
     static func concurrency(forProcessors processorCount: Int) -> Int   // max(1, processorCount - 1)
@@ -144,6 +147,7 @@ struct RunnerConfiguration: Sendable {
         var xcodebuildArguments: [String]
         var testTarget: String?
         var timeout: Double
+        var timeoutFactor = RunnerConfiguration.defaultTimeoutFactor
         var buildTimeout: Double
         var concurrency: Int
         var noCache: Bool
@@ -184,6 +188,7 @@ The groups are `var` so that a plan can replace what it fixes: `applying(_:)` (`
 |---|---|
 | `defaultXcodeTimeout` | `120.0` |
 | `defaultSPMTimeout` | `30.0` |
+| `defaultTimeoutFactor` | `4.0` |
 | `defaultBuildTimeout` | `120.0` |
 | `defaultConcurrency` | `concurrency(forProcessors: ProcessInfo.processInfo.processorCount)`, i.e. `max(1, processorCount - 1)` |
 
@@ -262,6 +267,8 @@ The project is SPM when neither `scheme` nor `destination` is given, no containe
 
 `timeout` defaults to `defaultXcodeTimeout` or `defaultSPMTimeout` by project type, `build-timeout` to `defaultBuildTimeout`, `concurrency` to `defaultConcurrency`; `--concurrency` below 1 is a `UsageError` too, and `--testing-framework` must be `xctest` or `swift-testing`. `effectiveConcurrency` then decides the workers: SPM keeps the requested count, and Xcode keeps it only for a destination that needs a simulator pool (`SimulatorManager.requiresSimulatorPool`) and a framework other than `.xctest` — one worker otherwise. Exclusions come from `--exclude`, else `exclude`, else `exclude-patterns`.
 
+`--timeout-factor` overrides `timeout-factor` in YAML and defaults to 4. Both sources accept finite numbers of at least zero. Zero disables SwiftPM baseline timing while retaining coverage collection. The value stays in `BuildOptions` when applying a plan. It affects only the first attempt described in [Execution](07-execution.md#executiontestexecutionstageswift).
+
 **File values are checked, not dropped.** A value the file gets wrong used to fall back to the default without a word: `timeout: 0` was accepted, `timeout: soon` became the default, `quiet: yes` was false, and a misspelled key did nothing. Now `timeout` and `build-timeout` must be positive numbers and `concurrency` an integer of at least 1 — the same rules as their flags, in an error that names the file rather than the flag — and `quiet`, `timing`, `no-cache` and `no-warm-sandbox` accept `true`/`yes`/`on` and `false`/`no`/`off` in any case and reject anything else. Every key outside `fileKeys` is reported through `warn` as `Warning: unknown key '<key>' in .swift-mutation-testing.yml is ignored`; it is a warning rather than an error so that a file written for a newer version still runs.
 
 **Operator resolution** (`resolveOperators`), which always yields the full list of identifiers to run:
@@ -305,6 +312,7 @@ Writes `.swift-mutation-testing.yml` at `<projectPath>/.swift-mutation-testing.y
 Generates YAML content using `DetectedProject` values where available, falling back to placeholder comments. For an Xcode project the detected container comes first, as `workspace:` or `project:`; when none was chosen, the reason and every candidate, commented out. Then `scheme` (commented when none was found, with every scheme listed when there are several), `destination`, `testing-framework` and `test-target` (commented when none was found); an SPM file lists its test targets and has `test-target` alone. Fixed values in the generated file:
 
 - `xcodebuild-args` — Xcode only, commented, with `-allowProvisioningUpdates` as the example item
+- `timeout-factor: 4` commented for SPM
 - `timeout: 120` for Xcode, `timeout: 30` for SPM — the `defaultXcodeTimeout` and `defaultSPMTimeout` of `RunnerConfiguration`; `build-timeout` commented
 - `concurrency` — Xcode only: `concurrency: 1` for XCTest, `concurrency: 4` otherwise; the code default (`max(1, CPU count - 1)`) applies when absent
 - `no-cache` and `no-warm-sandbox` commented; one line per `ReportFormat`, `fileKey: exampleFile`, only `output` active
