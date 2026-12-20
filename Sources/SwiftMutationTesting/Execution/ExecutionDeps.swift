@@ -6,4 +6,5 @@ struct ExecutionDeps: Sendable {
     let killerTestFileResolver: KillerTestFileResolver
     var targetedSuites: [String: TargetedSuite] = [:]
     var timings = PhaseTimings()
+    var now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
 }

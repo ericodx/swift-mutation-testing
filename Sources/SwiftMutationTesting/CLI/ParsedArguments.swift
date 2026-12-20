@@ -22,6 +22,7 @@ struct ParsedArguments: Sendable {
         var destination: String?
         var testTarget: String?
         var timeout: Double?
+        var timeoutFactor: Double?
         var buildTimeout: Double?
         var concurrency: Int?
         var noCache: Bool = false

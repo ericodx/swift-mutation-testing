@@ -40,29 +40,48 @@ struct TestBundleInvocation: Sendable {
         timeout: Double,
         options: Options = Options()
     ) -> [ProcessRequest] {
+        selections(
+            filter: filter, mutantID: mutantID, workingDirectory: workingDirectory, timeout: timeout, options: options
+        ).map(\.request)
+    }
+
+    struct Selection {
+        let request: ProcessRequest
+        let bundleURL: URL
+        let tests: [TestReference]
+    }
+
+    func selections(
+        filter: String?, mutantID: String, workingDirectory: URL, timeout: Double, options: Options
+    ) -> [Selection] {
         let environment = Self.environment(mutantID: mutantID, activationFile: options.activationFile)
-        let xctest = xctestRequests(
-            filter: filter, tests: options.reaching.map { Self.tests(of: .xctest, in: $0) },
-            environment: environment, workingDirectory: workingDirectory, timeout: timeout
-        )
-        let swiftTesting = swiftTestingRequests(
-            filter: filter, tests: options.reaching.map { Self.tests(of: .swiftTesting, in: $0) },
-            environment: environment, workingDirectory: workingDirectory, timeout: timeout,
-            collectingCoverage: options.coverageDirectory != nil
-        )
+        let order: [TestingFramework] = framework == .xctest ? [.xctest, .swiftTesting] : [.swiftTesting, .xctest]
 
-        let ordered: [(TestingFramework, [ProcessRequest])] =
-            framework == .xctest
-            ? [(.xctest, xctest), (.swiftTesting, swiftTesting)]
-            : [(.swiftTesting, swiftTesting), (.xctest, xctest)]
-
-        let requests = ordered.filter { options.libraries.contains($0.0) }.flatMap { $0.1 }
-        return requests.map { request in
-            var request = request
-            if let coverageDirectory = options.coverageDirectory {
-                request = Self.collecting(request, in: coverageDirectory)
+        return order.filter { options.libraries.contains($0) }.flatMap { library -> [Selection] in
+            let tests = options.reaching.map { Self.tests(of: library, in: $0) }
+            let requests: [ProcessRequest]
+            switch library {
+            case .xctest:
+                requests = xctestRequests(
+                    filter: filter, tests: tests, environment: environment,
+                    workingDirectory: workingDirectory, timeout: timeout
+                )
+            case .swiftTesting:
+                requests = swiftTestingRequests(
+                    filter: filter, tests: tests, environment: environment,
+                    workingDirectory: workingDirectory, timeout: timeout,
+                    collectingCoverage: options.coverageDirectory != nil
+                )
             }
-            return options.stoppingAtFirstFailure ? request.stopping(at: .firstTestFailure) : request
+            let reaching = options.reaching?.filter { $0.library == library } ?? []
+            return requests.map { request in
+                var request = request
+                if let coverageDirectory = options.coverageDirectory {
+                    request = Self.collecting(request, in: coverageDirectory)
+                }
+                if options.stoppingAtFirstFailure { request = request.stopping(at: .firstTestFailure) }
+                return Selection(request: request, bundleURL: bundleURL, tests: reaching)
+            }
         }
     }
 

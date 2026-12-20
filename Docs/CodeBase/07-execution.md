@@ -14,6 +14,7 @@ struct MutantExecutor: Sendable {
         var testFilesHasher = TestFilesHasher()
         var reporter: (any ProgressReporter)?
         var timings = PhaseTimings()
+        var now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
     }
 
     init(
@@ -235,7 +236,12 @@ struct BaselineProbe: Sendable {
     let configuration: RunnerConfiguration
     let launcher: any ProcessLaunching
 
-    struct Probed: Sendable { var bundles: [TestBundle] = []; var filter: String?; var coverage: TestCoverage? }
+    struct Probed: Sendable {
+        var bundles: [TestBundle] = []
+        var filter: String?
+        var coverage: TestCoverage?
+        var baselineDurations: [URL: [TestReference: Double]] = [:]
+    }
     func probeTestBundles(
         in sandbox: Sandbox, collectingCoverage: Bool = false, reaching: [TestReference]? = nil
     ) async throws -> Probed
@@ -351,6 +357,7 @@ struct ExecutionDeps: Sendable {
     let killerTestFileResolver: KillerTestFileResolver
     var targetedSuites: [String: TargetedSuite] = [:]
     var timings = PhaseTimings()
+    var now: @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
 }
 ```
 
@@ -364,6 +371,7 @@ Bundle of shared collaborators passed between `MutantExecutor` and the stage typ
 | `counter` | Shared actor tracking the current mutant index |
 | `killerTestFileResolver` | Maps killer test names to source file paths for granular cache invalidation |
 | `targetedSuites` | The suites named after source files (`TargetedSuites.declared(in:read:)`), run first for a mutant of that file, on the SPM test pass and the incompatible SPM path |
+| `now` | Monotonic clock for SwiftPM elapsed time and remaining budget |
 | `timings` | The `PhaseTimings` every phase records into — `MutantExecutor.Environment`'s, so `RunCommand` reads the entries back; a fresh one in tests that do not ask |
 
 ---
@@ -449,6 +457,12 @@ Runs each mutant's tests in parallel — `xcodebuild test-without-building` on t
 
 A mutant whose run times out during that parallel pass is not recorded yet. Once the group has drained, every such mutant is run once more on half the machine's cores (`stragglerConcurrency`: `processorCount / 2`, never more than `concurrency`, never fewer than one), under the configured `--timeout`, and that second outcome is the one reported and cached. The parallel pass itself allows twice the configured timeout (`loadedTimeoutFactor`): a verdict that settles under load is the same verdict the mutant would get alone, so the wider limit only spares the second run, while a mutant that is still running at twice the limit is handed to the quieter pass, whose limit is the one the user asked for. When the pass has only one mutant to run — every other one cached or known to be unreached, as in a run over a few changed lines — nothing loads the machine but that mutant: it runs with the plain `--timeout`, and a timeout is its verdict at once, rather than costing twice the timeout and then the timeout again.
 
+**First-pass limit.** `attempt` allows twice `--timeout` under load. Only a direct SwiftPM run of reaching tests can replace that limit. `TestBundleInvocation.selections` retains the bundle URL and references for each process. Every distinct reaching reference must occur in exactly one request and have a valid sample from this run. Otherwise the entire attempt keeps the loaded limit. This also covers reused maps, disabled timing (`--timeout-factor 0`), `--no-cache`, reproduction, suite guesses, split batches, file fallback and Xcode.
+
+For a complete selection, multiply the sum of the distinct test seconds by the factor (default 4), add 3 seconds per request, take at least 10 seconds and cap at `--timeout` even below 10. The monotonic clock starts after slot acquisition, before request construction. Each child gets only the remaining budget. Exhaustion skips the next launch. A guessed suite and the wider suite still have separate budgets.
+
+**Confirmation.** Once the parallel pass drains, every timed-out mutant starts over at the full `--timeout` with a fresh marker. The retry width is `max(1, min(concurrency, processorCount / 2))`. Only this attempt reaches `ResultRecorder`. The SwiftPM loop checks cancellation before each launch and immediately after it returns, so a cancelled process returning `-1` releases its slot without recording a timeout.
+
 A mutant killed during the parallel pass without its activation marker is not recorded yet either. After the timeout pass, each such mutant runs once more, alone, one after another, under the configured `--timeout`, and that run's outcome is the one reported and cached. A flaky test usually passes the second time, and the mutant is then judged like any other run: survived, or `noCoverage` when its code still did not run. A kill that repeats without activation stays a kill, reported as an integrity warning. Kills that come from the timeout pass are not run a third time. Warnings are rare: over the campaign projects, 1 to 7 per run against 209 to 1275 mutants, under 1% of mutants, so the extra run costs little.
 
 Measured on `swift-cpd` (944 tests), the suite takes 14s alone, 15s with 8 workers and 24s with 15 on a 12P+4E machine, so a 30s limit under 15 workers turned a third of all mutants into stragglers: each one cost its 30s in the parallel pass and was then run again in series, and the 26 mutants that time out for real cost the full limit twice. Doubling the loaded limit settles almost every straggler in the parallel pass. The second pass used to run a quarter of the workers; on a 16-core machine with 15 workers that is 3, and swift-cpd's 18 looping mutants took 6 rounds of 30 s — 211 of a 586 s run — while 13 cores sat idle, since a loop spins one core. Half the cores (8 there) keeps the other half free for the straggler and cuts the pass to 3 rounds; the 18 verdicts were checked at both widths before the change.
@@ -489,7 +503,7 @@ A fresh `.xctestrun` file is written for each mutant (UUID-named, next to the bu
 
 ```mermaid
 flowchart TD
-    MUTANTS["[MutantDescriptor]"] --> GROUP["forEach<br>concurrency workers<br>limit = --timeout × loadedTimeoutFactor"]
+    MUTANTS["[MutantDescriptor]"] --> GROUP["forEach<br>concurrency workers<br>measured limit or --timeout × loadedTimeoutFactor"]
     GROUP -- settled --> RESULTS["[ExecutionResult]"]
     GROUP -- "timed out under load" --> STRAGGLERS["stragglers"]
     STRAGGLERS --> AGAIN["forEach, run again<br>stragglerConcurrency: cores ÷ 2 workers<br>limit = --timeout"]
@@ -550,6 +564,7 @@ struct TestExecutionContext: Sendable {
     var testFilter: String?
     var targetedSuites: [String: TargetedSuite] = [:]
     var coverage: TestCoverage?
+    var baselineDurations: [URL: [TestReference: Double]] = [:]
 
     func bundles(declaring suite: TargetedSuite) -> [TestBundle]
 }
@@ -566,6 +581,7 @@ Bundles the execution-time dependencies required by `TestExecutionStage` and the
 | `bundles` | The test bundles a mutant's run invokes, each with the libraries the probe found tests in. Empty when the package produced no bundle, in which case `swift test --skip-build` runs instead |
 | `testFilter` | The filter of the SPM full run, as `TestTargetSelection` left it — `nil` when `--target` named a bundle. The Xcode path reads `--target` from `configuration` instead, as `-only-testing` |
 | `targetedSuites` | The test suites that exist and are named after a source file, by name, each with the test target that declares it, so a mutant in `Foo.swift` can run `FooTests` first |
+| `baselineDurations` | Seconds per test reference and bundle URL from this passing SwiftPM coverage probe. Empty on all other paths |
 | `coverage` | The coverage map of the run, from `CacheStore.coverage` — adopted from `metadata.json` or collected by this run's whole-schema baseline — or `nil`: under `--no-cache`, when none was adopted and none collected (a schema batch never collects), and on the fallback path, whose context is built without one |
 
 `bundles(declaring:)` picks the bundle named after the suite's test target, and every bundle when the target is unknown or no bundle matches.
@@ -628,7 +644,6 @@ struct TestBundleInvocation: Sendable {
         mutantID: String, activationFile: String?, coverageFile: String? = nil
     ) -> [String: String]
     static let coverageEventStreamArguments: [String]
-    static func tests(of library: TestingFramework, in reaching: [TestReference]) -> [String]
     static func swiftTestingFilter(for id: String) -> String
     static func collecting(_ request: ProcessRequest, in directory: URL) -> ProcessRequest
 }
@@ -636,7 +651,7 @@ struct TestBundleInvocation: Sendable {
 
 `Options` holds what a caller may change from the defaults — the libraries to run, whether each request stops at the first failure, the activation marker, the reaching tests and the coverage directory — so `BaselineProbe` and `TestExecutionStage` name only what they set. With `reaching`, the given tests replace `filter`: the XCTest ones go to `xctest` as one comma-separated `-XCTest` list, the Swift Testing ones to the helper as one `--filter` each, `^` + the id escaped (`NSRegularExpression.escapedPattern`) + `/`, so `Suite/test()` does not also match `Suite/test2()` or a test case's location suffix; a library with no reaching test gets no request, and no reaching test at all means no request. With a `coverageDirectory`, every request is made `collecting`: its output is captured at a fresh `coverage-<UUID>.log` there (`ProcessRequest.outputURL`), `__SWIFT_MUTATION_TESTING_COVERAGE_FILE` names that same file, and the Swift Testing one gets `coverageEventStreamArguments` — `--no-parallel --event-stream-output-path /dev/fd/2 --event-stream-version 0` — so its `testStarted`/`testEnded` events, the schema's records and `xctest`'s own serial `Test Case` lines all land in the one file, in order.
 
-Builds the process requests that run a package's test bundle directly, skipping `swift test`'s own build check. Two requests per mutant at most, ordered so the configured `--testing-framework` goes first:
+Builds the process requests that run a package's test bundle directly, skipping `swift test`'s own build check. At most two requests per bundle, ordered so the configured `--testing-framework` goes first:
 
 | Library | Command |
 |---|---|
@@ -694,11 +709,14 @@ extension TestCoverage? {
 struct CoverageOutputParser: Sendable {
     init(xcodeTargets: [String: String]? = nil)
     func parse(_ output: String) -> TestCoverage
+    func parse(_ output: String, measuring library: TestingFramework?) -> (coverage: TestCoverage, durations: [TestReference: Double])
     static func testID(withoutLocation id: String) -> String?
 }
 ```
 
 The map a baseline run made: for each site — a function body, keyed `<file suffix>:<body start>` as the schema's `reached` call writes it — the tests that reached it, in the order they ran, as `TestReference`s whose `id` is what the library's filter takes (`Module.Suite/test` for XCTest, `Module.Suite/test()` for Swift Testing, its `module` the part before the first dot, which names the bundle — `nil` when a `/` comes before any dot, as in an Xcode `Target/…` id). `outside` holds the sites reached before the first test started or after the last ended — a global initializer run at load, a tear-down — and `reach(of:)` answers `.unknown` for them, as for a mutant with no `functionBodyStart`, so the mutant runs as it would without a map; `.unknown` too for a mutant whose site is not in `measured` — the keys of the functions that had a `reached` call compiled in when the map was collected, those with mutants in that run (`sites(of:)`, the mutants the schema build did not exclude), since the map knows nothing about any other function; `.unreached` for a measured site the map has no entry for; `.tests` otherwise. `covers(_:)` says whether the map measured every site a run instruments: when it did not, the baseline collects again, and `updated(with:)` takes the newer map's measured sites whole — their tests and outside marks — and keeps every other site, so a map collected over some functions of a package (a plan run in pieces, another selection of its mutants) grows function by function instead of being trusted for functions it never measured. `isEmpty` marks a collection that recorded nothing — a mock, a schema that never ran — and `MutantExecutor` neither stores nor uses such a map. `merge` joins the maps of several bundles and libraries. `reaching(_:)`, on an optional map, is what the test pass asks: the tests of `.tests`, or `nil` for no map, `.unknown`, `.unreached` or an empty list.
+
+When collecting coverage for a whole SwiftPM schema, `BaselineProbe` measures only nonempty, passing requests. The parser pairs Swift Testing events by full `testID` and subtracts `instant.absolute` values in seconds. Nested cases share their function's outer interval. XCTest supplies seconds on each matching pass line, with a rounded `0.000` counted as 0.001. Missing, skipped, repeated, mismatched or invalid intervals discard the timing for that ID. The probe returns the table only after every library passes.
 
 `CoverageOutputParser` walks the captured output line by line: a `Test Case '-[Module.Suite test]' started.` line opens an XCTest window and its `passed`/`failed` line closes it; a `{"kind":"event",…}` line of the Swift Testing event stream with `"kind":"testStarted"` and a `testID` holding a `/` opens a window for that test — the id without its trailing `/File.swift:line:column`, which a top-level `@Test func` outside any suite has too (`Module.test()/File.swift:line:column` becomes `Module.test()`) — and `testEnded` closes it; a suite's events, with no `/`, are passed over. A `__swiftMutationTestingReached <key>` line inside a window adds the window's test to the key once; outside every window it adds the key to `outside`. Order is all it needs: both libraries write to stderr unbuffered, stderr is the capture file, and the schema appends to that file by name, from the test process and from any child that inherited the variable.
 
