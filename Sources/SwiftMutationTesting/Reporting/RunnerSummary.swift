@@ -12,6 +12,8 @@ struct RunnerSummary: Sendable {
     let resultsByFile: [String: [ExecutionResult]]
     let fromCache: [ExecutionResult]
     let integrityWarnings: [ExecutionResult]
+    let inconclusiveCount: Int
+    let inconclusiveReasonCounts: [String: Int]
     let activationNotMeasured: [ExecutionResult]
 
     init(results: [ExecutionResult], totalDuration: Double, phases: [PhaseTiming] = []) {
@@ -27,6 +29,8 @@ struct RunnerSummary: Sendable {
         var resultsByFile: [String: [ExecutionResult]] = [:]
         var fromCache: [ExecutionResult] = []
         var integrityWarnings: [ExecutionResult] = []
+        var inconclusiveCount = 0
+        var reasonCounts = Dictionary(uniqueKeysWithValues: InconclusiveReason.allCases.map { ($0.rawValue, 0) })
         var activationNotMeasured: [ExecutionResult] = []
 
         for result in results {
@@ -39,9 +43,11 @@ struct RunnerSummary: Sendable {
             }
             resultsByFile[result.descriptor.filePath, default: []].append(result)
             if result.fromCache { fromCache.append(result) }
-            if result.activated == false, result.status.isKill || result.status == .timeout {
-                integrityWarnings.append(result)
-            }
+
+            let reasons = result.inconclusiveReasons
+            if !reasons.isEmpty { inconclusiveCount += 1 }
+            for reason in reasons { reasonCounts[reason.rawValue, default: 0] += 1 }
+            if reasons.contains(.notActivated) { integrityWarnings.append(result) }
             if result.activated == nil, result.status != .unviable { activationNotMeasured.append(result) }
         }
 
@@ -51,6 +57,8 @@ struct RunnerSummary: Sendable {
         self.resultsByFile = resultsByFile
         self.fromCache = fromCache
         self.integrityWarnings = integrityWarnings
+        self.inconclusiveCount = inconclusiveCount
+        self.inconclusiveReasonCounts = reasonCounts
         self.activationNotMeasured = activationNotMeasured
 
         self.killed = killed
@@ -58,6 +66,13 @@ struct RunnerSummary: Sendable {
         self.unviable = unviable
         self.timeouts = timeouts
         self.noCoverage = noCoverage
+    }
+
+    var inconclusiveLine: String {
+        let breakdown = InconclusiveReason.allCases.map {
+            "\($0.rawValue): \(inconclusiveReasonCounts[$0.rawValue, default: 0])"
+        }
+        return "Inconclusive: \(inconclusiveCount) (\(breakdown.joined(separator: ", ")))"
     }
 
     var detected: [ExecutionResult] {

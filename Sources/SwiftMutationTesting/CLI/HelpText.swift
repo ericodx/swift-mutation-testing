@@ -59,6 +59,8 @@ enum HelpText {
           --max-new-survivors <n>       Fail when more than n undetected mutants are not in the baseline
           --max-integrity-warnings <n>  Fail when more than n mutants were killed or timed out without
                                         the mutated code running
+          --max-inconclusive <n>        Allow at most n mutants with a final timeout or a kill without
+                                        confirmed activation (n >= 0, run and merge)
           --write-baseline <path>       Write this run's baseline, relative to the project
         """
 }

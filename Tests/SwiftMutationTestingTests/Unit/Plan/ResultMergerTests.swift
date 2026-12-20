@@ -31,6 +31,44 @@ struct ResultMergerTests {
         #expect(merged.results.map(\.descriptor.sourceContentHash) == Self.mutants.map { hashes[$0.file] })
     }
 
+    @Test("Merge recomputes two timeouts across shards despite stale reasons and totals")
+    func mergeRecomputesInconclusiveVerdicts() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let planPath = dir.appendingPathComponent("plan.json").path
+        try PlanStore().write(Self.plan, to: planPath)
+        try FileHelpers.write("max-inconclusive: 2\n", named: ConfigurationResolver.fileName, in: dir)
+        try FileHelpers.write("// Package", named: "Package.swift", in: dir)
+        let first = try Self.writeResult(
+            in: dir, name: "one.json", plan: Self.plan,
+            verdicts: [(Self.mutants[0], .survived, true), (Self.mutants[1], .killedByCrash, true)]
+        )
+        let second = try Self.writeResult(
+            in: dir, name: "two.json", plan: Self.plan, verdicts: [(Self.mutants[2], .survived, true)]
+        )
+        // Change only the final verdicts, leaving each report's derived fields at zero.
+        for path in [first, second] {
+            let data = try String(contentsOfFile: path, encoding: .utf8)
+            try data.replacingOccurrences(of: "\"Survived\"", with: "\"Timeout\"")
+                .write(toFile: path, atomically: true, encoding: .utf8)
+        }
+        let output = dir.appendingPathComponent("merged.json")
+        let exit = await SwiftMutationTesting.run(args: [
+            "merge", first, second, "--plan", planPath, "--project-path", dir.path,
+            "--max-inconclusive", "1", "--output", output.path,
+        ])
+
+        #expect(exit.rawValue == 2)
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: output)) as? [String: Any]
+        let config = json?["config"] as? [String: Any]
+        let trust = config?["trust"] as? [String: Any]
+        #expect(trust?["inconclusive"] as? Int == 2)
+        #expect(trust?["reasonCounts"] as? [String: Int] == ["timeout": 2, "activationUnknown": 0, "notActivated": 0])
+        let check = trust?["check"] as? [String: Any]
+        #expect(check?["maximum"] as? Int == 1)
+        #expect(check?["passed"] as? Bool == false)
+    }
+
     @Test("Given a result of another plan, when merged, then it is refused by name")
     func anotherPlanIsRefused() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

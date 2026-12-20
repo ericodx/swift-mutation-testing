@@ -10,4 +10,26 @@ struct MutationReportConfig: Sendable, Codable, Equatable {
     let toolVersion: String
     let planSha256: String
     let shard: String?
+    let trust: MutationReportTrust?
+}
+
+struct MutationReportTrust: Sendable, Codable, Equatable {
+    struct Check: Sendable, Codable, Equatable {
+        let count: Int
+        let maximum: Int
+        let passed: Bool
+    }
+
+    let inconclusive: Int
+    let reasonCounts: [String: Int]
+    let check: Check?
+
+    init(summary: RunnerSummary, gate: GateResult?) {
+        inconclusive = summary.inconclusiveCount
+        reasonCounts = summary.inconclusiveReasonCounts
+        check = gate?.checks.compactMap { check -> Check? in
+            guard case .inconclusive(let count, let maximum) = check else { return nil }
+            return Check(count: count, maximum: maximum, passed: check.passed)
+        }.first
+    }
 }
