@@ -126,7 +126,20 @@ struct MutantExecutorCoverageMapTests {
             FileHelpers.cleanup(directory)
         }
 
-        func execute(launcher: CoverageLauncher, noCache: Bool = false) async throws -> [ExecutionResult] {
+        func resolve(yaml: String, flags: [String]) throws -> RunnerConfiguration {
+            try FileHelpers.write("// Package.swift", named: "Package.swift", in: directory)
+            try FileHelpers.write(yaml, named: ConfigurationResolver.fileName, in: directory)
+            let cli = try CommandLineParser().parse(
+                ["run", directory.path, "--timeout", "90", "--concurrency", "1", "--quiet"] + flags
+            )
+            return try ConfigurationResolver().resolve(
+                cliArguments: cli, fileValues: ConfigurationFileParser().parse(at: directory.path)
+            )
+        }
+
+        func execute(
+            launcher: any ProcessLaunching, noCache: Bool = false, configuration supplied: RunnerConfiguration? = nil
+        ) async throws -> [ExecutionResult] {
             let mutants = [
                 makeMutantDescriptor(
                     id: "m0", filePath: sourceFile.path, utf8Offset: 19, isSchematizable: true, functionBodyStart: 9
@@ -144,10 +157,169 @@ struct MutantExecutorCoverageMapTests {
                 mutants: mutants
             )
             input.sourceHashes = ["Sources/Core/A.swift": "h1"]
-            let configuration = makeRunnerConfiguration(
-                projectPath: directory.path, projectType: .spm, noCache: noCache
+            let configuration = supplied ?? makeRunnerConfiguration(
+                projectPath: directory.path, projectType: .spm, timeout: 90, noCache: noCache
             )
-            return try await MutantExecutor(configuration: configuration, launcher: launcher).execute(input)
+            let clock = DeadlineClock()
+            return try await MutantExecutor(
+                configuration: configuration, launcher: launcher, environment: .init(now: clock.now)
+            ).execute(input)
+        }
+    }
+}
+
+extension MutantExecutorCoverageMapTests {
+    @Test("Given sites reached in two and six seconds, when both mutants run, then their filtered limits are 11 and 27")
+    func deadlineColdBaseline() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let launcher = CoverageLauncher(
+            sitesByTest: ["S/a()": [fixture.site(9), fixture.site(9)], "S/b()": [fixture.site(40)], "S/c()": []],
+            durations: ["S/a()": 2, "S/b()": 6, "S/c()": 40]
+        )
+        _ = try await fixture.execute(launcher: launcher)
+        let probes = await launcher.probes
+        #expect(probes.map(\.timeout) == [90, 90])
+        #expect(probes.allSatisfy { $0.stopRule == nil })
+        #expect(probes.allSatisfy { $0.additionalEnvironment["__SWIFT_MUTATION_TESTING_ACTIVE"] == "" })
+        #expect(probes.filter { $0.arguments.first == "xctest" }.count == 1)
+        #expect(probes.filter { $0.arguments.contains("--no-parallel") }.count == 1)
+        let launches = await launcher.launches
+        #expect(launches.map(\.selectedTests) == [["^CoreTests\\.S\\/a\\(\\)/"], ["^CoreTests\\.S\\/b\\(\\)/"]])
+        #expect(launches.map(\.timeout) == [11, 27])
+        #expect(launches.allSatisfy { $0.stopRule == .firstTestFailure })
+        let cached = try await fixture.execute(launcher: launcher)
+        #expect(cached.allSatisfy { $0.fromCache })
+        #expect(await launcher.probes.count == 2)
+        #expect(await launcher.launches.count == 2)
+    }
+
+    @Test(
+        "Given a three-second test, when the factor comes from defaults, YAML or CLI, then it also applies with a saved plan"
+    )
+    func deadlineFactorPrecedence() async throws {
+        for saved in [false, true] {
+            let cases: [(String, [String], Double)] = [
+                ("", [], 15), ("timeout-factor: 6", [], 21), ("timeout-factor: 6", ["--timeout-factor", "2.5"], 10.5),
+            ]
+            for (yaml, flags, expected) in cases {
+                let fixture = try Fixture()
+                defer { fixture.cleanUp() }
+                var configuration = try fixture.resolve(yaml: yaml, flags: flags)
+                if saved {
+                    let plan = Plan(
+                        formatVersion: Plan.formatVersion, toolVersion: "1",
+                        project: Plan.Project(type: .spm, testTarget: nil),
+                        scope: Plan.Scope(sourcesPath: "Sources", excludePatterns: [], operators: []),
+                        files: [], mutants: []
+                    )
+                    let path = fixture.directory.appendingPathComponent("plan.json").path
+                    try PlanStore().write(plan, to: path)
+                    configuration = try configuration.applyingPlan(at: path).1
+                }
+                let launcher = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)]], durations: ["S/a()": 3])
+                _ = try await fixture.execute(launcher: launcher, configuration: configuration)
+                #expect(await launcher.launches.map(\.timeout) == [expected])
+            }
+        }
+    }
+
+    @Test("Given zero overriding YAML, when the cold run times out, then coverage remains and limits are 180 and 90")
+    func deadlineDisabled() async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let config = try fixture.resolve(yaml: "timeout-factor: 6", flags: ["--timeout-factor", "0"])
+        let launcher = CoverageLauncher(
+            sitesByTest: ["S/a()": [fixture.site(9)]], durations: ["S/a()": 3], hangs: true
+        )
+        let results = try await fixture.execute(launcher: launcher, configuration: config)
+        #expect(results.map(\.status) == [.timeout, .noCoverage])
+        #expect(await launcher.launches.map(\.timeout) == [180, 90])
+        #expect(await launcher.launches.allSatisfy { $0.selectedTests == ["^CoreTests\\.S\\/a\\(\\)/"] })
+        #expect(await launcher.probes.filter { $0.arguments.contains("--event-stream-version") }.count == 1)
+    }
+
+    @Test("Given no cache or outside reach, when launched, then unfiltered attempts retain the loaded limit")
+    func deadlineUnmeasuredRuns() async throws {
+        for disabled in [false, true] {
+            let fixture = try Fixture()
+            defer { fixture.cleanUp() }
+            let launcher = CoverageLauncher(
+                sitesByTest: ["S/a()": [fixture.site(9)]], outside: [fixture.site(40)], durations: ["S/a()": 2]
+            )
+            _ = try await fixture.execute(launcher: launcher, noCache: disabled)
+            let requests = await launcher.launches
+            #expect(requests.map(\.timeout) == (disabled ? [180, 180] : [11, 180]))
+            #expect(requests.last?.selectedTests == [])
+            if disabled {
+                #expect(await launcher.probes.allSatisfy { !$0.arguments.contains("--event-stream-version") })
+                #expect(requests.allSatisfy { $0.selectedTests.isEmpty })
+            }
+        }
+    }
+
+    @Test(
+        "Given one passing probe, when the next fails again on original sources, then the baseline error stops the run"
+    )
+    func deadlinePartialProbeFailure() async throws {
+        for code in [Int32(1), -1] {
+            let fixture = try Fixture()
+            defer { fixture.cleanUp() }
+            let site = fixture.site(9)
+            let launcher = DeadlineLauncher { request, _ in
+                if request.arguments.first == "build" {
+                    let products = request.workingDirectoryURL.appendingPathComponent(".build/out/Products/Debug")
+                    for name in ["CoreTests", "LaterTests"] {
+                        try FileManager.default.createDirectory(
+                            at: products.appendingPathComponent("\(name).xctest"), withIntermediateDirectories: true
+                        )
+                    }
+                    return .init()
+                }
+                if request.arguments.contains(where: { $0.contains("LaterTests.xctest") }) {
+                    return .init(code: code, output: DeadlineFixture.failure)
+                }
+                if request.arguments.first == "xctest" { return .init(code: 69) }
+                return .init(output: """
+                    {"kind":"event","payload":{"testID":"CoreTests.S/a()","kind":"testStarted","instant":{"absolute":1}}}
+                    \(SupportDeclarations.reachedMarker) \(site)
+                    {"kind":"event","payload":{"testID":"CoreTests.S/a()","kind":"testEnded","instant":{"absolute":3}}}
+                    """)
+            }
+            let error: BaselineError = code == -1 ? .didNotFinish(seconds: 90) : .testsFailed(tests: ["a()"])
+            await #expect(throws: error) { try await fixture.execute(launcher: launcher) }
+            let requests = await launcher.requests
+            #expect(requests.filter { $0.arguments.first == "build" }.count == 2)
+            #expect(requests.allSatisfy { $0.activeID.isEmpty })
+            #expect(requests.filter { $0.arguments.contains("--event-stream-version") && $0.arguments.contains {
+                $0.contains("CoreTests.xctest")
+            } }.count == 1)
+        }
+    }
+
+    @Test("Given an empty library, when the probe reports 69 or zero tests, then it contributes neither reach nor time")
+    func deadlineEmptyLibrary() async throws {
+        for code in [Int32(69), 0] {
+            let fixture = try Fixture()
+            defer { fixture.cleanUp() }
+            let bundle = fixture.directory.appendingPathComponent(".build/out/Products/Debug/CoreTests.xctest")
+            try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
+            let launcher = DeadlineLauncher { request, _ in
+                guard request.arguments.first == "xctest" else { return .init() }
+                return .init(code: code, output: """
+                    Test Case '-[CoreTests.X testX]' started.
+                    \(SupportDeclarations.reachedMarker) site
+                    Test Case '-[CoreTests.X testX]' passed (2.000 seconds).
+                    \(code == 0 ? "Executed 0 tests" : "")
+                    """)
+            }
+            let probe = BaselineProbe(configuration: makeRunnerConfiguration(projectType: .spm), launcher: launcher)
+            let result = try await probe.probeTestBundles(
+                in: Sandbox(rootURL: fixture.directory), collectingCoverage: true
+            )
+            #expect(result.coverage?.isEmpty == true)
+            #expect(result.baselineDurations.values.allSatisfy { $0.isEmpty })
+            #expect(result.bundles.first?.libraries == [.swiftTesting])
         }
     }
 }

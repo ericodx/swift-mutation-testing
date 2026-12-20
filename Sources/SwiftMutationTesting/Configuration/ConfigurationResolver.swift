@@ -5,9 +5,9 @@ struct ConfigurationResolver: Sendable {
 
     static let fileKeys: Set<String> = Set(
         [
-            "scheme", "destination", "workspace", "project", "test-target", "timeout", "build-timeout",
-            "concurrency", "no-cache", "no-warm-sandbox", "testing-framework", "keep-logs", "quiet", "timing",
-            "sources-path", "exclude",
+            "scheme", "destination", "workspace", "project", "test-target", "timeout", "timeout-factor",
+            "build-timeout", "concurrency", "no-cache", "no-warm-sandbox", "testing-framework", "keep-logs",
+            "quiet", "timing", "sources-path", "exclude",
             "exclude-patterns", "operators", "disabled-mutators", "operator-tier", "min-score", "max-score-drop",
             "max-new-survivors", "max-integrity-warnings", "baseline", "xcodebuild-args",
         ] + ReportFormat.allCases.map(\.fileKey)
@@ -38,6 +38,7 @@ struct ConfigurationResolver: Sendable {
 
         let testingFramework = try resolvedTestingFramework(cli: cliArguments, fileValues: fileValues)
         let timeout = try resolvedTimeout(cli: cliArguments, fileValues: fileValues, projectType: projectType)
+        let timeoutFactor = try resolvedTimeoutFactor(cli: cliArguments, fileValues: fileValues)
         let buildTimeout = try resolvedBuildTimeout(cli: cliArguments, fileValues: fileValues)
 
         let effectiveConcurrency = Self.effectiveConcurrency(
@@ -58,6 +59,7 @@ struct ConfigurationResolver: Sendable {
                 xcodebuildArguments: xcodebuildArguments,
                 testTarget: cliArguments.build.testTarget ?? fileValues["test-target"],
                 timeout: timeout,
+                timeoutFactor: timeoutFactor,
                 buildTimeout: buildTimeout,
                 concurrency: effectiveConcurrency,
                 noCache: try cliArguments.build.noCache || flag(fileValues["no-cache"], key: "no-cache"),
@@ -160,6 +162,17 @@ struct ConfigurationResolver: Sendable {
         case .xcode: RunnerConfiguration.defaultXcodeTimeout
         case .spm: RunnerConfiguration.defaultSPMTimeout
         }
+    }
+
+    private func resolvedTimeoutFactor(cli: ParsedArguments, fileValues: [String: String]) throws -> Double {
+        let factor =
+            try cli.build.timeoutFactor
+            ?? number(fileValues["timeout-factor"], key: "timeout-factor", as: Double.self)
+            ?? RunnerConfiguration.defaultTimeoutFactor
+        guard factor.isFinite, factor >= 0 else {
+            throw UsageError(message: "timeout-factor in \(Self.fileName) must be a finite number >= 0")
+        }
+        return factor
     }
 
     private func resolvedBuildTimeout(cli: ParsedArguments, fileValues: [String: String]) throws -> Double {

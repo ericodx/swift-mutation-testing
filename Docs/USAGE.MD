@@ -169,8 +169,11 @@ destination: platform=iOS Simulator,name=iPhone 16
 # test-target: MyAppTests
 
 # Per-mutant test timeout in seconds (default: 120 Xcode, 30 SPM).
-# Applies to the run that decides a verdict; the first, parallel pass allows twice this.
+# A timeout on the first pass gets one retry at this limit.
 timeout: 60
+
+# SwiftPM multiplier for tests timed while collecting coverage. Set to 0 to disable.
+# timeout-factor: 4
 
 # Build timeout in seconds (default: 120)
 # build-timeout: 240
@@ -264,7 +267,8 @@ The file is read line by line, not by a full YAML parser:
 | `xcodebuild-args` | List | `[]` | Arguments appended to every `xcodebuild` call, Xcode only. See [Extra xcodebuild arguments](#extra-xcodebuild-arguments) |
 | `test-target` | String | — | Limit test execution to this target: on a package, the test target whose bundle runs — `Tests/<target>/` builds `<target>.xctest`; on an Xcode project, `-only-testing` |
 | `testing-framework` | String | `swift-testing` | `xctest` or `swift-testing` |
-| `timeout` | Number | `120` (Xcode) / `30` (SPM) | Per-mutant test timeout in seconds. The first, parallel pass allows twice this |
+| `timeout` | Number | `120` (Xcode) / `30` (SPM) | Per-mutant test timeout in seconds. Unmeasured schema runs allow twice this on the first pass |
+| `timeout-factor` | Number | `4` | SwiftPM baseline multiplier. Use a finite number of at least 0. Zero disables it |
 | `build-timeout` | Number | `120` | Build timeout in seconds |
 | `concurrency` | Number | `max(1, CPUs − 1)` | Parallel test workers, at least 1. Xcode on `platform=macOS`, and XCTest on a simulator, run one — see [Parallelism](#parallelism) |
 | `no-cache` | Boolean | `false` | Disable result caching, and with it the [coverage map](#which-tests-a-mutant-runs) |
@@ -375,6 +379,7 @@ swift-mutation-testing [project-path] [options]
 | `--target <test-target>` | Limit test execution to this test target: its bundle on a package, `-only-testing` on an Xcode project |
 | `--testing-framework <fw>` | `xctest` or `swift-testing` — which library a mutant's tests are run with (default: `swift-testing`). Auto-detected by `init`; on an SPM package the probe drops a library that has no tests anyway |
 | `--timeout <seconds>` | Per-mutant test timeout, a positive number (default: 120 Xcode, 30 SPM) |
+| `--timeout-factor <number>` | Scale [SwiftPM first attempts](#per-mutant-timeouts) by the baseline test times (default 4, 0 disables) |
 | `--build-timeout <seconds>` | Build timeout, a positive number (default: 120). Sandboxes never inherit the project's `.build` or `DerivedData`, so the first build of a [kept sandbox](#kept-sandboxes), and every build under `--no-warm-sandbox`, is cold |
 | `--concurrency <n>` | Parallel workers, at least 1 (default: CPUs − 1). Resolved to 1 for Xcode on `platform=macOS` and for XCTest — see [Parallelism](#parallelism) |
 | `--no-cache` | Disable result caching — no verdict, duration or [coverage map](#which-tests-a-mutant-runs) is read from the cache, and none is written back |
@@ -622,6 +627,14 @@ The baseline — the unmutated suite run once against the schema build, before a
 - A mutant the map does not place — outside a function body, or in a function that also ran outside any test — runs as it does without a map: on a package, the `<File>Tests` suite of a `<File>Tests.swift` test file first, when its source file is `<File>.swift`, and the whole suite when that suite does not detect it; on an Xcode project, the whole suite, or `--target`.
 
 The map is stored with the cache, in `.swift-mutation-testing-cache/metadata.json`, and reused while the test files and the sources in scope are unchanged; a run with any of them changed records it again in its baseline. On an Xcode project, the baseline that records the map runs its tests one at a time (`-parallel-testing-enabled NO`). Under `--no-cache` no map is recorded or read, so every mutant launches its tests. `reproduce` ignores the map and runs the whole suite. A mutant the map reports as no coverage still gets a `--keep-logs` file, with `activated: no` and no test output.
+
+### Per-mutant timeouts
+
+When SwiftPM collects a fresh coverage map, the passing baseline also times the tests. If every test that reaches a mutant has a reliable time, the first attempt gets one budget across all its test processes. Multiply the sum of those times by `--timeout-factor` (default 4), add 3 seconds per process, apply a 10-second minimum, then cap the result at `--timeout`. For example, two seconds of tests in one process get 11 seconds with the default settings.
+
+Set `--timeout-factor 0` or `timeout-factor: 0` in the configuration file to disable this calculation while keeping coverage collection. The command line takes precedence. Unmeasured schema runs allow twice `--timeout` on the first pass. This includes runs that reuse a coverage map, have incomplete timing, use `--no-cache`, or run through Xcode. Baseline test times last only for the current run.
+
+If a schema mutant times out, it runs again from the beginning after the parallel pass finishes, with the full `--timeout`. Only the retry decides the verdict. Mutants rebuilt individually keep separate build and test limits.
 
 ## Kept sandboxes
 

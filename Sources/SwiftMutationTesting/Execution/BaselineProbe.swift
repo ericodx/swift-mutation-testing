@@ -8,6 +8,7 @@ struct BaselineProbe: Sendable {
         var bundles: [TestBundle] = []
         var filter: String?
         var coverage: TestCoverage?
+        var baselineDurations: [URL: [TestReference: Double]] = [:]
     }
 
     func probeTestBundles(in sandbox: Sandbox, collectingCoverage: Bool = false) async throws -> Probed {
@@ -24,9 +25,7 @@ struct BaselineProbe: Sendable {
         var probed = Probed(filter: selection.filter, coverage: collectingCoverage ? TestCoverage() : nil)
 
         for url in urls {
-            let libraries = try await probeLibraries(
-                of: url, in: sandbox, filter: selection.filter, coverage: &probed.coverage
-            )
+            let libraries = try await probeLibraries(of: url, in: sandbox, probed: &probed)
             if !libraries.isEmpty {
                 probed.bundles.append(TestBundle(url: url, libraries: libraries))
             }
@@ -41,22 +40,21 @@ struct BaselineProbe: Sendable {
     private func probeLibraries(
         of bundleURL: URL,
         in sandbox: Sandbox,
-        filter: String?,
-        coverage: inout TestCoverage?
+        probed: inout Probed
     ) async throws -> Set<TestingFramework> {
         let invocation = TestBundleInvocation(bundleURL: bundleURL, framework: configuration.build.testingFramework)
         var present: Set<TestingFramework> = []
 
         for library in TestBundle.allLibraries {
             let requests = invocation.requests(
-                filter: filter,
+                filter: probed.filter,
                 mutantID: "",
                 workingDirectory: sandbox.rootURL,
                 timeout: configuration.build.timeout,
                 options: TestBundleInvocation.Options(
                     libraries: [library],
                     stoppingAtFirstFailure: false,
-                    coverageDirectory: coverage == nil ? nil : FileManager.default.temporaryDirectory
+                    coverageDirectory: probed.coverage == nil ? nil : FileManager.default.temporaryDirectory
                 )
             )
 
@@ -68,7 +66,13 @@ struct BaselineProbe: Sendable {
 
                 try requireBaselineToPass(exitCode: captured.exitCode, output: captured.output)
                 present.insert(library)
-                coverage?.merge(CoverageOutputParser().parse(captured.output))
+                guard probed.coverage != nil else { continue }
+                let measure = configuration.build.timeoutFactor > 0 && !configuration.build.reproducing
+                let parsed = CoverageOutputParser().parse(captured.output, measuring: measure ? library : nil)
+                probed.coverage?.merge(parsed.coverage)
+                if !parsed.durations.isEmpty {
+                    probed.baselineDurations[bundleURL, default: [:]].merge(parsed.durations) { first, _ in first }
+                }
             }
         }
 

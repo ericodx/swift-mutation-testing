@@ -376,3 +376,17 @@ struct CommandLineParserTests {
         }
     }
 }
+
+extension CommandLineParserTests {
+    @Test("Given an invalid or missing timeout factor, when parsed, then a usage error names the option")
+    func deadlineInvalidCLI() throws {
+        for values in [["-1"], ["text"], ["NaN"], ["inf"], ["1e999"], []] {
+            do {
+                _ = try parser.parse(["run", "--timeout-factor"] + values)
+                Issue.record("Accepted \(values)")
+            } catch let error as UsageError {
+                #expect(error.message.contains("--timeout-factor"))
+            }
+        }
+    }
+}

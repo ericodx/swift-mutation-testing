@@ -33,6 +33,9 @@ enum HelpText {
           --testing-framework <fw>      Testing framework: xctest or swift-testing (default: swift-testing)
           --target <test-target>        Test target name
           --timeout <seconds>           Per-mutant test timeout in seconds (default: 120 Xcode, 30 SPM)
+                                        Unmeasured schema runs allow twice this on the first pass.
+                                        Timed-out mutants retry once at the configured limit.
+          --timeout-factor <number>     SwiftPM baseline multiplier for the first pass (default 4, 0 disables)
           --build-timeout <seconds>     Build timeout in seconds (default: 120)
           --concurrency <n>             Parallel test workers (default: CPUs - 1). An Xcode
                                         run on macOS or with XCTest uses one worker

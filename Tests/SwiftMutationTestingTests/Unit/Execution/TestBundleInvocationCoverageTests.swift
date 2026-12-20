@@ -92,3 +92,54 @@ struct TestBundleInvocationCoverageTests {
         #expect(built.allSatisfy { $0.additionalEnvironment[SupportDeclarations.coverageEnvironmentVariable] == nil })
     }
 }
+
+extension TestBundleInvocationCoverageTests {
+    @Test("Given two libraries or bundles, when the first request takes seven seconds, then the second gets nineteen")
+    func deadlineSharedByRequests() async throws {
+        for mode in ["swiftFirst", "xctestFirst", "twoBundles"] {
+            let launcher = DeadlineLauncher { _, index in .init(elapsed: index == 1 ? 7 : 0) }
+            var fixture = try await DeadlineFixture(
+                framework: mode == "xctestFirst" ? .xctest : .swiftTesting, launcher: launcher
+            )
+            defer { fixture.cleanUp() }
+            fixture.useBothLibraries(separateBundles: mode == "twoBundles")
+            _ = try await fixture.execute()
+            let requests = await launcher.requests
+            let swiftFilters = ["^CoreTests\\.S\\/a\\(\\)/", "^CoreTests\\.S\\/b\\(\\)/"]
+            let xctestFilters = [mode == "twoBundles" ? "OtherTests.X/testX" : "CoreTests.X/testX"]
+            let expected = mode == "xctestFirst" ? [xctestFilters, swiftFilters] : [swiftFilters, xctestFilters]
+            #expect(requests.map(\.selectedTests) == expected)
+            #expect(requests.map(\.timeout) == [26, 19])
+            #expect(Set(requests.compactMap(\.markerPath)).count == 1)
+        }
+    }
+
+    @Test(
+        "Given one good test and one unroutable or untrusted test, when selected, then the whole attempt keeps 180 seconds"
+    )
+    func deadlineIncompleteRouting() async throws {
+        for mode in ["bundle", "library", "absent", "ambiguous", "nonfinite", "overflow", "missing"] {
+            var fixture = try await DeadlineFixture(count: 2)
+            defer { fixture.cleanUp() }
+            let core = fixture.context.bundles[0]
+            let key = try #require(TestCoverage.key(for: fixture.mutants[0]))
+            let b = mode == "absent" ? TestReference(library: .swiftTesting, id: "Gone.S/b()") : DeadlineFixture.b
+            fixture.context.coverage?.sites[key] = [DeadlineFixture.a, b]
+            let other = fixture.directory.appendingPathComponent("Other.xctest")
+            switch mode {
+            case "bundle": fixture.context.baselineDurations[other] = [b: 2]
+            case "library": fixture.context.baselineDurations[core.url]?[TestReference(library: .xctest, id: b.id)] = 2
+            case "ambiguous":
+                fixture.context.bundles.append(core)
+                fixture.context.baselineDurations[core.url]?[b] = 2
+            case "nonfinite": fixture.context.baselineDurations[core.url]?[b] = .infinity
+            case "overflow": fixture.context.baselineDurations[core.url]?[b] = .greatestFiniteMagnitude
+            default: break
+            }
+            _ = try await fixture.execute()
+            let requests = await fixture.launcher.requests
+            #expect(requests.first?.timeout == 180)
+            #expect(requests.last?.timeout == (mode == "ambiguous" ? 180 : 11))
+        }
+    }
+}
