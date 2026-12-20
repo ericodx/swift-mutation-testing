@@ -38,12 +38,7 @@ struct ConfigurationResolver: Sendable {
 
         let testingFramework = try resolvedTestingFramework(cli: cliArguments, fileValues: fileValues)
         let timeout = try resolvedTimeout(cli: cliArguments, fileValues: fileValues, projectType: projectType)
-        let timeoutFactor = try cliArguments.build.timeoutFactor
-            ?? number(fileValues["timeout-factor"], key: "timeout-factor", as: Double.self)
-            ?? RunnerConfiguration.defaultTimeoutFactor
-        guard timeoutFactor.isFinite, timeoutFactor >= 0 else {
-            throw UsageError(message: "timeout-factor in \(Self.fileName) must be a finite number >= 0")
-        }
+        let timeoutFactor = try resolvedTimeoutFactor(cli: cliArguments, fileValues: fileValues)
         let buildTimeout = try resolvedBuildTimeout(cli: cliArguments, fileValues: fileValues)
 
         let effectiveConcurrency = Self.effectiveConcurrency(
@@ -167,6 +162,17 @@ struct ConfigurationResolver: Sendable {
         case .xcode: RunnerConfiguration.defaultXcodeTimeout
         case .spm: RunnerConfiguration.defaultSPMTimeout
         }
+    }
+
+    private func resolvedTimeoutFactor(cli: ParsedArguments, fileValues: [String: String]) throws -> Double {
+        let factor =
+            try cli.build.timeoutFactor
+            ?? number(fileValues["timeout-factor"], key: "timeout-factor", as: Double.self)
+            ?? RunnerConfiguration.defaultTimeoutFactor
+        guard factor.isFinite, factor >= 0 else {
+            throw UsageError(message: "timeout-factor in \(Self.fileName) must be a finite number >= 0")
+        }
+        return factor
     }
 
     private func resolvedBuildTimeout(cli: ParsedArguments, fileValues: [String: String]) throws -> Double {
