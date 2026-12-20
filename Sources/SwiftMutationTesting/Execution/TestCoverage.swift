@@ -112,7 +112,7 @@ struct CoverageOutputParser: Sendable {
     private static let xctestStarted = "Test Case '-["
     private static let eventPrefix = "{\"kind\":\"event\""
     private static let barrier = "XCTestOutputBarrier"
-    private static let bundleStarted = "Test Suite '"
+    private static let bundlePrefix = "Test Suite '"
     private static let suiteStarted = "◇ Suite "
     private static let testStarted = "◇ Test "
     private static let ended = ["✔ ", "✘ ", "⏭ "]
@@ -153,12 +153,8 @@ struct CoverageOutputParser: Sendable {
     private func consoleBoundary(
         in line: Substring, targets: [String: String], console: inout XcodeConsole
     ) -> TestReference?? {
-        if line.hasPrefix(Self.bundleStarted) {
-            let name = line.dropFirst(Self.bundleStarted.count)
-            if let close = name.range(of: ".xctest'") {
-                let bundle = String(name[..<close.lowerBound])
-                console.bundle = targets[bundle] ?? bundle
-            }
+        if line.hasPrefix(Self.bundlePrefix) {
+            updateBundle(from: line.dropFirst(Self.bundlePrefix.count), targets: targets, console: &console)
             return nil
         }
         if line.hasPrefix(Self.suiteStarted) {
@@ -167,7 +163,7 @@ struct CoverageOutputParser: Sendable {
         }
         if line.hasPrefix(Self.testStarted) {
             let name = line.dropFirst(Self.testStarted.count)
-            guard name.hasSuffix(" started."), name != "run started." else { return nil }
+            guard name.hasSuffix(" started."), name != "run started.", !name.hasPrefix("case ") else { return nil }
             var path = console.suites.prefix { $0 != nil }.compactMap { $0 }
             if path.count == console.suites.count, let test = Self.name(of: name, function: true) {
                 path.append(test)
@@ -181,8 +177,21 @@ struct CoverageOutputParser: Sendable {
             if !console.suites.isEmpty { console.suites.removeLast() }
             return nil
         }
-        guard rest.hasPrefix("Test "), Self.endings.contains(where: { rest.contains($0) }) else { return nil }
+        guard rest.hasPrefix("Test "), !rest.hasPrefix("Test case "),
+            Self.endings.contains(where: { rest.contains($0) })
+        else { return nil }
         return .some(nil)
+    }
+
+    private func updateBundle(from rest: Substring, targets: [String: String], console: inout XcodeConsole) {
+        guard let close = rest.range(of: ".xctest'") else { return }
+        let remainder = rest[close.upperBound...]
+        if remainder.hasPrefix(" started") {
+            let bundle = String(rest[..<close.lowerBound])
+            console.bundle = targets[bundle] ?? bundle
+        } else if remainder.hasPrefix(" passed") || remainder.hasPrefix(" failed") {
+            console.bundle = nil
+        }
     }
 
     private static func name(of text: Substring, function: Bool) -> String? {
