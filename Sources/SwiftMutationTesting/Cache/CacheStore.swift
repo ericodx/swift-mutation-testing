@@ -77,9 +77,12 @@ actor CacheStore {
 
     private(set) var coverage: TestCoverage?
 
-    func adoptCoverage(unless diff: TestFileDiff, sourceHashes: [String: String]) throws {
+    func adoptCoverage(
+        unless diff: TestFileDiff, sourceHashes: [String: String], selection: CacheTestSelection
+    ) throws {
         guard
-            !diff.hasChanges, let stored = try loadMetadata(), stored.sourceHashes == sourceHashes,
+            !diff.hasChanges, let stored = try loadMetadata(),
+            stored.testSelection == selection, stored.sourceHashes == sourceHashes,
             let coverage = stored.coverage
         else { return }
         self.coverage = coverage

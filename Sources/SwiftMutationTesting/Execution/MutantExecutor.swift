@@ -217,7 +217,7 @@ struct MutantExecutor: Sendable {
         let testFiles = environment.testFilesHasher.snapshot(projectPath: input.projectPath)
         let diff = try await cacheStore.changedTestFiles(current: testFiles.hashes)
         await cacheStore.invalidate(diff: diff)
-        try await cacheStore.adoptCoverage(unless: diff, sourceHashes: input.sourceHashes)
+        try await cacheStore.adoptCoverage(unless: diff, sourceHashes: input.sourceHashes, selection: selection)
 
         let metadata = CacheStore.CacheMetadata(
             testFileHashes: testFiles.hashes, testSelection: selection, sourceHashes: input.sourceHashes

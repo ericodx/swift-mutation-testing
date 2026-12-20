@@ -63,6 +63,27 @@ struct MutantExecutorCoverageMapTests {
         #expect(await launcher.runs.map(\.filters) == [["^CoreTests\\.S\\/a\\(\\)/"], ["^CoreTests\\.S\\/a\\(\\)/"]])
     }
 
+    @Test("Given a map without a test selection, when the files are unchanged, then coverage is collected again")
+    func aMissingSelectionCollectsAgain() async throws {
+        try await checkRecollection(madeWith: nil)
+    }
+
+    @Test(
+        "Given a map for another target, when the files are unchanged, then coverage is collected again",
+        arguments: [ExecutionStatus.timeout, .survived]
+    )
+    func aChangedTargetCollectsAgain(status: ExecutionStatus) async throws {
+        let build = makeRunnerConfiguration(projectType: .spm, testTarget: "CoreTests").build
+        try await checkRecollection(madeWith: CacheTestSelection(build), status: status)
+    }
+
+    @Test("Given a map for another testing framework, when the files are unchanged, then coverage is collected again")
+    func aChangedFrameworkCollectsAgain() async throws {
+        var build = makeRunnerConfiguration(projectType: .spm).build
+        build.testingFramework = .xctest
+        try await checkRecollection(madeWith: CacheTestSelection(build))
+    }
+
     @Test("Given a map from an earlier run, when a test file changed, then the baseline is collected again")
     func aChangedTestFileCollectsAgain() async throws {
         let fixture = try Fixture()
@@ -90,6 +111,36 @@ struct MutantExecutorCoverageMapTests {
     }
 
     // MARK: - Fixture
+
+    private func checkRecollection(
+        madeWith selection: CacheTestSelection?, status: ExecutionStatus = .timeout
+    ) async throws {
+        let fixture = try Fixture()
+        defer { fixture.cleanUp() }
+        let input = fixture.input
+        let cache = fixture.directory.appendingPathComponent(CacheStore.directoryName)
+        let store = CacheStore(storePath: cache.appendingPathComponent("results.json").path)
+        let oldTest = TestReference(library: .swiftTesting, id: "CoreTests.S/a()")
+        await store.storeCoverage(TestCoverage(sites: [fixture.site(9): [oldTest]]))
+        await store.store(status: status, for: MutantCacheKey.make(for: input.mutants[0]), duration: 60)
+        try await store.persist()
+        try await store.persistMetadata(
+            CacheStore.CacheMetadata(
+                testFileHashes: TestFilesHasher().snapshot(projectPath: input.projectPath).hashes,
+                testSelection: selection, sourceHashes: input.sourceHashes
+            )
+        )
+        let launcher = CoverageLauncher(sitesByTest: ["S/b()": [fixture.site(40)]])
+
+        let results = try await fixture.execute(launcher: launcher)
+
+        #expect(await launcher.baselines == [true])
+        #expect(await launcher.runs == [CoverageLauncher.Run(mutantID: "m1", filters: ["^CoreTests\\.S\\/b\\(\\)/"])])
+        #expect(results.map(\.status) == [.noCoverage, .survived])
+        let metadata = try await store.loadMetadata()
+        let newTest = TestReference(library: .swiftTesting, id: "CoreTests.S/b()")
+        #expect(metadata?.coverage == TestCoverage(sites: [fixture.site(40): [newTest]]))
+    }
 
     private struct Fixture {
         let directory: URL
@@ -126,7 +177,7 @@ struct MutantExecutorCoverageMapTests {
             FileHelpers.cleanup(directory)
         }
 
-        func execute(launcher: CoverageLauncher, noCache: Bool = false) async throws -> [ExecutionResult] {
+        var input: RunnerInput {
             let mutants = [
                 makeMutantDescriptor(
                     id: "m0", filePath: sourceFile.path, utf8Offset: 19, isSchematizable: true, functionBodyStart: 9
@@ -144,6 +195,10 @@ struct MutantExecutorCoverageMapTests {
                 mutants: mutants
             )
             input.sourceHashes = ["Sources/Core/A.swift": "h1"]
+            return input
+        }
+
+        func execute(launcher: CoverageLauncher, noCache: Bool = false) async throws -> [ExecutionResult] {
             let configuration = makeRunnerConfiguration(
                 projectPath: directory.path, projectType: .spm, noCache: noCache
             )

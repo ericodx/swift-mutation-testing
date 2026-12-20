@@ -9,10 +9,13 @@ struct CacheStoreCoverageTests {
         sites: ["ab:9": [TestReference(library: .xctest, id: "PkgTests.ATests/testA")]], outside: ["ab:40"]
     )
     private let hashes = ["Sources/A.swift": "h1"]
+    private let selection = CacheTestSelection(makeRunnerConfiguration(projectType: .spm).build)
     private let unchanged = TestFileDiff(added: [], modified: [], removed: [])
 
     private func metadata(_ sourceHashes: [String: String]?) -> CacheStore.CacheMetadata {
-        CacheStore.CacheMetadata(testFileHashes: ["Tests/T.swift": "t1"], sourceHashes: sourceHashes)
+        CacheStore.CacheMetadata(
+            testFileHashes: ["Tests/T.swift": "t1"], testSelection: selection, sourceHashes: sourceHashes
+        )
     }
 
     @Test("Given a map stored and persisted, when another store adopts it with the same sources, then it is back")
@@ -25,7 +28,7 @@ struct CacheStoreCoverageTests {
         try await first.persistMetadata(metadata(hashes))
 
         let second = CacheStore(storePath: storePath)
-        try await second.adoptCoverage(unless: unchanged, sourceHashes: hashes)
+        try await second.adoptCoverage(unless: unchanged, sourceHashes: hashes, selection: selection)
 
         #expect(await second.coverage == coverage)
     }
@@ -41,7 +44,8 @@ struct CacheStoreCoverageTests {
 
         let second = CacheStore(storePath: storePath)
         try await second.adoptCoverage(
-            unless: TestFileDiff(added: [], modified: ["Tests/T.swift"], removed: []), sourceHashes: hashes
+            unless: TestFileDiff(added: [], modified: ["Tests/T.swift"], removed: []),
+            sourceHashes: hashes, selection: selection
         )
 
         #expect(await second.coverage == nil)
@@ -57,7 +61,7 @@ struct CacheStoreCoverageTests {
         try await first.persistMetadata(metadata(hashes))
 
         let second = CacheStore(storePath: storePath)
-        try await second.adoptCoverage(unless: unchanged, sourceHashes: ["Sources/A.swift": "h2"])
+        try await second.adoptCoverage(unless: unchanged, sourceHashes: ["Sources/A.swift": "h2"], selection: selection)
 
         #expect(await second.coverage == nil)
     }
@@ -87,7 +91,7 @@ struct CacheStoreCoverageTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try JSONEncoder().encode(old).write(to: dir.appendingPathComponent("metadata.json"))
 
-        try await store.adoptCoverage(unless: unchanged, sourceHashes: hashes)
+        try await store.adoptCoverage(unless: unchanged, sourceHashes: hashes, selection: selection)
 
         #expect(await store.coverage == nil)
         #expect(try await store.loadMetadata() != nil)
