@@ -171,6 +171,8 @@ struct ConfigurationFileWriter: Sendable {
             "# max-new-survivors: 0",
             "# Mutants killed or timed out without the mutated code running",
             "# max-integrity-warnings: 0",
+            "# Final timeouts and kills without confirmed activation, counted once per mutant",
+            "# max-inconclusive: 0",
         ]
     }
 

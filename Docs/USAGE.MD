@@ -218,6 +218,8 @@ timeout: 60
 # max-new-survivors: 0
 # Mutants killed or timed out without the mutated code running
 # max-integrity-warnings: 0
+# Final timeouts and kills without confirmed activation, counted once per mutant
+# max-inconclusive: 0
 
 # Operators up to this tier run: conservative, default or experimental.
 # operator-tier: default
@@ -251,7 +253,7 @@ The file is read line by line, not by a full YAML parser:
 - A key is `key: value` at the start of a line. Keys are kebab-case, as in the table below. A key the tool does not know is ignored with a warning (`Warning: unknown key 'treshold' in .swift-mutation-testing.yml is ignored`), so a misspelt key does not pass unnoticed.
 - A list is either `- item` lines under the key or one comma-separated value (`exclude: /Generated/, /Vendor/`).
 - `#` starts a comment at the start of a line or after a space, outside quotes, so `timeout: 60  # seconds` reads `60`. Quotes around a value are removed.
-- Values are checked before anything runs, and a bad one stops with exit code `1`, naming the key: `timeout` and `build-timeout` must be positive numbers, `concurrency` a whole number of at least 1, `min-score` between 0 and 100, `max-score-drop` 0 or more, `max-new-survivors` and `max-integrity-warnings` whole numbers of 0 or more. `no-cache`, `no-warm-sandbox`, `quiet` and `timing` take `true`/`false`, `yes`/`no` or `on`/`off`.
+- Values are checked before anything runs, and a bad one stops with exit code `1`, naming the key: `timeout` and `build-timeout` must be positive numbers, `concurrency` a whole number of at least 1, `min-score` between 0 and 100, `max-score-drop` 0 or more, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive` whole numbers of 0 or more. `no-cache`, `no-warm-sandbox`, `quiet` and `timing` take `true`/`false`, `yes`/`no` or `on`/`off`.
 
 ### Field reference
 
@@ -288,6 +290,7 @@ The file is read line by line, not by a full YAML parser:
 | `max-score-drop` | Number | — | Fail when the score is more than this many points below the baseline's. Needs `baseline` |
 | `max-new-survivors` | Number | — | Fail when more than this many undetected mutants are not in the baseline. Needs `baseline` |
 | `max-integrity-warnings` | Number | — | Fail when more than this many mutants were killed or timed out without the mutated code running |
+| `max-inconclusive` | Integer | — | Maximum number of inconclusive mutants allowed on `run` or `merge` (0 or more) |
 
 ### Operator identifiers
 
@@ -397,6 +400,7 @@ swift-mutation-testing [project-path] [options]
 | `--max-score-drop <points>` | Fail when the score is more than this many points below the baseline's |
 | `--max-new-survivors <n>` | Fail when more than `n` (0 or more) undetected mutants are not in the baseline |
 | `--max-integrity-warnings <n>` | Fail when more than `n` (0 or more) mutants were killed or timed out without the mutated code running |
+| `--max-inconclusive <n>` | Allow at most `n` mutants with a final timeout or a kill without confirmed activation. Accepts integers of 0 or more |
 | `--write-baseline <path>` | Write this run's baseline, relative to the project. Command line only |
 | `--plan <plan.json>` | `run`: execute this plan instead of discovering, refusing it if the code changed. `merge`, `reproduce`: the plan to work from |
 | `--shard <i/n>` | `run --plan` only: run the i-th of n slices of the plan, split by file |
@@ -748,6 +752,7 @@ Undetected mutants:
 Overall mutation score: 85.3%
 Detected: 122 (killed 122, timeout 0) / Undetected: 21 (survived 18, no coverage 3)
 Killed: 122 / Survived: 18 / Timeouts: 0 / Unviable: 4 / NoCoverage: 3
+Inconclusive: 1 (timeout: 0, activationUnknown: 1, notActivated: 0)
 Activation not measured: 1 mutant
 Total duration: 5m 12s
 ```
@@ -770,7 +775,7 @@ Suppresses all progress output. At the end the text summary, the `--timing` tabl
 
 ### JSON report (`--output`)
 
-Stryker-compatible JSON report written to the specified path: per-file source content, per-mutant status and reason, the fingerprint and activation of each mutant, score thresholds, and the plan the run executed. Field by field in [Stryker Compatibility](STRYKER-COMPATIBILITY.md).
+Stryker-compatible JSON report written to the specified path: per-file source content, per-mutant status and reason, the fingerprint and activation of each mutant, score thresholds, and the plan the run executed. See [Stryker Compatibility](STRYKER-COMPATIBILITY.md) for the schema. Each mutant also has `inconclusiveReasons`. The [inconclusive verdicts](MUTATION-RESULTS.md#inconclusive-verdicts) summary and optional check appear under `config.trust`.
 
 ```bash
 swift-mutation-testing --output mutation-report.json
@@ -905,7 +910,7 @@ A mutant in such a branch compiles to nothing and no test could reach it, so it 
 
 ## Quality Gate
 
-By default a completed run exits with `0` whatever the score. The quality gate turns the result into a pass or fail for CI, and exits with `2` when it fails, after every report has been written.
+By default a completed run exits with `0` whatever the score. The quality gate turns the result into a pass or fail for CI, and exits with `2` when it fails, after attempting to write all requested reports.
 
 | Policy | Flag / key | Fails when |
 |---|---|---|
@@ -913,10 +918,20 @@ By default a completed run exits with `0` whatever the score. The quality gate t
 | Maximum drop | `--max-score-drop` / `max-score-drop` | the score is more than N points below the baseline's |
 | No new survivors | `--max-new-survivors` / `max-new-survivors` | more than N undetected mutants (survived or no coverage) are not in the baseline |
 | Integrity warnings | `--max-integrity-warnings` / `max-integrity-warnings` | more than N mutants were killed or timed out without the mutated code running |
+| Inconclusive mutants | `--max-inconclusive` / `max-inconclusive` | more than N mutants timed out or were killed without confirmed activation |
 
 Any combination can be set, on the command line or in `.swift-mutation-testing.yml`; the command line wins. Timeouts count as detected, as they do in the score.
 
 An integrity warning is a verdict the test suite gave for a reason other than the mutation: a flaky or broken test, or a fault in the environment. See [Integrity warnings](MUTATION-RESULTS.md#integrity-warnings). Unset, they are listed and never fail the run; `--max-integrity-warnings 0` makes CI fail on the first one, so a flaky suite cannot keep inflating the score. This policy needs no baseline.
+
+Use `--max-inconclusive 0` to fail on any final timeout or any kill (including a crash) with missing or negative activation evidence. The [reasons](MUTATION-RESULTS.md#inconclusive-verdicts) can overlap. Each mutant counts once. The limit needs no baseline. Without a limit the reports still show the counts and the gate skips this check. Supplying the flag or key without a value, with a negative number or with a value that cannot be parsed as an integer stops the command with exit code `1` before execution.
+
+```bash
+swift-mutation-testing run . --min-score 80 --max-inconclusive 0 --output result.json
+swift-mutation-testing merge part-1.json part-2.json --plan plan.json --max-inconclusive 1
+```
+
+For a sharded run, apply the limit to the complete merge. Two shards with one timeout each fit a limit of one individually. Their merge fails with two. A count limit alone allows an all-unviable run, so add `--min-score 0` or a higher floor to require a score.
 
 ```
 Quality gate: FAILED

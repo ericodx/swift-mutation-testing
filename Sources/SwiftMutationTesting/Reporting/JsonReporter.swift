@@ -4,15 +4,17 @@ struct JsonReporter: Sendable {
     let outputPath: String
     let projectRoot: String
 
-    func report(_ summary: RunnerSummary, identity: RunIdentity? = nil) throws {
-        let payload = buildPayload(summary, identity: identity)
+    func report(_ summary: RunnerSummary, identity: RunIdentity? = nil, gate: GateResult? = nil) throws {
+        let payload = buildPayload(summary, identity: identity, gate: gate)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         let data = try encoder.encode(payload)
         try data.write(to: URL(fileURLWithPath: outputPath))
     }
 
-    private func buildPayload(_ summary: RunnerSummary, identity: RunIdentity?) -> MutationReportPayload {
+    private func buildPayload(
+        _ summary: RunnerSummary, identity: RunIdentity?, gate: GateResult?
+    ) -> MutationReportPayload {
         var fileEntries: [String: MutationReportFile] = [:]
 
         let paths = ProjectRelativePath.Resolver(projectPath: projectRoot)
@@ -31,7 +33,8 @@ struct JsonReporter: Sendable {
             files: fileEntries,
             config: identity.map {
                 MutationReportConfig(
-                    toolVersion: Version.number, planSha256: $0.planSha256, shard: $0.shard?.description
+                    toolVersion: Version.number, planSha256: $0.planSha256, shard: $0.shard?.description,
+                    trust: MutationReportTrust(summary: summary, gate: gate)
                 )
             }
         )
@@ -55,7 +58,8 @@ struct JsonReporter: Sendable {
             killedBy: killedBy(from: result.status),
             duration: milliseconds(of: result.testDuration),
             fingerprint: descriptor.fingerprint,
-            activated: result.activated
+            activated: result.activated,
+            inconclusiveReasons: result.inconclusiveReasons.map(\.rawValue)
         )
     }
 

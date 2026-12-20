@@ -278,6 +278,9 @@ struct CommandLineParser: Sendable {
         case "--max-integrity-warnings":
             values.gate.maxIntegrityWarnings = try nextInt(for: flag, at: &index, in: arguments)
 
+        case "--max-inconclusive":
+            values.gate.maxInconclusive = try nextInt(for: flag, at: &index, in: arguments)
+
         case "--write-baseline":
             values.gate.writeBaseline = try nextValue(for: flag, at: &index, in: arguments)
 

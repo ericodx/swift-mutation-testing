@@ -28,7 +28,7 @@ struct ReportWriter: Sendable {
         let root = configuration.projectPath
         switch format {
         case .json:
-            try JsonReporter(outputPath: path, projectRoot: root).report(summary, identity: identity)
+            try JsonReporter(outputPath: path, projectRoot: root).report(summary, identity: identity, gate: gate)
         case .html:
             try HtmlReporter(outputPath: path, projectRoot: root).report(summary)
         case .sonar:

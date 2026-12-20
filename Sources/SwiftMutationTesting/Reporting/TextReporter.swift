@@ -55,6 +55,7 @@ struct TextReporter: Sendable {
                 + " / Unviable: \(summary.unviable.count)"
                 + " / NoCoverage: \(summary.noCoverage.count)"
         )
+        lines.append(summary.inconclusiveLine)
         if !summary.activationNotMeasured.isEmpty {
             lines.append("Activation not measured: \(GateResult.count(summary.activationNotMeasured.count, "mutant"))")
         }
