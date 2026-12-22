@@ -291,6 +291,46 @@ struct TestExecutionStageTests {
         #expect(results.first?.status == .killed(by: "myTest"))
     }
 
+    @Test(
+        "Given reaching tests in several batches, when a later batch fails, then it kills the mutant",
+        arguments: [true, false]
+    )
+    func spmCombinesReachingTestBatches(secondBatchFails: Bool) async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let failure = #"Test "later" failed after 0.001 seconds."#
+        let launcher = RecordingProcessLauncher(
+            responses: [(0, "Test run started"), secondBatchFails ? (1, failure) : (0, "")]
+        )
+        let stage = TestExecutionStage(
+            deps: makeExecutionDeps(launcher: launcher, cacheStorePath: dir.appendingPathComponent("cache.json").path)
+        )
+        let mutant = makeMutantDescriptor(functionBodyStart: 9)
+        let key = try #require(TestCoverage.key(for: mutant))
+        let tests = (0 ..< 2_505).map { TestReference(library: .swiftTesting, id: "PkgTests.S/test\($0)()") }
+        let context = TestExecutionContext(
+            artifact: BuildArtifact(derivedDataPath: dir.path, xctestrunURL: nil, plist: nil),
+            sandbox: Sandbox(rootURL: dir),
+            pool: makeSimulatorPool(),
+            configuration: makeRunnerConfiguration(projectType: .spm),
+            bundles: [TestBundle(url: dir.appendingPathComponent("PkgTests.xctest"), libraries: [.swiftTesting])],
+            coverage: TestCoverage(sites: [key: tests])
+        )
+        try await context.pool.setUp()
+
+        let results = try await stage.execute(mutants: [mutant], in: context)
+
+        let requests = await launcher.requests
+        if secondBatchFails {
+            #expect(results.map(\.status) == [.killed(by: "later")])
+            #expect(requests.count == 2)
+        } else {
+            #expect(results.map(\.status) == [.survived])
+            #expect(requests.count > 1)
+            #expect(requests.flatMap(\.arguments).filter { $0 == "--filter" }.count == tests.count)
+        }
+    }
+
     @Test("Given SPM artifact with testTarget, when execute called, then returns result")
     func spmWithTestTargetReturnsResult() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

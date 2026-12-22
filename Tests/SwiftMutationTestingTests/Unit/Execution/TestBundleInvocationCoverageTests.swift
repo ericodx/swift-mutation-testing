@@ -56,11 +56,64 @@ struct TestBundleInvocationCoverageTests {
             TestReference(library: .swiftTesting, id: "PkgTests.S/b(x:)"),
         ]
 
-        let request = try #require(requests(tests).first)
+        let built = requests(tests)
+        let executable = invocation.bundleURL.appendingPathComponent("Contents/MacOS/PkgTests").path
 
-        let arguments = request.arguments
-        let filters = arguments.enumerated().filter { $1 == "--filter" }.map { arguments[$0.offset + 1] }
-        #expect(filters == ["^PkgTests\\.S\\/a\\(\\)/", "^PkgTests\\.S\\/b\\(x:\\)/"])
+        #expect(built.count == 1)
+        let request = try #require(built.first)
+        #expect(
+            request.arguments == [
+                "--test-bundle-path", executable, executable, "--testing-library", "swift-testing",
+                "--filter", "^PkgTests\\.S\\/a\\(\\)/", "--filter", "^PkgTests\\.S\\/b\\(x:\\)/",
+            ]
+        )
+    }
+
+    @Test("Given many reaching tests, when requests are built, then bounded batches select each test once")
+    func swiftTestingFiltersAreBatchedWithinTheArgumentLimit() {
+        let tests = (0 ..< 2_505).map { TestReference(library: .swiftTesting, id: "PkgTests.S/test\($0)()") }
+
+        let built = requests(tests)
+
+        #expect(built.count > 1)
+        #expect(built.allSatisfy { $0.arguments.count <= TestBundleInvocation.maximumArguments })
+        let filters = built.flatMap { $0.arguments.dropFirst(5) }
+        let expected = tests.indices.flatMap { ["--filter", "^PkgTests\\.S\\/test\($0)\\(\\)/"] }
+        #expect(filters == expected)
+    }
+
+    @Test(
+        "Given long test names, when requests are built, then each library splits the selection by byte size",
+        arguments: [TestingFramework.xctest, .swiftTesting]
+    )
+    func longSelectionsAreBatchedByByteSize(library: TestingFramework) {
+        let name = String(repeating: "é", count: 600)
+        let tests = (0 ..< 500).map { TestReference(library: library, id: "PkgTests.S/test\(name)\($0)") }
+
+        let built = requests(tests)
+
+        #expect(built.count > 1)
+        for request in built {
+            let bytes = request.arguments.reduce(0) { $0 + $1.utf8.count + 1 }
+            #expect(bytes <= TestBundleInvocation.maximumArgumentBytes)
+        }
+        if library == .xctest {
+            let selections = built.compactMap { $0.arguments.dropFirst(2).first }
+            #expect(selections.joined(separator: ",") == tests.map(\.id).joined(separator: ","))
+        } else {
+            let filters = built.flatMap { $0.arguments.dropFirst(5) }
+            #expect(filters == tests.flatMap { ["--filter", TestBundleInvocation.swiftTestingFilter(for: $0.id)] })
+        }
+    }
+
+    @Test("Given a test too large for one request, when selecting tests, then its library runs unfiltered once")
+    func anOversizedTestRunsItsLibraryUnfiltered() {
+        let id = String(repeating: "a", count: TestBundleInvocation.maximumArgumentBytes)
+        let built = requests(reaching + [TestReference(library: .xctest, id: id)])
+
+        #expect(built.count == 2)
+        #expect(built.first?.arguments == ["xctest", invocation.bundleURL.path])
+        #expect(built.last?.arguments.last == "^PkgTests\\.AddSuite\\/plus\\(\\)/")
     }
 
     @Test("Given collection, when requests are built, then each captures its output in the coverage file it names")
