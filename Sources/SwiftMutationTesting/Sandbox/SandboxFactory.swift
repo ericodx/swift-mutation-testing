@@ -14,19 +14,13 @@ struct SandboxFactory: Sendable {
         )
 
         return try await Self.offCooperativePool {
-            let sandbox = try populate(projectPath: projectPath, replacing: schematizedPaths)
-            try disableSwiftLintBuildPhases(in: sandbox.rootURL)
-            return sandbox
+            try populate(projectPath: projectPath, replacing: schematizedPaths, disablingSwiftLint: true)
         }
     }
 
     func createClean(projectPath: String, disablingSwiftLint: Bool = false) async throws -> Sandbox {
         try await Self.offCooperativePool {
-            let sandbox = try populate(projectPath: projectPath, replacing: [:])
-            if disablingSwiftLint {
-                try disableSwiftLintBuildPhases(in: sandbox.rootURL)
-            }
-            return sandbox
+            try populate(projectPath: projectPath, replacing: [:], disablingSwiftLint: disablingSwiftLint)
         }
     }
 
@@ -52,7 +46,9 @@ struct SandboxFactory: Sendable {
         }
     }
 
-    private func populate(projectPath: String, replacing replacements: [String: String]) throws -> Sandbox {
+    private func populate(
+        projectPath: String, replacing replacements: [String: String], disablingSwiftLint: Bool = false
+    ) throws -> Sandbox {
         let projectURL = URL(fileURLWithPath: projectPath).resolvingSymlinksInPath()
         var replacements = Replacements(replacements, under: projectURL.path)
         let sandbox: Sandbox
@@ -74,12 +70,19 @@ struct SandboxFactory: Sendable {
         }
 
         do {
+            var projects: [URL] = []
             try populateDirectory(
                 source: projectURL,
                 destination: sandbox.rootURL,
                 replacements: replacements,
-                relativePath: ""
+                relativePath: "",
+                projects: &projects
             )
+            if disablingSwiftLint {
+                for project in projects.sorted(by: { $0.path < $1.path }) {
+                    try disableSwiftLintBuildPhases(inProject: project)
+                }
+            }
         } catch {
             sandbox.slot?.unlock()
             throw error
@@ -130,7 +133,8 @@ struct SandboxFactory: Sendable {
         source: URL,
         destination: URL,
         replacements: Replacements,
-        relativePath: String
+        relativePath: String,
+        projects: inout [URL]
     ) throws {
         let items = try FileManager.default.contentsOfDirectory(
             at: source,
@@ -139,19 +143,23 @@ struct SandboxFactory: Sendable {
 
         for item in items {
             let name = item.lastPathComponent
-            let dest = destination.appendingPathComponent(name)
-            let itemRelativePath = relativePath.isEmpty ? name : relativePath + "/" + name
             let values = try item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             let isDirectory = values.isDirectory == true
             let isSymlink = values.isSymbolicLink == true
 
-            if isDirectory && !isSymlink {
-                if shouldSkip(directoryName: name) {
-                    continue
-                }
+            if shouldSkip(name: name, isDirectory: isDirectory, isSymlink: isSymlink) {
+                continue
+            }
 
+            let dest = destination.appendingPathComponent(name)
+            let itemRelativePath = relativePath.isEmpty ? name : relativePath + "/" + name
+
+            if isDirectory && !isSymlink {
                 if name.hasSuffix(".xcodeproj") {
                     try processXcodeproj(source: item, destination: dest)
+                    if shouldPatchProjects(under: relativePath) {
+                        projects.append(dest)
+                    }
                     continue
                 }
 
@@ -160,7 +168,8 @@ struct SandboxFactory: Sendable {
                     source: item,
                     destination: dest,
                     replacements: replacements,
-                    relativePath: itemRelativePath
+                    relativePath: itemRelativePath,
+                    projects: &projects
                 )
             } else if !replacements.isEmpty,
                 let content = replacements.content(for: item, relativePath: itemRelativePath, isSymlink: isSymlink)
@@ -173,10 +182,14 @@ struct SandboxFactory: Sendable {
         }
     }
 
-    private func shouldSkip(directoryName: String) -> Bool {
-        directoryName == ".build"
-            || directoryName == "DerivedData"
-            || directoryName.hasPrefix(".xmr-")
+    private func shouldSkip(name: String, isDirectory: Bool, isSymlink: Bool) -> Bool {
+        if name == CacheStore.directoryName {
+            return isDirectory || isSymlink
+        }
+        guard isDirectory && !isSymlink else { return false }
+        return name == ".build"
+            || name == "DerivedData"
+            || name.hasPrefix(".xmr-")
     }
 
     private func processXcodeproj(source: URL, destination: URL) throws {
@@ -211,9 +224,9 @@ struct SandboxFactory: Sendable {
         try FileManager.default.copyItem(at: source, to: destination)
     }
 
-    private func disableSwiftLintBuildPhases(in sandboxURL: URL) throws {
-        for xcodeprojURL in Self.xcodeprojs(in: sandboxURL) {
-            try disableSwiftLintBuildPhases(inProject: xcodeprojURL)
+    private func shouldPatchProjects(under relativePath: String) -> Bool {
+        !relativePath.split(separator: "/").contains {
+            $0 == "Pods" || $0 == ".derived-data" || $0.hasSuffix(".xcworkspace")
         }
     }
 
@@ -262,27 +275,5 @@ struct SandboxFactory: Sendable {
         }
 
         try xmlData.write(to: pbxprojURL, options: .atomic)
-    }
-
-    static func xcodeprojs(in directory: URL) -> [URL] {
-        let skipped: Set<String> = [".build", "DerivedData", "Pods", ".xmr-derived-data", ".derived-data"]
-        var found: [URL] = []
-        var pending = [directory]
-        while let current = pending.popLast() {
-            let items =
-                (try? FileManager.default.contentsOfDirectory(
-                    at: current, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
-                )) ?? []
-            for item in items {
-                let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-                guard values?.isDirectory == true, values?.isSymbolicLink != true else { continue }
-                if item.pathExtension == "xcodeproj" {
-                    found.append(item)
-                } else if !skipped.contains(item.lastPathComponent), item.pathExtension != "xcworkspace" {
-                    pending.append(item)
-                }
-            }
-        }
-        return found.sorted { $0.path < $1.path }
     }
 }

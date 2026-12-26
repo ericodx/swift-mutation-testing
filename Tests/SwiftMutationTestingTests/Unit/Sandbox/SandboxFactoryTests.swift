@@ -320,6 +320,37 @@ struct SandboxFactoryTests {
         #expect(FileManager.default.fileExists(atPath: sandbox.rootURL.appendingPathComponent("File.swift").path))
     }
 
+    @Test("Given a cached project, when schema and clean sandboxes are created, then they omit caches and keep Git")
+    func skipsMutationCacheButKeepsGitMetadata() async throws {
+        let project = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(project) }
+        let cache = project.appendingPathComponent(CacheStore.directoryName)
+        let objects = project.appendingPathComponent(".git/objects")
+        try FileManager.default.createDirectory(at: cache, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: objects, withIntermediateDirectories: true)
+        try FileHelpers.write("{}", named: "results.json", in: cache)
+        try FileHelpers.write("index", named: "pack.idx", in: objects)
+        let module = project.appendingPathComponent("Module")
+        try FileManager.default.createDirectory(at: module, withIntermediateDirectories: true)
+        try FileManager.default.createSymbolicLink(
+            at: module.appendingPathComponent(CacheStore.directoryName), withDestinationURL: cache
+        )
+
+        let schema = try await factory.create(projectPath: project.path, schematizedFiles: [])
+        defer { try? schema.cleanup() }
+        let clean = try await factory.createClean(projectPath: project.path)
+        defer { try? clean.cleanup() }
+
+        for root in [schema.rootURL, clean.rootURL] {
+            for directory in [root, root.appendingPathComponent("Module")] {
+                let copy = directory.appendingPathComponent(CacheStore.directoryName)
+                #expect(!FileManager.default.fileExists(atPath: copy.path))
+            }
+            #expect(FileManager.default.fileExists(atPath: root.appendingPathComponent(".git/objects/pack.idx").path))
+        }
+        #expect(FileManager.default.fileExists(atPath: cache.appendingPathComponent("results.json").path))
+    }
+
     @Test("Given created sandbox, when cleanup called, then sandbox directory no longer exists")
     func cleanupRemovesSandboxDirectory() async throws {
         let projectDir = try FileHelpers.makeTemporaryDirectory()
@@ -422,7 +453,8 @@ struct SandboxFactoryTests {
     func disablesSwiftLintInEveryProject() async throws {
         let projectDir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(projectDir) }
-        let projects = ["App.xcodeproj", "Core/Core.xcodeproj", "Libs/Net/Net.xcodeproj", "Pods/Pods.xcodeproj"]
+        let excluded = ["Pods/Pods.xcodeproj", "Lib/.derived-data/Old.xcodeproj", "App.xcworkspace/Sub/App.xcodeproj"]
+        let projects = ["App.xcodeproj", "Core/Core.xcodeproj", "Libs/Net/Net.xcodeproj"] + excluded
         for project in projects {
             let dir = projectDir.appendingPathComponent(project)
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -441,17 +473,11 @@ struct SandboxFactoryTests {
                 try PropertyListSerialization.propertyList(from: data, options: [], format: &format) as? [String: Any]
             let lintPhase = (plist?["objects"] as? [String: Any])?["AABBCC"] as? [String: Any]
             let script = lintPhase?["shellScript"] as? String
-            if project.hasPrefix("Pods/") {
-                #expect(script != "exit 0\n", "Pods/ is not looked into")
+            if excluded.contains(project) {
+                #expect(script == "swiftlint lint --strict", "\(project)")
             } else {
                 #expect(script == "exit 0\n", "\(project)")
             }
         }
-        let root = CanonicalPath.make(for: sandbox.rootURL.path)
-        #expect(
-            SandboxFactory.xcodeprojs(in: sandbox.rootURL).map {
-                String(CanonicalPath.make(for: $0.path).dropFirst(root.count + 1))
-            } == ["App.xcodeproj", "Core/Core.xcodeproj", "Libs/Net/Net.xcodeproj"]
-        )
     }
 }
