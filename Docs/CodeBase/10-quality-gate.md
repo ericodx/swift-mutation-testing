@@ -4,7 +4,7 @@
 
 ---
 
-The gate is active when a policy or baseline is configured. After the text summary and optional timing table, the tool evaluates the gate so Markdown can show all checks and JSON can include the inconclusive check. It prints the gate after attempting to write the reports. A failed gate ends the run with `ExitCode.gateFailed` (`2`). See [Usage — Quality Gate](../USAGE.MD#quality-gate).
+The gate turns a run's result into a pass or fail. It is evaluated after the text summary (and the `--timing` phase table) and before the report files, so the Markdown summary and the JSON report can include it, and printed after them; a failed gate ends the run with `ExitCode.gateFailed` (`2`). It is inactive — and the run behaves as it did before the gate existed — unless a policy or a baseline is configured. The user-facing flow is in [Usage — Quality Gate](../USAGE.MD#quality-gate).
 
 ```mermaid
 flowchart TD
@@ -45,7 +45,7 @@ struct GatePolicy: Sendable, Equatable {
 }
 ```
 
-All five policies are optional. `isEmpty` is true when none is set. Only `maxScoreDrop` and `maxNewSurvivors` require a baseline. `ConfigurationResolver` rejects either without a baseline, a `minScore` outside 0…100 or a negative maximum with a `UsageError`. The integer flag `--max-inconclusive` takes precedence over the YAML key `max-inconclusive`.
+The five policies, each optional; `isEmpty` is true when none is set. `maxScoreDrop` and `maxNewSurvivors` need a baseline; `ConfigurationResolver` rejects them without one, and rejects a `minScore` outside 0…100 or a negative maximum, each with a `UsageError`. `maxIntegrityWarnings` and `maxInconclusive` do not; an empty `max-inconclusive` in the file is ignored like the other gate keys.
 
 ---
 
@@ -67,7 +67,7 @@ struct QualityGate: Sendable {
 
 `ExecutionResult.inconclusiveReasons` derives [the reasons](../MUTATION-RESULTS.md#inconclusive-verdicts) from final status and activation. `RunnerSummary` counts each nonempty array once and tallies each reason separately. The `notActivated` reason also supplies the existing integrity warning list.
 
-`ReportWriter` passes the evaluated gate to both reporters. JSON includes `config.trust.inconclusive` and `reasonCounts` even without a limit. Its optional `check` reflects the inconclusive check alone. Older shard reports can omit both `trust` and per-mutant `inconclusiveReasons`. `ResultMerger` reconstructs verdicts from status and activation, and the merged summary computes fresh counts independently of any reported reasons, totals or gate decisions.
+`ReportWriter` passes the evaluated gate to both reporters. JSON includes `config.trust.inconclusive` and `reasonCounts` when a mutant is inconclusive or a limit is set, and a per-mutant `inconclusiveReasons` only on the mutants that have one. Its optional `check` reflects the inconclusive check alone. Older shard reports can omit both `trust` and per-mutant `inconclusiveReasons`. `ResultMerger` reconstructs verdicts from status and activation, and the merged summary computes fresh counts independently of any reported reasons, totals or gate decisions.
 
 "Undetected" is `RunnerSummary.undetected` — survived and no coverage — so a new mutant without coverage counts as a new survivor. Timeouts are detected, as in the score. A check that needs a baseline is skipped when there is none.
 

@@ -101,15 +101,15 @@ To address a survivor, add or strengthen a test that is sensitive to the origina
 
 ### Timeout ⏱
 
-The final test attempt exceeded its time limit. The parallel pass allows twice the configured `--timeout`. Mutants that time out there run again with limited concurrency (at most half the machine's cores, with a minimum of one) under the configured `--timeout`. The retry determines the final status. An incompatible mutant runs once under the configured `--timeout`. In either case, a final timeout counts as detected in the score and inconclusive for the gate.
+**What it means:** the test process was still running when the per-mutant timeout expired — and it was still running when the mutant was run again on its own. A mutant that times out while the other workers are busy is not given this verdict straight away. The parallel pass allows twice the configured `--timeout`, and once it is over every mutant still unsettled is run once more on at most half the machine's cores, under the configured `--timeout`; only that second timeout is reported. That second run has no contention to blame, so the verdict describes the mutation rather than the machine. An incompatible mutant (see below) has no second run: it is run once, under the configured `--timeout`, and a timeout there is its verdict. The process was killed and the mutant counts as detected in the score. It also counts as inconclusive for the [gate](#inconclusive-verdicts).
 
-A mutation can introduce an infinite loop or a significantly longer execution path. Common causes include the following changes.
+**What causes it:** the mutation introduced an infinite loop or a significantly longer execution path. Common sources:
 
 - A relational operator change in a loop condition (`<` → `<=`, `>` → `<`) that causes the loop to run forever
 - A negated conditional that sends execution down a much heavier path
 - An arithmetic change that produces a much larger iteration count
 
-A timeout alone cannot establish why the suite exceeded its limit. Stryker-compatible tools also count timeouts as detected when computing the score from the JSON report. Timeouts are still reported on their own line — `Detected: N (killed K, timeout T)` — so a high score earned by timeouts is visible. If timeouts are frequent, consider raising `--timeout` or investigating whether your tests have sufficiently low execution time for the affected code paths.
+**What it tells you:** a timeout means the mutation changed the control flow enough that the suite could no longer finish — and the isolated rerun rules out a busy machine as the cause. It is treated as **detected**, like a kill: the tests did not let the mutant pass. Stryker, Muter and PIT count timeouts the same way, which keeps our score identical to the one any Stryker-compatible tool computes from the JSON report. Timeouts are still reported on their own line — `Detected: N (killed K, timeout T)` — so a high score earned by timeouts is visible. If timeouts are frequent, consider raising `--timeout` or investigating whether your tests have sufficiently low execution time for the affected code paths.
 
 Mutants that loop forever are largely prevented at discovery rather than timing out here — see **Infinite-loop prevention** in the [mutation operators reference](CodeBase/04-mutation-operators.md).
 
@@ -152,7 +152,7 @@ Two situations stop the run altogether, with exit code `1`, because no verdict c
 
 A run with eight verified kills, one activated timeout and one crash kill with unmeasured activation scores 100%. Two mutants are inconclusive, so limits of zero and one fail, while `--max-inconclusive 2` passes. This check leaves statuses and the mutation score unchanged.
 
-Each JSON mutant has an `inconclusiveReasons` array. An empty array means none of the following conditions applied.
+A JSON mutant that has any of the following reasons carries them in `inconclusiveReasons`; a mutant without one has no such field.
 
 | Reason | Final verdict |
 |---|---|
@@ -160,9 +160,9 @@ Each JSON mutant has an `inconclusiveReasons` array. An empty array means none o
 | `activationUnknown` | A kill, crash kill or timeout has no activation measurement. |
 | `notActivated` | A kill, crash kill or timeout has `activated: false`. These are the integrity warnings. |
 
-A timeout with unmeasured activation contributes to both `timeout` and `activationUnknown`, and counts once toward the limit. Survivors, uncovered mutants and unviable mutants have no reasons. The broader “Activation not measured” diagnostic can include survivors. This check uses only final status and activation. It cannot verify which tests ran.
+A timeout with unmeasured activation contributes to both `timeout` and `activationUnknown`, and counts once toward the limit. Survivors, uncovered mutants and unviable mutants have no reasons. The broader “Activation not measured” diagnostic can include survivors. This check uses only final status and activation. It cannot verify which tests ran. `activationUnknown` also covers the few places that cannot take the activation call, such as enum raw values, attribute and macro arguments and `#if` conditions, so no change to the tests can remove it: set the limit above the number of those mutants instead of expecting zero.
 
-Console and Markdown summaries show the total and the count for each reason. JSON stores the total in `config.trust.inconclusive` and the three counts in `config.trust.reasonCounts`. With a limit, `config.trust.check` gives `count`, `maximum` and `passed` for this check alone. Other [quality gate](USAGE.MD#quality-gate) checks can still fail.
+Console and Markdown summaries show the total and the count for each reason when at least one mutant is inconclusive; a run with none reports as before. JSON then stores the total in `config.trust.inconclusive` and the three counts in `config.trust.reasonCounts`; `config.trust` is also written when a limit is set, and `config.trust.check` gives `count`, `maximum` and `passed` for this check alone. Other [quality gate](USAGE.MD#quality-gate) checks can still fail.
 
 ---
 

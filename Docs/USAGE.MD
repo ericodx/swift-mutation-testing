@@ -775,7 +775,7 @@ Suppresses all progress output. At the end the text summary, the `--timing` tabl
 
 ### JSON report (`--output`)
 
-Stryker-compatible JSON report written to the specified path: per-file source content, per-mutant status and reason, the fingerprint and activation of each mutant, score thresholds, and the plan the run executed. See [Stryker Compatibility](STRYKER-COMPATIBILITY.md) for the schema. Each mutant also has `inconclusiveReasons`. The [inconclusive verdicts](MUTATION-RESULTS.md#inconclusive-verdicts) summary and optional check appear under `config.trust`.
+Stryker-compatible JSON report written to the specified path: per-file source content, per-mutant status and reason, the fingerprint and activation of each mutant, score thresholds, and the plan the run executed. Field by field in [Stryker Compatibility](STRYKER-COMPATIBILITY.md). Each mutant that is inconclusive also has `inconclusiveReasons`. The [inconclusive verdicts](MUTATION-RESULTS.md#inconclusive-verdicts) summary and optional check appear under `config.trust`.
 
 ```bash
 swift-mutation-testing --output mutation-report.json
@@ -910,7 +910,7 @@ A mutant in such a branch compiles to nothing and no test could reach it, so it 
 
 ## Quality Gate
 
-By default a completed run exits with `0` whatever the score. The quality gate turns the result into a pass or fail for CI, and exits with `2` when it fails, after attempting to write all requested reports.
+By default a completed run exits with `0` whatever the score. The quality gate turns the result into a pass or fail for CI, and exits with `2` when it fails, after every report has been written.
 
 | Policy | Flag / key | Fails when |
 |---|---|---|
@@ -924,7 +924,7 @@ Any combination can be set, on the command line or in `.swift-mutation-testing.y
 
 An integrity warning is a verdict the test suite gave for a reason other than the mutation: a flaky or broken test, or a fault in the environment. See [Integrity warnings](MUTATION-RESULTS.md#integrity-warnings). Unset, they are listed and never fail the run; `--max-integrity-warnings 0` makes CI fail on the first one, so a flaky suite cannot keep inflating the score. This policy needs no baseline.
 
-Use `--max-inconclusive 0` to fail on any final timeout or any kill (including a crash) with missing or negative activation evidence. The [reasons](MUTATION-RESULTS.md#inconclusive-verdicts) can overlap. Each mutant counts once. The limit needs no baseline. Without a limit the reports still show the counts and the gate skips this check. Supplying the flag or key without a value, with a negative number or with a value that cannot be parsed as an integer stops the command with exit code `1` before execution.
+Use `--max-inconclusive 0` to fail on any final timeout or any kill (including a crash) with missing or negative activation evidence. The [reasons](MUTATION-RESULTS.md#inconclusive-verdicts) can overlap. Each mutant counts once. The limit needs no baseline. Without a limit the gate skips this check, and a run with no inconclusive mutant reports as before. The flag without a value, or the flag or key with a negative number or a value that cannot be parsed as an integer, stops the command with exit code `1` before execution. `activationUnknown` also covers mutants whose code cannot take the activation call, so a limit of zero can fail with no weak test behind it; see [Inconclusive verdicts](MUTATION-RESULTS.md#inconclusive-verdicts).
 
 ```bash
 swift-mutation-testing run . --min-score 80 --max-inconclusive 0 --output result.json
