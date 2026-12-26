@@ -25,7 +25,7 @@ struct CacheStoreCoverageTests {
         try await first.persistMetadata(metadata(hashes))
 
         let second = CacheStore(storePath: storePath)
-        try await second.adoptCoverage(unless: unchanged, sourceHashes: hashes)
+        try await second.adoptCoverage(unless: unchanged, sourceHashes: hashes, selection: nil)
 
         #expect(await second.coverage == coverage)
     }
@@ -41,7 +41,8 @@ struct CacheStoreCoverageTests {
 
         let second = CacheStore(storePath: storePath)
         try await second.adoptCoverage(
-            unless: TestFileDiff(added: [], modified: ["Tests/T.swift"], removed: []), sourceHashes: hashes
+            unless: TestFileDiff(added: [], modified: ["Tests/T.swift"], removed: []), sourceHashes: hashes,
+            selection: nil
         )
 
         #expect(await second.coverage == nil)
@@ -57,7 +58,28 @@ struct CacheStoreCoverageTests {
         try await first.persistMetadata(metadata(hashes))
 
         let second = CacheStore(storePath: storePath)
-        try await second.adoptCoverage(unless: unchanged, sourceHashes: ["Sources/A.swift": "h2"])
+        try await second.adoptCoverage(unless: unchanged, sourceHashes: ["Sources/A.swift": "h2"], selection: nil)
+
+        #expect(await second.coverage == nil)
+    }
+
+    @Test("Given a map measured against other tests, when adopted for this selection, then it is not adopted")
+    func aMapMadeForOtherTestsIsNotAdopted() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let storePath = dir.appendingPathComponent("results.json").path
+        let unitTests = CacheTestSelection(makeRunnerConfiguration(testTarget: "UnitTests").build)
+        let endToEndTests = CacheTestSelection(makeRunnerConfiguration(testTarget: "EndToEndTests").build)
+        let first = CacheStore(storePath: storePath)
+        await first.storeCoverage(coverage)
+        try await first.persistMetadata(
+            CacheStore.CacheMetadata(
+                testFileHashes: ["Tests/T.swift": "t1"], testSelection: unitTests, sourceHashes: hashes
+            )
+        )
+
+        let second = CacheStore(storePath: storePath)
+        try await second.adoptCoverage(unless: unchanged, sourceHashes: hashes, selection: endToEndTests)
 
         #expect(await second.coverage == nil)
     }
@@ -87,7 +109,7 @@ struct CacheStoreCoverageTests {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try JSONEncoder().encode(old).write(to: dir.appendingPathComponent("metadata.json"))
 
-        try await store.adoptCoverage(unless: unchanged, sourceHashes: hashes)
+        try await store.adoptCoverage(unless: unchanged, sourceHashes: hashes, selection: nil)
 
         #expect(await store.coverage == nil)
         #expect(try await store.loadMetadata() != nil)

@@ -217,7 +217,7 @@ actor CacheStore {
              formatVersion: Int = CacheStore.formatVersion)
     }
     private(set) var coverage: TestCoverage?
-    func adoptCoverage(unless diff: TestFileDiff, sourceHashes: [String: String]) throws
+    func adoptCoverage(unless diff: TestFileDiff, sourceHashes: [String: String], selection: CacheTestSelection?) throws
     func storeCoverage(_ coverage: TestCoverage)
 
     init(
@@ -280,7 +280,7 @@ Up to 1.5.0 any decode failure ended the run. 1.4.0 added `filePath` to `MutantC
 | `changedTestFiles(current:)` | Compares current per-file test hashes against stored metadata to produce a `TestFileDiff` |
 | `invalidate(diff:)` | When the diff has changes: keeps `unviable` verdicts, keeps a kill unless its killer test file was modified or removed — or is unknown — and forgets every other verdict, since a new or changed test may now detect it |
 | `persistMetadata(_:)` | Writes `CacheMetadata` (format version, test file hashes, test selection, source hashes, and the store's `coverage` in place of the one given) to disk alongside the results cache |
-| `adoptCoverage(unless:sourceHashes:)` | Takes the stored coverage map as `coverage` when the test file diff has no changes and the stored `sourceHashes` equal the given ones; otherwise leaves `coverage` as it is |
+| `adoptCoverage(unless:sourceHashes:selection:)` | Takes the stored coverage map as `coverage` when the test file diff has no changes, the stored `sourceHashes` equal the given ones and the stored `testSelection` equals `selection` — a map measured against another target, scheme, destination or set of xcodebuild arguments names other tests; otherwise leaves `coverage` as it is |
 | `storeCoverage(_:)` | Sets `coverage` to a map the baseline just collected; does nothing under `noCache` |
 | `discard(unlessMadeWith:)` | Forgets every verdict, and the journal, when the stored metadata names another `CacheTestSelection`, or none; returns whether it did (`@discardableResult`). Without metadata, or with no verdict loaded, it keeps everything |
 
