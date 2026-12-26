@@ -199,6 +199,40 @@ struct KillerTestFileResolverTests {
 
         #expect(resolver.resolve(testName: "OtherTests/missingCheck") == nil)
     }
+
+    @Test("Given a test function declared in two files, when resolved, then no file is named")
+    func aFunctionNameInTwoFilesNamesNoFile() {
+        let files = [
+            "/p/Tests/ATests.swift": "@Suite struct A { @Test func emptyInput() {} }",
+            "/p/Tests/BTests.swift": "@Suite struct B { @Test func emptyInput() {} }",
+        ]
+        let resolver = KillerTestFileResolver(
+            testFilePaths: files.keys.sorted(), projectPath: "/p", read: { files[$0] }
+        )
+
+        #expect(resolver.resolve(testName: "emptyInput()") == nil)
+    }
+
+    @Test("Given a test title used in two files, when resolved, then no file is named")
+    func aTitleInTwoFilesNamesNoFile() {
+        let files = [
+            "/p/Tests/ATests.swift": #"@Suite struct A { @Test("rejects empty input") func a() {} }"#,
+            "/p/Tests/BTests.swift": #"@Suite struct B { @Test("rejects empty input") func b() {} }"#,
+        ]
+        let resolver = KillerTestFileResolver(
+            testFilePaths: files.keys.sorted(), projectPath: "/p", read: { files[$0] }
+        )
+
+        #expect(resolver.resolve(testName: "rejects empty input") == nil)
+    }
+
+    @Test("Given an XCTest class file name in two folders, when resolved, then no file is named")
+    func aClassFileNameInTwoFoldersNamesNoFile() {
+        let paths = ["/p/Tests/A/CalculatorTests.swift", "/p/Tests/B/CalculatorTests.swift"]
+        let resolver = KillerTestFileResolver(testFilePaths: paths, projectPath: "/p", read: { _ in "" })
+
+        #expect(resolver.resolve(testName: "CalculatorTests.testAddition") == nil)
+    }
 }
 
 private final class ReadCounter: @unchecked Sendable {
