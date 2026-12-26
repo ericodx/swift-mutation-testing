@@ -1520,7 +1520,7 @@ struct MutantExecutorTests {
         ).execute(targetedInput(projectDir: dir, sourceFile: sourceFile))
 
         #expect(results.map(\.status) == [.timeout])
-        #expect(await launcher.filters == ["FooTests", "FooTests"])
+        #expect(await launcher.filters == ["FooTests"])
     }
 
     @Test("Given no suite named after the file, when executed, then only the full suite runs")

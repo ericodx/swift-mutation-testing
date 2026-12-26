@@ -20,12 +20,16 @@ struct TestExecutionStage: Sendable {
         var timedOut: [MutantDescriptor] = []
         var killedUnactivated: [MutantDescriptor] = []
         let ordered = SlowestFirst.order(mutants, durations: await deps.cacheStore.durations(for: mutants))
+        let alone = await toMeasure(mutants, in: context) <= 1
 
         try await PhaseTimings.measure(.mutants, in: deps.timings) {
             try await forEach(
                 ordered, concurrency: concurrency,
                 run: { mutant in
-                    try await self.attempt(mutant, in: context, timeout: timeout * Self.loadedTimeoutFactor)
+                    try await self.attempt(
+                        mutant, in: context, timeout: alone ? timeout : timeout * Self.loadedTimeoutFactor,
+                        settlesTimeouts: alone
+                    )
                 },
                 collect: { attempt in
                     switch attempt {
@@ -91,10 +95,20 @@ struct TestExecutionStage: Sendable {
         case killedUnactivated(MutantDescriptor)
     }
 
+    private func toMeasure(_ mutants: [MutantDescriptor], in context: TestExecutionContext) async -> Int {
+        var count = 0
+        for mutant in mutants where context.coverage?.reach(of: mutant) != .unreached {
+            if await deps.cacheStore.cachedResult(for: mutant) == nil { count += 1 }
+            if count > 1 { break }
+        }
+        return count
+    }
+
     private func attempt(
         _ mutant: MutantDescriptor,
         in context: TestExecutionContext,
-        timeout: Double
+        timeout: Double,
+        settlesTimeouts: Bool
     ) async throws -> Attempt {
         if let cached = await recorder(in: context).cached(mutant) {
             return .settled(cached)
@@ -108,7 +122,7 @@ struct TestExecutionStage: Sendable {
 
         let (outcome, launched) = try await measure(mutant, in: context, timeout: timeout)
 
-        if case .timedOut = outcome {
+        if case .timedOut = outcome, !settlesTimeouts {
             return .timedOut(mutant)
         }
 
