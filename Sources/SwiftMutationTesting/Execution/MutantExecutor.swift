@@ -62,6 +62,7 @@ struct MutantExecutor: Sendable {
             ?? (configuration.reporting.quiet ? SilentProgressReporter() : ConsoleProgressReporter())
 
         let (cacheStore, metadata, testFiles) = try await prepareCacheStore(input: input)
+        try await cacheStore.persist()
         try await cacheStore.persistMetadata(metadata)
 
         if let cached = await allCached(mutants: input.mutants, cacheStore: cacheStore) {
