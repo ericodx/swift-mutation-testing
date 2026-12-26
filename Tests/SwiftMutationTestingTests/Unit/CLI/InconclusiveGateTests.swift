@@ -37,7 +37,7 @@ struct InconclusiveGateTests {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
         let launcher = RecordingProcessLauncher(responses: [(0, "")])
-        for inFile in [false, true] {
+        for inFile in [false, true] where !(inFile && value.isEmpty) {
             let config = "scheme: App\ndestination: platform=macOS\n" + (inFile ? "max-inconclusive: \(value)\n" : "")
             try FileHelpers.write(config, named: ConfigurationResolver.fileName, in: dir)
             let flags = inFile ? [] : ["--max-inconclusive"] + (value.isEmpty ? [] : [value])
@@ -83,7 +83,7 @@ struct InconclusiveGateTests {
         #expect(summary.score == 100)
         #expect(exit.rawValue == expectedExit)
         let report = try JSONDecoder().decode(Report.self, from: Data(contentsOf: json))
-        let trust = report.config.trust
+        let trust = try #require(report.config.trust)
         #expect(trust.inconclusive == 2)
         #expect(trust.reasonCounts == ["timeout": 1, "activationUnknown": 1, "notActivated": 0])
         let text = try String(contentsOf: markdown, encoding: .utf8)
@@ -114,8 +114,8 @@ struct InconclusiveGateTests {
         ], totalDuration: 0)
 
         let report = try writeReport(summary)
-        #expect(report.config.trust.inconclusive == 5)
-        #expect(report.config.trust.reasonCounts == ["timeout": 2, "activationUnknown": 2, "notActivated": 3])
+        #expect(report.config.trust?.inconclusive == 5)
+        #expect(report.config.trust?.reasonCounts == ["timeout": 2, "activationUnknown": 2, "notActivated": 3])
         #expect(report.reasons == [
             "1": ["timeout", "notActivated"], "2": ["timeout", "activationUnknown"],
             "3": ["activationUnknown"], "4": [], "5": ["notActivated"], "6": ["notActivated"],
@@ -146,24 +146,56 @@ struct InconclusiveGateTests {
         ], totalDuration: 0)
 
         let report = try writeReport(summary)
-        #expect(report.config.trust.inconclusive == 0)
-        #expect(report.config.trust.reasonCounts == ["timeout": 0, "activationUnknown": 0, "notActivated": 0])
+        #expect(report.config.trust == nil)
         #expect(report.reasons == ["1": [], "2": [], "3": [], "4": []])
     }
 
-    private func writeReport(_ summary: RunnerSummary) throws -> Report {
+    @Test("A run with no inconclusive mutant reports as it did before the limit existed")
+    func cleanRunAddsNothing() throws {
+        let summary = RunnerSummary(results: [
+            makeExecutionResult(id: "1", status: .killed(by: "test"), activated: true),
+            makeExecutionResult(id: "2", status: .survived, activated: true),
+        ], totalDuration: 0)
+
+        #expect(summary.inconclusiveLine == nil)
+        #expect(!TextReporter().format(summary).contains("Inconclusive"))
+        #expect(!MarkdownReporter(outputPath: "", projectRoot: "").format(summary).contains("Inconclusive"))
+        let json = try rawReport(summary)
+        #expect(!json.contains("trust"))
+        #expect(!json.contains("inconclusiveReasons"))
+    }
+
+    @Test("A limit set on a clean run still records the check and its zero count")
+    func limitOnCleanRunRecordsTheCheck() throws {
+        let summary = RunnerSummary(results: [
+            makeExecutionResult(id: "1", status: .killed(by: "test"), activated: true)
+        ], totalDuration: 0)
+        let gate = GateResult(checks: [.inconclusive(count: 0, maximum: 0)], newUndetected: [], fixedCount: nil)
+
+        let report = try writeReport(summary, gate: gate)
+
+        let trust = try #require(report.config.trust)
+        #expect(trust.inconclusive == 0)
+        #expect(trust.check?.passed == true)
+    }
+
+    private func rawReport(_ summary: RunnerSummary, gate: GateResult? = nil) throws -> String {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
         let url = dir.appendingPathComponent("report.json")
         try JsonReporter(outputPath: url.path, projectRoot: dir.path).report(
-            summary, identity: RunIdentity(planSha256: "plan", shard: nil)
+            summary, identity: RunIdentity(planSha256: "plan", shard: nil), gate: gate
         )
-        return try JSONDecoder().decode(Report.self, from: Data(contentsOf: url))
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+
+    private func writeReport(_ summary: RunnerSummary, gate: GateResult? = nil) throws -> Report {
+        try JSONDecoder().decode(Report.self, from: Data(rawReport(summary, gate: gate).utf8))
     }
 
     private struct Report: Decodable {
         struct Config: Decodable {
-            let trust: Trust
+            let trust: Trust?
         }
         struct Trust: Decodable {
             let inconclusive: Int
@@ -180,12 +212,12 @@ struct InconclusiveGateTests {
         }
         struct Mutant: Decodable {
             let id: String
-            let inconclusiveReasons: [String]
+            let inconclusiveReasons: [String]?
         }
         let config: Config
         let files: [String: File]
         var reasons: [String: [String]] {
-            Dictionary(uniqueKeysWithValues: files.values.flatMap(\.mutants).map { ($0.id, $0.inconclusiveReasons) })
+            Dictionary(uniqueKeysWithValues: files.values.flatMap(\.mutants).map { ($0.id, $0.inconclusiveReasons ?? []) })
         }
     }
 }

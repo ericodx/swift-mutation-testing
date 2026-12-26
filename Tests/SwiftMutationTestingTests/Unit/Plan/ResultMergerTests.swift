@@ -46,7 +46,6 @@ struct ResultMergerTests {
         let second = try Self.writeResult(
             in: dir, name: "two.json", plan: Self.plan, verdicts: [(Self.mutants[2], .survived, true)]
         )
-        // Change only the final verdicts, leaving each report's derived fields at zero.
         for path in [first, second] {
             let data = try String(contentsOfFile: path, encoding: .utf8)
             try data.replacingOccurrences(of: "\"Survived\"", with: "\"Timeout\"")
