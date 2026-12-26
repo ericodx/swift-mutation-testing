@@ -59,7 +59,7 @@ struct JsonReporter: Sendable {
             duration: milliseconds(of: result.testDuration),
             fingerprint: descriptor.fingerprint,
             activated: result.activated,
-            inconclusiveReasons: result.inconclusiveReasons.map(\.rawValue)
+            inconclusiveReasons: result.inconclusiveReasons.isEmpty ? nil : result.inconclusiveReasons.map(\.rawValue)
         )
     }
 

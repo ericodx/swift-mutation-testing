@@ -24,12 +24,14 @@ struct MutationReportTrust: Sendable, Codable, Equatable {
     let reasonCounts: [String: Int]
     let check: Check?
 
-    init(summary: RunnerSummary, gate: GateResult?) {
-        inconclusive = summary.inconclusiveCount
-        reasonCounts = summary.inconclusiveReasonCounts
-        check = gate?.checks.compactMap { check -> Check? in
+    init?(summary: RunnerSummary, gate: GateResult?) {
+        let check = gate?.checks.compactMap { check -> Check? in
             guard case .inconclusive(let count, let maximum) = check else { return nil }
             return Check(count: count, maximum: maximum, passed: check.passed)
         }.first
+        guard summary.inconclusiveCount > 0 || check != nil else { return nil }
+        inconclusive = summary.inconclusiveCount
+        reasonCounts = summary.inconclusiveReasonCounts
+        self.check = check
     }
 }

@@ -68,7 +68,8 @@ struct RunnerSummary: Sendable {
         self.noCoverage = noCoverage
     }
 
-    var inconclusiveLine: String {
+    var inconclusiveLine: String? {
+        guard inconclusiveCount > 0 else { return nil }
         let breakdown = InconclusiveReason.allCases.map {
             "\($0.rawValue): \(inconclusiveReasonCounts[$0.rawValue, default: 0])"
         }
