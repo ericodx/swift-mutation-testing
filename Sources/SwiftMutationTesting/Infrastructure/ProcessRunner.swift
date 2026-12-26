@@ -8,6 +8,7 @@ struct ProcessRunner: Sendable {
     }
     var processGroups: ProcessGroupRegistry = .shared
     var isCancelled: @Sendable () -> Bool = { Task.isCancelled }
+    var willStart: @Sendable () -> Void = {}
 
     private struct CaptureTarget {
         let fileHandle: FileHandle
@@ -131,7 +132,9 @@ struct ProcessRunner: Sendable {
             onTimeout(process.processIdentifier)
         }
 
-        run(process, timeoutTask: timeoutTask, cancelled: cancelled, continuation: continuation) { terminated in
+        run(
+            process, timeoutTask: timeoutTask, cancelled: cancelled, expired: killedByUs, continuation: continuation
+        ) { terminated in
             killedByUs.value ? -1 : terminated.terminationStatus
         }
     }
@@ -175,7 +178,8 @@ struct ProcessRunner: Sendable {
             try? FileManager.default.removeItem(at: capture.tempURL)
         }
         run(
-            process, timeoutTask: timeoutTask, cancelled: flags.cancelled, continuation: continuation,
+            process, timeoutTask: timeoutTask, cancelled: flags.cancelled, expired: killedByUs,
+            continuation: continuation,
             onLaunchFailure: discardCapture
         ) { terminated in
             capture.fileHandle.closeFile()
@@ -195,6 +199,7 @@ struct ProcessRunner: Sendable {
         _ process: Process,
         timeoutTask: Task<Void, any Error>,
         cancelled: KilledByUsFlag,
+        expired: KilledByUsFlag,
         continuation: CheckedContinuation<Result, any Error>,
         onLaunchFailure: () -> Void = {},
         result: @escaping @Sendable (Process) -> Result
@@ -213,11 +218,15 @@ struct ProcessRunner: Sendable {
 
         do {
             try Task.checkCancellation()
+            willStart()
             try process.run()
             Self.checkOwnGroup(process.processIdentifier)
             track(process)
-            if isCancelled() {
+            let wasCancelled = isCancelled()
+            if wasCancelled {
                 cancelled.mark()
+            }
+            if wasCancelled || expired.value {
                 onTimeout(process.processIdentifier)
             }
         } catch {
