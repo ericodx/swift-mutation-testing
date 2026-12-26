@@ -72,10 +72,18 @@ struct TestOutputParser: Sendable {
     }
 
     private func extractSwiftTestingFailure(from line: String) -> String? {
-        guard let marker = line.range(of: "Test ")?.upperBound else { return nil }
-        guard let (name, remainder) = splitTestName(in: line[marker...]) else { return nil }
+        guard let rest = Self.afterTestKeyword(in: line) else { return nil }
+        guard let (name, remainder) = splitTestName(in: rest) else { return nil }
 
         return describesFailure(remainder) ? name : nil
+    }
+
+    private static func afterTestKeyword(in line: String) -> Substring? {
+        var rest = line.drop(while: { $0 == " " || $0 == "\t" })
+        if !rest.hasPrefix("Test "), let symbol = rest.first, !symbol.isLetter, !symbol.isNumber {
+            rest = rest.dropFirst().drop(while: { $0 == " " })
+        }
+        return rest.hasPrefix("Test ") ? rest.dropFirst("Test ".count) : nil
     }
 
     private func splitTestName(in text: Substring) -> (name: String, remainder: Substring)? {
