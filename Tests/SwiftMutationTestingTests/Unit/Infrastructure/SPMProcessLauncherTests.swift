@@ -137,7 +137,7 @@ struct SPMProcessLauncherTests {
         #expect(result.exitCode == -1)
     }
 
-    @Test("Given task is cancelled while launch running, when cancelled, then process is terminated")
+    @Test("Given task is cancelled while launch running, then the process stops and the run is cancelled")
     func cancelledLaunchTerminatesProcess() async throws {
         let task = Task {
             try await launcher.launch(
@@ -151,8 +151,7 @@ struct SPMProcessLauncherTests {
         try await Task.sleep(for: .milliseconds(100))
         task.cancel()
 
-        let exitCode = try await task.value
-        #expect(exitCode == -1)
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     @Test("Given additionalEnvironment, when launched capturing, then process receives merged variable")
@@ -172,7 +171,7 @@ struct SPMProcessLauncherTests {
         #expect(result.output.contains("merged_value"))
     }
 
-    @Test("Given task is cancelled while launchCapturing running, when cancelled, then process is terminated")
+    @Test("Given task is cancelled while launchCapturing running, then the process stops and the run is cancelled")
     func cancelledLaunchCapturingTerminatesProcess() async throws {
         let task = Task {
             try await launcher.launchCapturing(
@@ -190,8 +189,7 @@ struct SPMProcessLauncherTests {
         try await Task.sleep(for: .milliseconds(100))
         task.cancel()
 
-        let result = try await task.value
-        #expect(result.exitCode == -1)
+        await #expect(throws: CancellationError.self) { try await task.value }
     }
 
     @Test("Given a run cancelled before its process exists, when it times out, then nothing is signalled")
