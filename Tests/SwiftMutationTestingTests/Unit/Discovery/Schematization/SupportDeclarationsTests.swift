@@ -36,6 +36,14 @@ struct SupportDeclarationsTests {
         #expect(block.hasPrefix("@usableFromInline\ninternal enum __SwiftMutationTesting_"))
     }
 
+    @Test("Given output that ended mid-line, when a site is reached, then its marker still starts a line of its own")
+    func theReachMarkerStartsOnANewLine() {
+        let block = SupportDeclarations.perFile(for: path)
+        let suffix = SupportDeclarations.suffix(for: path)
+
+        #expect(block.contains(#"let line = "\n\#(SupportDeclarations.reachedMarker) \#(suffix):\(site)\n""#))
+    }
+
     @Test("Given an import style, when the import line is asked, then it follows the style")
     func theImportLineFollowsTheStyle() {
         #expect(SupportDeclarations.importLine(.implicit) == "import Foundation")
