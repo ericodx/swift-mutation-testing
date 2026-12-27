@@ -3,6 +3,7 @@ import Foundation
 struct RunnerConfiguration: Sendable {
     static let defaultXcodeTimeout: Double = 120.0
     static let defaultSPMTimeout: Double = 30.0
+    static let defaultTimeoutFactor = 4.0
     static let defaultBuildTimeout: Double = 120.0
     static let defaultConcurrency = concurrency(forProcessors: ProcessInfo.processInfo.processorCount)
 
@@ -22,6 +23,7 @@ struct RunnerConfiguration: Sendable {
         var xcodebuildArguments: [String]
         var testTarget: String?
         var timeout: Double
+        var timeoutFactor = RunnerConfiguration.defaultTimeoutFactor
         var buildTimeout: Double
         var concurrency: Int
         var noCache: Bool
