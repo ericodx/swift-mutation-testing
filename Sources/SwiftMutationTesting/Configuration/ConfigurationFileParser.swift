@@ -84,7 +84,7 @@ struct ConfigurationFileParser: Sendable {
         lastKey = key
         if key == "mutators" {
             inMutatorsBlock = true
-        } else if !value.isEmpty {
+        } else {
             result[key] = value
         }
     }

@@ -13,6 +13,13 @@ struct ConfigurationResolver: Sendable {
         ] + ReportFormat.allCases.map(\.fileKey)
     )
 
+    static let numericKeys: Set<String> = [
+        "timeout", "build-timeout", "timeout-factor", "concurrency",
+        "min-score", "max-score-drop", "max-new-survivors", "max-integrity-warnings", "max-inconclusive",
+    ]
+
+    static let booleanKeys: Set<String> = ["no-cache", "no-warm-sandbox", "quiet", "timing"]
+
     static let reservedXcodebuildArguments: Set<String> = [
         "build", "build-for-testing", "test", "test-without-building", "clean", "archive", "analyze",
         "-scheme", "-destination", "-derivedDataPath", "-workspace", "-project", "-xctestrun",
@@ -27,6 +34,8 @@ struct ConfigurationResolver: Sendable {
         fileValues: [String: String]
     ) throws -> RunnerConfiguration {
         let projectPath = fileSystem.projectPath(cliArguments.projectPath)
+        try rejectEmptyValues(in: fileValues)
+        try validateFileValues(fileValues)
         warnAboutUnknownKeys(in: fileValues)
         let concurrency = try resolvedConcurrency(cli: cliArguments, fileValues: fileValues)
 
@@ -155,8 +164,8 @@ struct ConfigurationResolver: Sendable {
     private func resolvedTimeout(
         cli: ParsedArguments, fileValues: [String: String], projectType: ProjectType
     ) throws -> Double {
-        if let timeout = cli.build.timeout { return timeout }
-        if let timeout = try positiveNumber(fileValues["timeout"], key: "timeout") { return timeout }
+        let fileTimeout = try positiveNumber(fileValues["timeout"], key: "timeout")
+        if let timeout = cli.build.timeout ?? fileTimeout { return timeout }
 
         return switch projectType {
         case .xcode: RunnerConfiguration.defaultXcodeTimeout
@@ -165,10 +174,8 @@ struct ConfigurationResolver: Sendable {
     }
 
     private func resolvedTimeoutFactor(cli: ParsedArguments, fileValues: [String: String]) throws -> Double {
-        let factor =
-            try cli.build.timeoutFactor
-            ?? number(fileValues["timeout-factor"], key: "timeout-factor", as: Double.self)
-            ?? RunnerConfiguration.defaultTimeoutFactor
+        let fileFactor = try number(fileValues["timeout-factor"], key: "timeout-factor", as: Double.self)
+        let factor = cli.build.timeoutFactor ?? fileFactor ?? RunnerConfiguration.defaultTimeoutFactor
         guard factor.isFinite, factor >= 0 else {
             throw UsageError(message: "timeout-factor in \(Self.fileName) must be a finite number >= 0")
         }
@@ -176,19 +183,18 @@ struct ConfigurationResolver: Sendable {
     }
 
     private func resolvedBuildTimeout(cli: ParsedArguments, fileValues: [String: String]) throws -> Double {
-        if let buildTimeout = cli.build.buildTimeout { return buildTimeout }
-        if let buildTimeout = try positiveNumber(fileValues["build-timeout"], key: "build-timeout") {
-            return buildTimeout
-        }
+        let fileBuildTimeout = try positiveNumber(fileValues["build-timeout"], key: "build-timeout")
+        if let buildTimeout = cli.build.buildTimeout ?? fileBuildTimeout { return buildTimeout }
         return RunnerConfiguration.defaultBuildTimeout
     }
 
     private func resolvedConcurrency(cli: ParsedArguments, fileValues: [String: String]) throws -> Int {
+        let fileConcurrency = try number(fileValues["concurrency"], key: "concurrency", as: Int.self)
         if let concurrency = cli.build.concurrency {
             guard concurrency >= 1 else { throw UsageError(message: "--concurrency must be >= 1") }
             return concurrency
         }
-        if let concurrency = try number(fileValues["concurrency"], key: "concurrency", as: Int.self) {
+        if let concurrency = fileConcurrency {
             guard concurrency >= 1 else {
                 throw UsageError(message: "concurrency in \(Self.fileName) must be >= 1")
             }
@@ -210,6 +216,22 @@ struct ConfigurationResolver: Sendable {
         )
     }
 
+    private func rejectEmptyValues(in fileValues: [String: String]) throws {
+        for key in fileValues.keys.sorted() where fileValues[key]?.isEmpty == true && Self.fileKeys.contains(key) {
+            let expectation =
+                Self.numericKeys.contains(key)
+                ? "be a number" : Self.booleanKeys.contains(key) ? "be true or false" : "have a value"
+            throw UsageError(message: "\(key) in \(Self.fileName) must \(expectation)")
+        }
+    }
+
+    private func validateFileValues(_ fileValues: [String: String]) throws {
+        for key in Self.booleanKeys.sorted() { _ = try flag(fileValues[key], key: key) }
+        if let raw = fileValues["testing-framework"] { _ = try testingFramework(raw) }
+        if let raw = fileValues["operator-tier"] { _ = try operatorTier(raw) }
+        try requireNoReserved(resolveList(cli: [], keys: ["xcodebuild-args"], from: fileValues))
+    }
+
     private func warnAboutUnknownKeys(in fileValues: [String: String]) {
         for key in fileValues.keys.sorted() where !Self.fileKeys.contains(key) {
             warn("Warning: unknown key '\(key)' in \(Self.fileName) is ignored")
@@ -224,6 +246,10 @@ struct ConfigurationResolver: Sendable {
             return .swiftTesting
         }
 
+        return try testingFramework(raw)
+    }
+
+    private func testingFramework(_ raw: String) throws -> TestingFramework {
         guard let framework = TestingFramework(rawValue: raw) else {
             throw UsageError(message: "--testing-framework must be 'xctest' or 'swift-testing'")
         }
@@ -257,6 +283,10 @@ struct ConfigurationResolver: Sendable {
             return .standard
         }
 
+        return try operatorTier(raw)
+    }
+
+    private func operatorTier(_ raw: String) throws -> OperatorTier {
         guard let tier = OperatorTier(rawValue: raw) else {
             throw UsageError(message: OperatorTier.usage)
         }
@@ -269,16 +299,19 @@ struct ConfigurationResolver: Sendable {
         fileValues: [String: String],
         projectPath: String
     ) throws -> RunnerConfiguration.GateOptions {
+        let fileMinScore = try number(fileValues["min-score"], key: "min-score", as: Double.self)
+        let fileMaxScoreDrop = try number(fileValues["max-score-drop"], key: "max-score-drop", as: Double.self)
+        let fileMaxNewSurvivors = try number(fileValues["max-new-survivors"], key: "max-new-survivors", as: Int.self)
+        let fileMaxIntegrityWarnings = try number(
+            fileValues["max-integrity-warnings"], key: "max-integrity-warnings", as: Int.self
+        )
+        let fileMaxInconclusive = try number(fileValues["max-inconclusive"], key: "max-inconclusive", as: Int.self)
         let policy = GatePolicy(
-            minScore: try cli.minScore ?? number(fileValues["min-score"], key: "min-score", as: Double.self),
-            maxScoreDrop: try cli.maxScoreDrop
-                ?? number(fileValues["max-score-drop"], key: "max-score-drop", as: Double.self),
-            maxNewSurvivors: try cli.maxNewSurvivors
-                ?? number(fileValues["max-new-survivors"], key: "max-new-survivors", as: Int.self),
-            maxIntegrityWarnings: try cli.maxIntegrityWarnings
-                ?? number(fileValues["max-integrity-warnings"], key: "max-integrity-warnings", as: Int.self),
-            maxInconclusive: try cli.maxInconclusive
-                ?? number(fileValues["max-inconclusive"], key: "max-inconclusive", as: Int.self)
+            minScore: cli.minScore ?? fileMinScore,
+            maxScoreDrop: cli.maxScoreDrop ?? fileMaxScoreDrop,
+            maxNewSurvivors: cli.maxNewSurvivors ?? fileMaxNewSurvivors,
+            maxIntegrityWarnings: cli.maxIntegrityWarnings ?? fileMaxIntegrityWarnings,
+            maxInconclusive: cli.maxInconclusive ?? fileMaxInconclusive
         )
         let baseline = (cli.baseline ?? fileValues["baseline"]).map { projectRelative($0, in: projectPath) }
 
@@ -355,13 +388,17 @@ struct ConfigurationResolver: Sendable {
             throw UsageError(message: "--xcodebuild-arg applies to Xcode projects only")
         }
 
+        try requireNoReserved(arguments)
+
+        return arguments
+    }
+
+    private func requireNoReserved(_ arguments: [String]) throws {
         if let reserved = arguments.first(where: Self.reservedXcodebuildArguments.contains) {
             throw UsageError(
                 message: "--xcodebuild-arg cannot pass \(reserved): swift-mutation-testing sets it on every call itself"
             )
         }
-
-        return arguments
     }
 
     private func resolveList(cli: [String], keys: [String], from fileValues: [String: String]) -> [String] {
