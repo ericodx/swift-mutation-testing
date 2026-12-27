@@ -9,7 +9,7 @@ struct ConfigurationResolver: Sendable {
             "concurrency", "no-cache", "no-warm-sandbox", "testing-framework", "keep-logs", "quiet", "timing",
             "sources-path", "exclude",
             "exclude-patterns", "operators", "disabled-mutators", "operator-tier", "min-score", "max-score-drop",
-            "max-new-survivors", "max-integrity-warnings", "baseline", "xcodebuild-args",
+            "max-new-survivors", "max-integrity-warnings", "max-inconclusive", "baseline", "xcodebuild-args",
         ] + ReportFormat.allCases.map(\.fileKey)
     )
 
@@ -263,7 +263,9 @@ struct ConfigurationResolver: Sendable {
             maxNewSurvivors: try cli.maxNewSurvivors
                 ?? number(fileValues["max-new-survivors"], key: "max-new-survivors", as: Int.self),
             maxIntegrityWarnings: try cli.maxIntegrityWarnings
-                ?? number(fileValues["max-integrity-warnings"], key: "max-integrity-warnings", as: Int.self)
+                ?? number(fileValues["max-integrity-warnings"], key: "max-integrity-warnings", as: Int.self),
+            maxInconclusive: try cli.maxInconclusive
+                ?? number(fileValues["max-inconclusive"], key: "max-inconclusive", as: Int.self)
         )
         let baseline = (cli.baseline ?? fileValues["baseline"]).map { projectRelative($0, in: projectPath) }
 
@@ -278,6 +280,9 @@ struct ConfigurationResolver: Sendable {
         }
         if let maxIntegrityWarnings = policy.maxIntegrityWarnings, maxIntegrityWarnings < 0 {
             throw UsageError(message: "--max-integrity-warnings must be >= 0")
+        }
+        if let maxInconclusive = policy.maxInconclusive, maxInconclusive < 0 {
+            throw UsageError(message: "--max-inconclusive must be >= 0")
         }
         if baseline == nil, policy.maxScoreDrop != nil || policy.maxNewSurvivors != nil {
             throw UsageError(message: "--max-score-drop and --max-new-survivors need --baseline")

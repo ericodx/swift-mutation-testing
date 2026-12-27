@@ -22,6 +22,10 @@ struct MarkdownReporter: Sendable {
                 + " · No coverage: \(summary.noCoverage.count)"
         )
 
+        if let line = summary.inconclusiveLine {
+            lines.append("")
+            lines.append(line)
+        }
         if !summary.integrityWarnings.isEmpty {
             let count = summary.integrityWarnings.count
             lines.append("")

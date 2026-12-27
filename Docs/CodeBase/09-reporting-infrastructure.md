@@ -96,6 +96,8 @@ struct RunnerSummary: Sendable {
     let resultsByFile: [String: [ExecutionResult]]
     let fromCache: [ExecutionResult]
     let integrityWarnings: [ExecutionResult]
+    let inconclusiveCount: Int
+    let inconclusiveReasonCounts: [String: Int]
     let activationNotMeasured: [ExecutionResult]
 
     init(results: [ExecutionResult], totalDuration: Double, phases: [PhaseTiming] = [])
@@ -125,6 +127,26 @@ score      = detected / (detected + undetected) × 100
 ### Integrity lists
 
 `integrityWarnings` are the kills and timeouts whose mutated code never ran (`activated == false`); `activationNotMeasured` are the results other than `unviable` with no measurement at all (`activated == nil`), such as the incompatible mutants that could not be instrumented. `TextReporter` and `MarkdownReporter` print both.
+
+### Inconclusive counts
+
+`inconclusiveCount` is the number of results with at least one `InconclusiveReason`, each counted once however many reasons it has; `inconclusiveReasonCounts` tallies each reason separately, with a key for every case, `0` included. `inconclusiveLine` is `Inconclusive: N (timeout: T, activationUnknown: U, notActivated: A)`, or `nil` when `N` is zero, so a run with nothing inconclusive prints and writes what it did before. A result with the `notActivated` reason is also in `integrityWarnings`.
+
+### Reporting/InconclusiveReason.swift
+
+```swift
+enum InconclusiveReason: String, CaseIterable, Sendable {
+    case timeout
+    case activationUnknown
+    case notActivated
+}
+
+extension ExecutionResult {
+    var inconclusiveReasons: [InconclusiveReason]
+}
+```
+
+Derived only from the final status and the activation: a result that is not a kill, a crash kill or a timeout has none. `timeout` is a final `.timeout`; `activationUnknown` is a detected result with `activated == nil`; `notActivated` is a detected result with `activated == false`. A timeout with unmeasured activation has two reasons. The raw values are the strings `reasonCounts` and `inconclusiveReasons` carry in the JSON report.
 
 ### Reporting/ExecutionResult+ReportStatusReason.swift
 
@@ -188,9 +210,10 @@ Output sections:
 4. Overall score line
 5. Detection line (`RunnerSummary.detectionLine`)
 6. Total killed / survived / timeouts / unviable / noCoverage counts
-7. `Activation not measured: N mutants`, when N > 0
-8. `Verdicts from cache: N of M` (`RunnerSummary.cacheLine`), when any result has `fromCache`
-9. Total duration
+7. `RunnerSummary.inconclusiveLine`, when a mutant is inconclusive
+8. `Activation not measured: N mutants`, when N > 0
+9. `Verdicts from cache: N of M` (`RunnerSummary.cacheLine`), when any result has `fromCache`
+10. Total duration
 
 `format(_:)` is exposed separately for testing.
 
@@ -219,11 +242,11 @@ The time by phase, from `RunnerSummary.phases`. `lines` walks `RunPhase.allCases
 struct JsonReporter: Sendable {
     let outputPath: String
     let projectRoot: String
-    func report(_ summary: RunnerSummary, identity: RunIdentity? = nil) throws
+    func report(_ summary: RunnerSummary, identity: RunIdentity? = nil, gate: GateResult? = nil) throws
 }
 ```
 
-Writes a Stryker-compatible JSON report to `outputPath`. With an identity, the schema's free-form `config` object (`MutationReportConfig`) carries `toolVersion`, `planSha256` and, for a shard, `shard`; every mutant carries `activated` and `duration` next to `fingerprint`. `ResultMerger` reads these back, so the `MutationReport*` types are `Codable`, not only `Encodable`. Encodes a `MutationReportPayload` with `JSONEncoder` (pretty-printed, sorted keys). Each file's key is its path relative to `projectRoot` with a leading `/`, computed by a `ProjectRelativePath.Resolver` so that a root reached through a symlink still yields `/Sources/…`; a file outside the root keeps its absolute path. Each file's `source` is read from disk at report time, `""` when it cannot be.
+Writes a Stryker-compatible JSON report to `outputPath`. With an identity, the schema's free-form `config` object (`MutationReportConfig`) carries `toolVersion`, `planSha256` and, for a shard, `shard`, plus `trust` (`MutationReportTrust`) when a mutant is inconclusive or the gate has an inconclusive check; every mutant carries `activated` and `duration` next to `fingerprint`, and `inconclusiveReasons` when it has a reason. `ResultMerger` reads these back, so the `MutationReport*` types are `Codable`, not only `Encodable`. Encodes a `MutationReportPayload` with `JSONEncoder` (pretty-printed, sorted keys). Each file's key is its path relative to `projectRoot` with a leading `/`, computed by a `ProjectRelativePath.Resolver` so that a root reached through a symlink still yields `/Sources/…`; a file outside the root keeps its absolute path. Each file's `source` is read from disk at report time, `""` when it cannot be.
 
 Fixed thresholds: `high = 80`, `low = 60`.
 
@@ -409,7 +432,7 @@ struct MarkdownReporter: Sendable {
 
 Writes a Markdown summary for CI job summaries and merge request notes, under a `## Mutation testing` heading:
 
-1. The score, the detection line (`RunnerSummary.detectionLine`) and the totals; then, when there are any, the integrity warnings as a count, `Activation not measured: N mutants`, and the cache line (`RunnerSummary.cacheLine`)
+1. The score, the detection line (`RunnerSummary.detectionLine`) and the totals; then, when there are any, the inconclusive line (`RunnerSummary.inconclusiveLine`), the integrity warnings as a count, `Activation not measured: N mutants`, and the cache line (`RunnerSummary.cacheLine`)
 2. The quality gate, when a result is given: passed or failed, its checks, the informational lines (`GateResult.notes`), and a table of its new undetected mutants
 3. `Results by file`, one table row per file as in `TextReporter` — omitted for an empty run
 4. The undetected mutants, sorted by location — the first `listedLimit` (20), with a count of the rest
@@ -441,6 +464,7 @@ extension GateResult.Check {
 | `.scoreDrop` | `score drop 0.7 pts ≤ 2.0 pts`, or `>` when it fails; `score did not drop (max drop 2.0 pts)` when the drop is not positive; `no score to compare with the baseline's (max drop 2.0 pts)` when the run has no score |
 | `.newUndetected` | `1 new undetected mutant (max 0)` |
 | `.integrityWarnings` | `2 integrity warnings (max 0)` |
+| `.inconclusive` | `2 inconclusive mutants (max 1)` |
 
 `count(_:_:)` writes a count and its noun, with an `s` unless the count is one. `checksNewUndetected` says whether the policy has a `.newUndetected` check, and `newUndetectedSummary` counts `newUndetected`.
 
@@ -554,10 +578,25 @@ struct MutationReportConfig: Sendable, Codable, Equatable {
     let toolVersion: String
     let planSha256: String
     let shard: String?
+    let trust: MutationReportTrust?
+}
+
+struct MutationReportTrust: Sendable, Codable, Equatable {
+    struct Check: Sendable, Codable, Equatable {
+        let count: Int
+        let maximum: Int
+        let passed: Bool
+    }
+
+    let inconclusive: Int
+    let reasonCounts: [String: Int]
+    let check: Check?
+
+    init?(summary: RunnerSummary, gate: GateResult?)
 }
 ```
 
-Root JSON object for the Stryker report format. `schemaVersion` is always `"1"`. `config` is the run's `RunIdentity` — the schema leaves the object free-form — with `toolVersion` from `Version.number` and `shard` as `i/n`; `nil`, and omitted, when the report is written without an identity. `ResultMerger` refuses a report without it.
+Root JSON object for the Stryker report format. `schemaVersion` is always `"1"`. `config` is the run's `RunIdentity` — the schema leaves the object free-form — with `toolVersion` from `Version.number` and `shard` as `i/n`; `nil`, and omitted, when the report is written without an identity. `ResultMerger` refuses a report without it. `trust` holds `RunnerSummary.inconclusiveCount` and `inconclusiveReasonCounts`, and `check`, the gate's `.inconclusive` check, when there is one; the initializer returns `nil`, and the key is omitted, when no mutant is inconclusive and the gate has no such check.
 
 ---
 
@@ -591,6 +630,7 @@ struct MutationReportMutant: Sendable, Codable {
     let duration: Int?
     let fingerprint: String
     let activated: Bool?
+    let inconclusiveReasons: [String]?
 }
 ```
 

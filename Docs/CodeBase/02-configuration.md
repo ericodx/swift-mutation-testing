@@ -76,6 +76,7 @@ struct ParsedArguments: Sendable {
         var maxScoreDrop: Double?
         var maxNewSurvivors: Int?
         var maxIntegrityWarnings: Int?
+        var maxInconclusive: Int?
         var writeBaseline: String?
     }
 }
@@ -116,6 +117,7 @@ struct ParsedArguments: Sendable {
 | `gate.maxScoreDrop` | `nil` | `--max-score-drop <points>`, `0` allowed |
 | `gate.maxNewSurvivors` | `nil` | `--max-new-survivors <n>` |
 | `gate.maxIntegrityWarnings` | `nil` | `--max-integrity-warnings <n>` |
+| `gate.maxInconclusive` | `nil` | `--max-inconclusive <n>` |
 | `gate.writeBaseline` | `nil` | `--write-baseline <path>` |
 
 `CommandLineParser` applies each flag through one function per option group — build, reporting, filter, gate and plan — and reports an unknown option when none of them takes it.
@@ -271,7 +273,7 @@ The project is SPM when neither `scheme` nor `destination` is given, no containe
 
 **xcodebuild arguments** (`resolveXcodebuildArguments`, called with the container from `resolveXcodeOptions`): `--xcodebuild-arg`, else the `xcodebuild-args` list. Any argument on a package is a `UsageError` (`--xcodebuild-arg applies to Xcode projects only`), and so is any argument in `reservedXcodebuildArguments` — the actions (`build`, `build-for-testing`, `test`, `test-without-building`, `clean`, `archive`, `analyze`) and the flags the tool sets on its own calls (`-scheme`, `-destination`, `-derivedDataPath`, `-workspace`, `-project`, `-xctestrun`, `-resultBundlePath`, `-only-testing`, `-parallel-testing-enabled`, `-collect-test-diagnostics`), which a second copy would contradict. `BuildOptions.xcodeArguments` puts them after the container's arguments; every `build-for-testing` and `test-without-building` of a run ends with them.
 
-**Gate resolution** (`resolveGate`): each policy comes from its flag or, failing that, from `min-score`, `max-score-drop`, `max-new-survivors` and `max-integrity-warnings` in the file. `baseline` and `--write-baseline` are resolved against the project path unless absolute. Throws `UsageError` when `min-score` is outside 0–100, a maximum is negative, a file value is not a number (an integer for `max-new-survivors` and `max-integrity-warnings`), `max-score-drop` or `max-new-survivors` is set without a baseline, or the baseline file does not exist.
+**Gate resolution** (`resolveGate`): each policy comes from its flag or, failing that, from `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive` in the file. `baseline` and `--write-baseline` are resolved against the project path unless absolute. Throws `UsageError` when `min-score` is outside 0–100, a maximum is negative, a file value is not a number (an integer for `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive`), `max-score-drop` or `max-new-survivors` is set without a baseline, or the baseline file does not exist.
 
 ---
 
@@ -309,7 +311,7 @@ Generates YAML content using `DetectedProject` values where available, falling b
 - `concurrency` — Xcode only: `concurrency: 1` for XCTest, `concurrency: 4` otherwise; the code default (`max(1, CPU count - 1)`) applies when absent
 - `no-cache` and `no-warm-sandbox` commented; one line per `ReportFormat`, `fileKey: exampleFile`, only `output` active
 - `exclude` — the detected test target as a fragment (`"/<target>/"`), else a commented glob example (`**/Generated/**` for Xcode, `**/Tests/**` for SPM)
-- quality gate keys — `min-score`, `baseline`, `max-score-drop`, `max-new-survivors` and `max-integrity-warnings`, all commented
+- quality gate keys — `min-score`, `baseline`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive`, all commented
 - `operator-tier: default`, commented, with a link to `Docs/OPERATORS.md`
 - `mutators:` block — one `- name: / active: true` entry per operator from `OperatorRegistry.allOperatorNames`; user sets `active: false` to disable individual operators
 

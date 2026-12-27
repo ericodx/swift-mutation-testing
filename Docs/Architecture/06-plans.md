@@ -45,7 +45,7 @@ The `toolVersion` is recorded, not required: a plan says which tool made it, and
 
 ## Results and merge
 
-Every JSON report carries `config.planSha256` and, for a shard, `config.shard` (`RunIdentity`), and every mutant carries its `fingerprint` and `activated`. A plain run has an identity too, since it made a plan in memory.
+Every JSON report carries `config.planSha256` and, for a shard, `config.shard` (`RunIdentity`), and every mutant carries its `fingerprint` and `activated`. `config.trust`, and a mutant's `inconclusiveReasons`, are written only when there is an inconclusive verdict or an inconclusive limit to report; `merge` recomputes them from the verdicts and never reads them back. A plain run has an identity too, since it made a plan in memory.
 
 `ResultMerger` joins reports into one result set under three rules, each an error (`MergeError`): every report must name the same plan; no fingerprint may have a verdict in two reports; every mutant of the plan must have a verdict. Missing mutants are listed and no score is given — `discovered == planned + skipped` is the discipline, and a score over part of the plan would not be a single run's number. The merged `ExecutionResult`s are rebuilt from the plan's mutants and the reports' verdicts, so `merge` (`MergeCommand`) ends in `RunConclusion` like a run: the console summary, every report file it is asked for, and the quality gate run over them unchanged.
 

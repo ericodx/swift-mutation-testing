@@ -14,6 +14,7 @@ This document explains every possible outcome for a mutant, what causes it, and 
    - [Timeout](#timeout-)
    - [No coverage](#no-coverage-)
    - [Integrity warnings](#integrity-warnings)
+   - [Inconclusive verdicts](#inconclusive-verdicts)
 2. [Mutation score](#mutation-score)
 3. [Schematizable vs incompatible mutants](#schematizable-vs-incompatible-mutants)
    - [Why the distinction exists](#why-the-distinction-exists)
@@ -100,7 +101,7 @@ To address a survivor, add or strengthen a test that is sensitive to the origina
 
 ### Timeout ⏱
 
-**What it means:** the test process was still running when the per-mutant timeout expired — and it was still running when the mutant was run again on its own. A mutant that times out while the other workers are busy is not given this verdict straight away. The parallel pass allows twice the configured `--timeout`, and once it is over every mutant still unsettled is run once more on at most half the machine's cores, under the configured `--timeout`; only that second timeout is reported. That second run has no contention to blame, so the verdict describes the mutation rather than the machine. An incompatible mutant (see below) has no second run: it is run once, under the configured `--timeout`, and a timeout there is its verdict. The process was killed and the mutant counts as detected in the score.
+**What it means:** the test process was still running when the per-mutant timeout expired — and it was still running when the mutant was run again on its own. A mutant that times out while the other workers are busy is not given this verdict straight away. The parallel pass allows twice the configured `--timeout`, and once it is over every mutant still unsettled is run once more on at most half the machine's cores, under the configured `--timeout`; only that second timeout is reported. That second run has no contention to blame, so the verdict describes the mutation rather than the machine. An incompatible mutant (see below) has no second run: it is run once, under the configured `--timeout`, and a timeout there is its verdict. The process was killed and the mutant counts as detected in the score. It also counts as inconclusive for the [gate](#inconclusive-verdicts).
 
 **What causes it:** the mutation introduced an infinite loop or a significantly longer execution path. Common sources:
 
@@ -146,6 +147,22 @@ Two situations stop the run altogether, with exit code `1`, because no verdict c
 
 - **A mutant that did not reach the sandbox.** Before the build, every schematized file is checked to differ from its original, to declare its support, and to hold a `case` for every schematizable mutant; every incompatible mutant is checked to have content that differs from the original. A mutant the check cannot find is named in the error. This catches a generator that silently dropped a mutation.
 - **Kills without any activation.** When mutants were killed but no mutant's code was ever seen running, either the marker cannot be written in this environment or the suite fails on its own. Reporting those kills would produce a flattering score built on nothing.
+
+### Inconclusive verdicts
+
+A run with eight verified kills, one activated timeout and one crash kill with unmeasured activation scores 100%. Two mutants are inconclusive, so limits of zero and one fail, while `--max-inconclusive 2` passes. This check leaves statuses and the mutation score unchanged.
+
+A JSON mutant that has any of the following reasons carries them in `inconclusiveReasons`; a mutant without one has no such field.
+
+| Reason | Final verdict |
+|---|---|
+| `timeout` | The final status is `Timeout`. An earlier timeout resolved by a retry adds no reason. |
+| `activationUnknown` | A kill, crash kill or timeout has no activation measurement. |
+| `notActivated` | A kill, crash kill or timeout has `activated: false`. These are the integrity warnings. |
+
+A timeout with unmeasured activation contributes to both `timeout` and `activationUnknown`, and counts once toward the limit. Survivors, uncovered mutants and unviable mutants have no reasons. The broader “Activation not measured” diagnostic can include survivors. This check uses only final status and activation. It cannot verify which tests ran. `activationUnknown` also covers the few places that cannot take the activation call, such as enum raw values, attribute and macro arguments and `#if` conditions, so no change to the tests can remove it: set the limit above the number of those mutants instead of expecting zero.
+
+Console and Markdown summaries show the total and the count for each reason when at least one mutant is inconclusive; a run with none reports as before. JSON then stores the total in `config.trust.inconclusive` and the three counts in `config.trust.reasonCounts`; `config.trust` is also written when a limit is set, and `config.trust.check` gives `count`, `maximum` and `passed` for this check alone. Other [quality gate](USAGE.MD#quality-gate) checks can still fail.
 
 ---
 

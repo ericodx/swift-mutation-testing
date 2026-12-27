@@ -61,6 +61,7 @@ struct ParsedArguments: Sendable {
         var maxScoreDrop: Double?
         var maxNewSurvivors: Int?
         var maxIntegrityWarnings: Int?
+        var maxInconclusive: Int?
         var writeBaseline: String?
     }
 }

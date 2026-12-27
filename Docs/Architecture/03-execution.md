@@ -338,7 +338,7 @@ Every verdict, whichever path reached it, goes through `ResultRecorder.record(..
 
 ### Final Reports
 
-`RunnerSummary` aggregates all `ExecutionResult` values and computes the mutation score. `RunConclusion` prints it with `TextReporter`, prints the time by phase (`TimingReporter`) under `--timing` and writes it as `timing.json` under `--keep-logs`, evaluates the quality gate, has `ReportWriter` write the requested files, then prints the gate (`GateReporter`) and writes `--write-baseline`.
+`RunnerSummary` aggregates all `ExecutionResult` values and computes the mutation score. It also counts the mutants whose detection is not proven — a final timeout, or a kill without confirmed activation — which `--max-inconclusive` limits. `RunConclusion` prints it with `TextReporter`, prints the time by phase (`TimingReporter`) under `--timing` and writes it as `timing.json` under `--keep-logs`, evaluates the quality gate, has `ReportWriter` write the requested files, then prints the gate (`GateReporter`) and writes `--write-baseline`.
 
 ### Time by Phase
 

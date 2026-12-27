@@ -12,6 +12,7 @@ struct GateResult: Sendable {
         case scoreDrop(drop: Double?, maximum: Double)
         case newUndetected(count: Int, maximum: Int)
         case integrityWarnings(count: Int, maximum: Int)
+        case inconclusive(count: Int, maximum: Int)
 
         var passed: Bool {
             switch self {
@@ -19,6 +20,7 @@ struct GateResult: Sendable {
             case .scoreDrop(let drop, let maximum): drop.map { $0 <= maximum } ?? false
             case .newUndetected(let count, let maximum): count <= maximum
             case .integrityWarnings(let count, let maximum): count <= maximum
+            case .inconclusive(let count, let maximum): count <= maximum
             }
         }
     }
