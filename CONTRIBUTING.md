@@ -69,6 +69,15 @@ AI-generated changes are reviewed under the same criteria as human-written code.
 
 Unapproved structural changes may be closed without review.
 
+### Commits
+
+Commit messages are a single Conventional Commits line. They carry no `Co-Authored-By` trailer and no AI
+attribution, such as `Co-Authored-By: Claude` or a `Generated with Claude Code` footer: the project does not list
+a tool as a contributor. The `commit-msg` hook in `.pre-commit-config.yaml` refuses them locally, and the
+`Commit Attribution` workflow refuses them in every pull request and on `main`, so a branch that carries one needs
+its commits reworded before it can merge. In a checkout used with Claude Code, `.claude/settings.json` turns off
+the attribution it would otherwise add to commits and pull requests.
+
 ### Mutation operators
 
 A new operator enters the registry as `experimental` and is promoted to `default` or `conservative` only with
