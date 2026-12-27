@@ -36,6 +36,34 @@ struct ConfigurationFileParserTests {
         #expect(result["concurrency"] == "3")
     }
 
+    @Test(
+        "Given a key with no value or an empty quoted one, when parsed, then the key is kept empty",
+        arguments: ["timeout:", "quiet: \"\"", "scheme: ''  # none", "unknown-key:"]
+    )
+    func keepsAnEmptyKey(line: String) throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+
+        try FileHelpers.write("destination: x\n\(line)\n", named: ".swift-mutation-testing.yml", in: dir)
+
+        let result = try parser.parse(at: dir.path)
+
+        #expect(result == ["destination": "x", String(line.prefix { $0 != ":" }): ""])
+    }
+
+    @Test("Given a list key with items and a mutators block, when parsed, then no empty entry is left for them")
+    func listAndBlockKeysAreNotEmpty() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+
+        try FileHelpers.write(
+            "exclude:\n  - A\n  - B\nmutators:\n  - name: X\n    active: false\n",
+            named: ".swift-mutation-testing.yml", in: dir
+        )
+
+        #expect(try parser.parse(at: dir.path) == ["exclude": "A,B", "disabled-mutators": "X"])
+    }
+
     @Test("Given a config file with an operator-tier key, when parsed, then the tier is returned as written")
     func parsesOperatorTier() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
