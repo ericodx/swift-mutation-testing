@@ -1,3 +1,4 @@
+import Foundation
 import SwiftParser
 import Testing
 
@@ -230,6 +231,84 @@ struct SchemataGeneratorTests {
         let reached = SupportDeclarations.reachedCall(for: source.file.path, site: 24)
         #expect(result.contains("default:\nlet _ = \(reached)\n"))
         #expect(!result.contains("case \"swift-mutation-testing_0\":\nlet _ = \(SupportDeclarations.reachedMarker)"))
+    }
+
+    @Test("Given three property bodies, when generated together, then each switch records its own original site")
+    func propertyBodiesKeepTheirSitesAndSignatures() throws {
+        let source = makeParsedSource(PropertyBodyFixture.code)
+        let sites = try PropertyBodyFixture.sites()
+        let logical = mutationsWithIndices(source, op: LogicalOperatorReplacement())
+        let ternary = mutationsWithIndices(source, op: SwapTernary(), startIndex: logical.count)
+        let comparisons = mutationsWithIndices(
+            source, op: RelationalOperatorReplacement(), startIndex: logical.count + ternary.count
+        )
+        let mutations = logical + ternary + comparisons
+        let result = generator.generate(source: source, mutations: mutations)
+
+        #expect(result.discarded.isEmpty)
+        #expect(!Parser.parse(source: result.content).hasError)
+        let path = source.file.path
+        let parts = result.content.components(separatedBy: "switch \(SupportDeclarations.identifier(for: path)) {")
+        try #require(parts.count == 4)
+        let headers = [
+            "var canAdvance: Bool {",
+            "lazy var check = Check(evaluate: { [weak self] (value: Int) -> Verdict in",
+            "var ready: () async -> Bool {\n        { [cache] () async -> Bool in",
+        ]
+        for (index, header) in headers.enumerated() {
+            #expect(parts[index].trimmingCharacters(in: .whitespacesAndNewlines).hasSuffix(header))
+            #expect(result.content.components(separatedBy: header).count == 2)
+        }
+
+        let bodies = [
+            (sites.getter, "return next >= 0 || next < limit", "return next >= 0 && next < limit"),
+            (sites.stored, "self.limit ? .reject : .accept", "self.limit ? .accept : .reject"),
+            (sites.returned, "return enabled || cache", "return enabled && cache"),
+        ]
+        for (part, body) in zip(parts.dropFirst(), bodies) {
+            let (site, mutated, original) = body
+            let reached = SupportDeclarations.reachedCall(for: path, site: site)
+            #expect(part.components(separatedBy: ".reached(").count == 2)
+            let branches = part.components(separatedBy: "default:\nlet _ = \(reached)\n")
+            try #require(branches.count == 2)
+            #expect(branches[0].contains(mutated))
+            #expect(branches[1].contains(original))
+            #expect(!branches[1].contains(mutated))
+        }
+        let activation = SupportDeclarations.activationCall(for: path)
+        for entry in mutations {
+            let label = "case \"\(MutantID.make(index: entry.index))\":\nlet _ = \(activation)"
+            #expect(result.content.components(separatedBy: label).count == 2)
+        }
+    }
+
+    @Test(
+        "Given an implicit return or capture, when generating the getter, then only its own mutation gets a case",
+        arguments: PropertyBodyFixture.returnedClosures
+    )
+    func getterDiscardsExcludedClosurePart(closure: String) {
+        let source = makeParsedSource(PropertyBodyFixture.getter(returning: closure))
+        let result = generator.generate(source: source, mutations: mutationsWithIndices(source))
+
+        #expect(result.discarded.map(\.originalText) == ["true"])
+        #expect(result.content.contains("case \"swift-mutation-testing_0\":"))
+        #expect(!result.content.contains("case \"swift-mutation-testing_1\":"))
+        #expect(result.content.components(separatedBy: closure).count == 3)
+    }
+
+    @Test("Given a getter choosing two closures, when swapping them, then its case replaces both nested switches")
+    func ternarySpansRewrittenClosures() {
+        let prefix = "struct S { let flag: Bool; var check: () -> Bool { return flag ? { "
+        let source = makeParsedSource(prefix + "return true } : { return false } } }")
+        let literals = mutationsWithIndices(source)
+        let swap = mutationsWithIndices(source, op: SwapTernary(), startIndex: literals.count)
+        let result = generator.generate(source: source, mutations: literals + swap)
+
+        #expect(result.discarded.isEmpty)
+        #expect(!Parser.parse(source: result.content).hasError)
+        #expect(result.content.contains("return flag ? { return false } : { return true }"))
+        let reached = SupportDeclarations.reachedCall(for: source.file.path, site: prefix.utf8.count)
+        #expect(result.content.contains("default:\nlet _ = \(reached)\n"))
     }
 
     @Test("Given a body that is one expression, when generated, then the case stays one expression")

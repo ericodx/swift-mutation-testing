@@ -46,6 +46,70 @@ struct MutantIndexingStageTests {
         #expect(descriptors.map(\.functionBodyStart) == [nil, 30])
     }
 
+    @Test("Given mutations in property bodies, when indexed, then each shares its body's original UTF-8 site")
+    func propertyBodySites() async throws {
+        let source = makeParsedSource(PropertyBodyFixture.code)
+        let sites = try PropertyBodyFixture.sites()
+        let discovery = MutantDiscoveryStage(
+            operators: [RelationalOperatorReplacement(), LogicalOperatorReplacement(), SwapTernary()]
+        )
+        let points = await discovery.run(sources: [source])
+
+        let result = stage.run(mutationPoints: points, sources: [source], projectPath: "/tmp")
+
+        let originals = [
+            ">=", ">=", "&&", "<", "<",
+            ">", ">", "value == self.limit ? .accept : .reject", "==",
+            "&&",
+        ]
+        let expected: [Int?] = [
+            sites.getter, sites.getter, sites.getter, sites.getter, sites.getter,
+            sites.stored, sites.stored, sites.stored, sites.stored,
+            sites.returned,
+        ]
+        #expect(result.map(\.mutation.originalText) == originals)
+        #expect(result.allSatisfy { $0.isSchematizable })
+        #expect(result.map(\.functionBodyStart) == expected)
+        let descriptors = result.map { $0.toDescriptor(mutatedContent: nil, sourceContentHash: "h") }
+        #expect(descriptors.map(\.functionBodyStart) == expected)
+    }
+
+    @Test("Given a getter explicitly returning a closure, when indexed, then the inner mutation uses the closure site")
+    func returnedClosureUsesInnermostSite() {
+        let prefix = "struct S { var check: () -> Bool "
+        let body = "{ let flag = true; return { [flag] in "
+        let source = makeParsedSource(prefix + body + "return flag && false } } }")
+        let points = BooleanLiteralReplacement().mutations(in: source)
+        let result = stage.run(mutationPoints: points, sources: [source], projectPath: "/tmp")
+
+        #expect(result.map(\.isSchematizable) == [true, true])
+        #expect(result.map(\.functionBodyStart) == [prefix.utf8.count, (prefix + body).utf8.count])
+    }
+
+    @Test(
+        "Given an implicit return or capture, when indexed, then it cannot inherit the getter's site",
+        arguments: PropertyBodyFixture.returnedClosures
+    )
+    func excludedClosurePartHasNoGetterSite(closure: String) {
+        let source = makeParsedSource(PropertyBodyFixture.getter(returning: closure))
+        let points = BooleanLiteralReplacement().mutations(in: source)
+        let result = stage.run(mutationPoints: points, sources: [source], projectPath: "/tmp")
+
+        #expect(result.map(\.isSchematizable) == [true, false])
+        #expect(result.map(\.functionBodyStart) == ["struct S { var check: () -> Bool ".utf8.count, nil])
+    }
+
+    @Test("Given mutations in a capture and its closure, when indexed, then only the body gets a site")
+    func captureExpressionHasNoSite() {
+        let header = "struct S { let check = { [flag = true] in "
+        let source = makeParsedSource(header + "return flag && false } }")
+        let points = BooleanLiteralReplacement().mutations(in: source)
+        let result = stage.run(mutationPoints: points, sources: [source], projectPath: "/tmp")
+
+        #expect(result.map(\.isSchematizable) == [false, true])
+        #expect(result.map(\.functionBodyStart) == [nil, header.utf8.count])
+    }
+
     @Test("Given mutation at file scope, when run, then isSchematizable is false")
     func mutationAtFileScopeIsNotSchematizable() {
         let source = makeParsedSource("let x = true", path: "a.swift")
