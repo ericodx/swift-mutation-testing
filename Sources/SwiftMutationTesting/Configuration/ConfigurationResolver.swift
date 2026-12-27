@@ -10,6 +10,7 @@ struct ConfigurationResolver: Sendable {
             "quiet", "timing", "sources-path", "exclude",
             "exclude-patterns", "operators", "disabled-mutators", "operator-tier", "min-score", "max-score-drop",
             "max-new-survivors", "max-integrity-warnings", "max-inconclusive", "baseline", "xcodebuild-args",
+            "test-launcher",
         ] + ReportFormat.allCases.map(\.fileKey)
     )
 
@@ -66,6 +67,9 @@ struct ConfigurationResolver: Sendable {
                 projectType: projectType,
                 xcodeContainer: xcodeContainer,
                 xcodebuildArguments: xcodebuildArguments,
+                testLauncher: try resolveTestLauncher(
+                    cli: cliArguments, fileValues: fileValues, projectType: projectType, projectPath: projectPath
+                ),
                 testTarget: cliArguments.build.testTarget ?? fileValues["test-target"],
                 timeout: timeout,
                 timeoutFactor: timeoutFactor,
@@ -376,6 +380,18 @@ struct ConfigurationResolver: Sendable {
     private func projectRelative(_ path: String, in projectPath: String) -> String {
         guard !path.hasPrefix("/") else { return path }
         return URL(fileURLWithPath: projectPath).appendingPathComponent(path).standardizedFileURL.path
+    }
+
+    private func resolveTestLauncher(
+        cli: ParsedArguments, fileValues: [String: String], projectType: ProjectType, projectPath: String
+    ) throws -> String? {
+        guard let launcher = cli.build.testLauncher ?? fileValues["test-launcher"] else { return nil }
+
+        guard case .spm = projectType else {
+            throw UsageError(message: "--test-launcher applies to SwiftPM packages only")
+        }
+
+        return projectRelative(launcher, in: projectPath)
     }
 
     private func resolveXcodebuildArguments(

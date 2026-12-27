@@ -369,6 +369,18 @@ struct CommandLineParserTests {
         #expect(parsed.build.xcodebuildArguments == ["-allowProvisioningUpdates", "A=B"])
     }
 
+    @Test("Given --test-launcher, when parsed, then the path is kept")
+    func testLauncherFlag() throws {
+        #expect(try parser.parse(["--test-launcher", "scripts/sandbox.sh"]).build.testLauncher == "scripts/sandbox.sh")
+    }
+
+    @Test("Given --test-launcher without a value, when parsed, then it is a usage error")
+    func testLauncherNeedsAValue() {
+        #expect(throws: UsageError(message: "--test-launcher requires a value")) {
+            try parser.parse(["--test-launcher"])
+        }
+    }
+
     @Test("Given --xcodebuild-arg without a value, when parsed, then it is a usage error")
     func xcodebuildArgumentNeedsAValue() {
         #expect(throws: UsageError(message: "--xcodebuild-arg requires a value")) {

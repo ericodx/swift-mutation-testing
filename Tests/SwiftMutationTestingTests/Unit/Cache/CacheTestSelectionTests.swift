@@ -108,6 +108,36 @@ struct CacheTestSelectionTests {
         #expect(await store.result(for: key) == nil)
     }
 
+    @Test("Given a test launcher, when the selection is made, then it records it")
+    func selectionRecordsTheLauncher() {
+        let build = makeRunnerConfiguration(projectType: .spm, testLauncher: "/project/sandbox.sh").build
+
+        #expect(CacheTestSelection(build).testLauncher == "/project/sandbox.sh")
+    }
+
+    @Test("Given no test launcher, when the selection is encoded, then it has no key for it")
+    func noLauncherLeavesTheKeyOut() throws {
+        let data = try JSONEncoder().encode(CacheTestSelection(makeRunnerConfiguration().build))
+
+        #expect(!String(decoding: data, as: UTF8.self).contains("testLauncher"))
+    }
+
+    @Test("Given a cache made without a launcher, when checked against one, then every verdict is forgotten")
+    func aLauncherDiscardsTheCache() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let plain = CacheTestSelection(makeRunnerConfiguration(projectType: .spm).build)
+        let launched = CacheTestSelection(
+            makeRunnerConfiguration(projectType: .spm, testLauncher: "/project/sandbox.sh").build
+        )
+        let (store, key) = try await cache(in: dir, madeWith: plain)
+
+        let discarded = try await store.discard(unlessMadeWith: launched)
+
+        #expect(discarded)
+        #expect(await store.result(for: key) == nil)
+    }
+
     @Test("Given a selection written before xcodebuild arguments were recorded, when read, then it matches none")
     func aSelectionWithoutTheKeyMatchesNoArguments() throws {
         let json = #"{"destination":"platform=macOS","scheme":"MyScheme","testingFramework":"swift-testing"}"#

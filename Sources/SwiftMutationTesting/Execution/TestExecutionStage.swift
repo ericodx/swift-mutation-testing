@@ -364,7 +364,9 @@ struct TestExecutionStage: Sendable {
         }
 
         let selections = run.bundles.flatMap { bundle in
-            TestBundleInvocation(bundleURL: bundle.url, framework: build.testingFramework)
+            TestBundleInvocation(
+                bundleURL: bundle.url, framework: build.testingFramework, launcher: build.testLauncher
+            )
                 .selections(
                     filter: run.filter, mutantID: mutant.id, workingDirectory: context.sandbox.rootURL,
                     timeout: timeout,

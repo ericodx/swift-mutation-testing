@@ -52,7 +52,10 @@ struct BaselineProbe: Sendable {
         probed: inout Probed,
         reaching: [TestReference]?
     ) async throws -> Set<TestingFramework> {
-        let invocation = TestBundleInvocation(bundleURL: bundleURL, framework: configuration.build.testingFramework)
+        let invocation = TestBundleInvocation(
+            bundleURL: bundleURL, framework: configuration.build.testingFramework,
+            launcher: configuration.build.testLauncher
+        )
         var present: Set<TestingFramework> = []
 
         for library in TestBundle.allLibraries {
