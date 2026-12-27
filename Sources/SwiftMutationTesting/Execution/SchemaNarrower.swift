@@ -122,7 +122,15 @@ struct SchemaNarrower: Sendable {
         let mutantIDs = Set(mutantsInFile.map(\.id))
         var problematicIDs = Set<String>()
 
+        let endings = DispatchEndings(source: content)
+
         for errorLine in errorLines {
+            let closed = endings.mutantIDs(endingAt: errorLine, among: mutantIDs)
+            guard closed.isEmpty else {
+                problematicIDs.formUnion(closed)
+                continue
+            }
+
             let lineIndex = errorLine - 1
             guard lineIndex >= 0, lineIndex < lines.count,
                 let id = blamedMutantID(above: lineIndex, in: lines, among: mutantIDs)
