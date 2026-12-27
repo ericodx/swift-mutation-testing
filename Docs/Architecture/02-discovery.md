@@ -113,7 +113,7 @@ All operators implement the `MutationOperator` protocol and are registered in `O
 | `BooleanLiteralReplacement` | experimental | Boolean literals, except in the patterns of an exhaustive `switch` over booleans | `true` → `false`, `false` → `true` |
 | `LogicalOperatorReplacement` | conservative | Logical connectives | `&&` → `\|\|`, `\|\|` → `&&` |
 | `ArithmeticOperatorReplacement` | experimental | Arithmetic operators, except `+`/`-` next to a string literal and the `*` of an availability argument | `+` → `-`, `-` → `+`, `*` → `/`, `/` → `*`, `%` → `*` |
-| `NegateConditional` | conservative | Expression conditions of `if`, `guard` and `while` (not `if let`, `case` patterns or `#available`) | `condition` → `!(condition)` |
+| `NegateConditional` | conservative | Expression conditions of `if`, `guard` and `while` (not `if let`, `case` patterns, `#available` or the `true` of `while true`) | `condition` → `!(condition)` |
 | `SwapTernary` | conservative | Ternary branches, unless the two are identical | `a ? b : c` → `a ? c : b` |
 | `RemoveSideEffects` | experimental | Standalone function call statements, except a deny-list (`print`, `assert`, `fatalError`, `super.init`, …) and the sole statement of a body | `doSomething()` → *(removed)* |
 

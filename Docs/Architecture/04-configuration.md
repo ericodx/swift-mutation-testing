@@ -88,15 +88,16 @@ mutators:
     active: true
 ```
 
-For a package the file has no container, scheme, destination, `xcodebuild-args`, testing framework or concurrency; it lists the test targets when there are several, its timeout is `30`, and its commented `exclude` example is `**/Tests/**`. For an Xcode project with several schemes, a `# Available schemes:` line comes before `scheme`; with `xctest` detected, `concurrency` is `1`. When detection could not choose a container, the file says why and lists every candidate commented out.
+For a package the file has no container, scheme, destination, `xcodebuild-args`, testing framework or concurrency; it lists the test targets when there are several, its timeout is `30`, a commented `timeout-factor: 4` follows it, and its commented `exclude` example is `**/Tests/**`. For an Xcode project with several schemes, a `# Available schemes:` line comes before `scheme`; with `xctest` detected, `concurrency` is `1`. When detection could not choose a container, the file says why and lists every candidate commented out.
 
-The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `scheme`, `destination`, `workspace`, `project`, `xcodebuild-args`, `test-launcher`, `test-target`, `timeout`, `build-timeout`, `concurrency`, `no-cache`, `no-warm-sandbox`, `testing-framework`, `keep-logs`, `quiet`, `timing`, `sources-path`, `exclude` (or `exclude-patterns`), `operators`, `disabled-mutators`, `operator-tier`, `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive`, `baseline`, and one per report format (`ReportFormat.fileKey`: `output`, `html-output`, `sonar-output`, `sarif-output`, `markdown-output`). `--write-baseline` is a command-line option only.
+The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `scheme`, `destination`, `workspace`, `project`, `xcodebuild-args`, `test-launcher`, `test-target`, `timeout`, `timeout-factor`, `build-timeout`, `concurrency`, `no-cache`, `no-warm-sandbox`, `testing-framework`, `keep-logs`, `quiet`, `timing`, `sources-path`, `exclude` (or `exclude-patterns`), `operators`, `disabled-mutators`, `operator-tier`, `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive`, `baseline`, and one per report format (`ReportFormat.fileKey`: `output`, `html-output`, `sonar-output`, `sarif-output`, `markdown-output`). `--write-baseline` is a command-line option only.
 
 **Parsing and validation.** A `#` that starts a line or follows whitespace, outside quotes, starts a comment, so `timeout: 60 # seconds` reads `60`; surrounding quotes are stripped from values and list items. Every value is then checked as the matching flag would be, and a value that does not parse is a `UsageError` naming the key and the file:
 
 | Values | Rule |
 |---|---|
 | `timeout`, `build-timeout` | a positive number |
+| `timeout-factor` | a finite number, at least 0 |
 | `concurrency` | an integer, at least 1 |
 | `no-cache`, `no-warm-sandbox`, `quiet`, `timing` | `true`/`false`, `yes`/`no` or `on`/`off`, in any case |
 | `testing-framework` | `xctest` or `swift-testing` |
@@ -109,7 +110,7 @@ The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `s
 | `test-launcher` | a SwiftPM package, relative to the project unless absolute |
 | `disabled-mutators` / `mutators` | must leave at least one operator of the tier |
 
-A known key written with no value is rejected before anything runs, whether or not a flag also sets it: a numeric key (`timeout`, `build-timeout`, `timeout-factor`, `concurrency` and the five quality gate keys) as "must be a number", a flag key (`no-cache`, `no-warm-sandbox`, `quiet`, `timing`) as "must be true or false" and any other as "must have a value". A list key is empty only when it has no `- item` lines. An unknown key left empty is only warned about, like any unknown key. A bad file value is rejected too when a flag sets the same thing: the checks above, the flag keys, `testing-framework`, `operator-tier` and the reserved `xcodebuild-args` all run on the file, not on the value that wins.
+A known key written with no value is rejected before anything runs, whether or not a flag also sets it: a numeric key (`timeout`, `timeout-factor`, `build-timeout`, `concurrency` and the five quality gate keys) as "must be a number", a flag key (`no-cache`, `no-warm-sandbox`, `quiet`, `timing`) as "must be true or false" and any other as "must have a value". A list key is empty only when it has no `- item` lines. An unknown key left empty is only warned about, like any unknown key. A bad file value is rejected too when a flag sets the same thing: the checks above, the flag keys, `testing-framework`, `operator-tier` and the reserved `xcodebuild-args` all run on the file, not on the value that wins.
 
 A key the tool does not know is reported on stderr as a warning — `unknown key '…' in .swift-mutation-testing.yml is ignored` — and ignored, so a misspelt key no longer passes silently.
 
@@ -132,8 +133,10 @@ RunnerConfiguration
 │   ├── projectType       — ProjectType (.xcode(scheme:destination:) or .spm)
 │   ├── xcodeContainer    — XcodeContainer (nil for a package)
 │   ├── xcodebuildArguments — extra arguments for every xcodebuild call (empty for a package)
+│   ├── testLauncher      — program every test process starts through (SwiftPM only, optional)
 │   ├── testTarget        — optional test target filter
 │   ├── timeout           — per-mutant test timeout (Xcode default: 120s, SPM default: 30s)
+│   ├── timeoutFactor     — SwiftPM baseline multiplier for the first pass (default: 4, 0 disables)
 │   ├── buildTimeout      — build timeout (default: 120s)
 │   ├── concurrency       — parallel workers, after effectiveConcurrency (default: max(1, CPUs - 1))
 │   ├── noCache           — disable result caching (default: false)
@@ -151,7 +154,7 @@ RunnerConfiguration
 │   ├── excludePatterns   — globs or path fragments for files to exclude
 │   └── operators         — the operator identifiers that run, tier and disabled operators resolved
 └── gate: GateOptions
-    ├── policy            — GatePolicy (min score, max score drop, max new survivors, max integrity warnings)
+    ├── policy            — GatePolicy (min score, max score drop, max new survivors, max integrity warnings, max inconclusive)
     ├── baselinePath      — baseline to compare with, project-relative paths made absolute
     └── writeBaselinePath — where to write this run's baseline
 ```
@@ -208,12 +211,12 @@ enum TestingFramework: String, Sendable, Codable {
 All options correspond directly to `RunnerConfiguration` fields. CLI values override file values. The flags are parsed by `CommandLineParser`, which reads a leading `plan`, `merge`, `reproduce`, `init` or `run` as the command; anything else is a `run`. `--help` (or `-h`) and `--version` count only as the first argument; after it they are unknown options. `init` reads its project path and ignores everything after it. The block below is `--help`'s output:
 
 ```
-swift-mutation-testing [run] [<project-path>] [options]
-swift-mutation-testing init [<project-path>]
-swift-mutation-testing plan [<project-path>] --output <plan.json> [options]
-swift-mutation-testing run [<project-path>] --plan <plan.json> [--shard <i/n>] [options]
-swift-mutation-testing merge <result.json>... --plan <plan.json> [--project-path <path>] [options]
-swift-mutation-testing reproduce <mutant> [<project-path>] [--plan <plan.json>] [options]
+USAGE: swift-mutation-testing [run] [<project-path>] [options]
+       swift-mutation-testing init [<project-path>]
+       swift-mutation-testing plan [<project-path>] --output <plan.json> [options]
+       swift-mutation-testing run [<project-path>] --plan <plan.json> [--shard <i/n>] [options]
+       swift-mutation-testing merge <result.json>... --plan <plan.json> [--project-path <path>] [options]
+       swift-mutation-testing reproduce <mutant> [<project-path>] [--plan <plan.json>] [options]
 
 COMMANDS:
   run                           Discover and test every mutant (the default when no command is given)
@@ -242,6 +245,9 @@ OPTIONS:
   --testing-framework <fw>      Testing framework: xctest or swift-testing (default: swift-testing)
   --target <test-target>        Test target name
   --timeout <seconds>           Per-mutant test timeout in seconds (default: 120 Xcode, 30 SPM)
+                                Unmeasured schema runs allow twice this on the first pass.
+                                Timed-out mutants retry once at the configured limit.
+  --timeout-factor <number>     SwiftPM baseline multiplier for the first pass (default 4, 0 disables)
   --build-timeout <seconds>     Build timeout in seconds (default: 120)
   --concurrency <n>             Parallel test workers (default: CPUs - 1). An Xcode
                                 run on macOS or with XCTest uses one worker
@@ -277,7 +283,7 @@ QUALITY GATE (a failed gate exits with code 2):
   --write-baseline <path>       Write this run's baseline, relative to the project
 ```
 
-Under `plan`, `--output` names the plan file (default `plan.json`) rather than a JSON report. `--shard` outside `run` and `--project-path` outside `merge` are usage errors, as are an unknown option, a missing value, a positional the command does not take, `merge` without result files, `reproduce` without a mutant, a `--shard` that is not `i/n`, a non-positive `--timeout` or `--build-timeout`, a `--concurrency` below 1, a negative `--min-score` or `--max-score-drop`, and a `--concurrency`, `--max-new-survivors` or `--max-integrity-warnings` that is not an integer. Repeatable flags given on the command line replace the file's list, except `--disable-mutator`, which adds to the file's disabled operators.
+Under `plan`, `--output` names the plan file (default `plan.json`) rather than a JSON report. `--shard` outside `run` and `--project-path` outside `merge` are usage errors, as are an unknown option, a missing value, a positional the command does not take, `merge` without result files, `reproduce` without a mutant, a `--shard` that is not `i/n`, a non-positive `--timeout` or `--build-timeout`, a `--timeout-factor` that is negative or not a finite number, a `--concurrency` below 1, a negative `--min-score` or `--max-score-drop`, and a `--min-score` above 100, and a `--concurrency`, `--max-new-survivors`, `--max-integrity-warnings` or `--max-inconclusive` that is not an integer. Repeatable flags given on the command line replace the file's list, except `--disable-mutator`, which adds to the file's disabled operators.
 
 ## Resolution Order
 

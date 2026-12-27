@@ -10,7 +10,7 @@ Schematization is the key technique that allows `swift-mutation-testing` to buil
 
 ## Schematizable vs Incompatible Mutants
 
-A mutation is **schematizable** when it falls inside a function body — anywhere `TypeScopeVisitor` can determine an enclosing function scope. Mutations outside function bodies (stored property initializers, global-scope expressions) are **incompatible** and require a rebuild + test cycle each via `IncompatibleMutantExecutor`.
+A mutation is **schematizable** when it falls inside a function body — anywhere `TypeScopeVisitor` can determine an enclosing function scope. Mutations outside function bodies (stored property initializers that hold no closure, global-scope expressions) are **incompatible** and require a rebuild + test cycle each via `IncompatibleMutantExecutor`.
 
 ```mermaid
 flowchart TD
@@ -58,7 +58,7 @@ For **incompatible** mutants, `MutationRewriter` applies the single mutation dir
 
 ## TypeScopeVisitor
 
-`TypeScopeVisitor` walks the SwiftSyntax AST and records every `FunctionBodyScope` — the UTF-8 byte range of each function body's `{`, its statements, and its closing `}`, and the body's `FunctionBodyShape`. It visits function declarations, initializers, deinitializers, and property/subscript accessors.
+`TypeScopeVisitor` walks the SwiftSyntax AST and records every `FunctionBodyScope` — the UTF-8 byte range of each function body's `{`, its statements, and its closing `}`, and the body's `FunctionBodyShape`. It visits function declarations, initializers, deinitializers and accessors, and, for a property in a type's member list, its shorthand getter and the closures in its getter or initializer — the statements of each, once they hold a `return` with a value. The braces of a closure stay in place; only its statement list is replaced.
 
 ```
 FunctionBodyScope
