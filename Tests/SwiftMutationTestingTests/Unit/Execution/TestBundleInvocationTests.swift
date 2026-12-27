@@ -97,6 +97,65 @@ struct TestBundleInvocationTests {
         #expect(request.additionalEnvironment["__SWIFT_MUTATION_TESTING_ACTIVE"] == "swift-mutation-testing_3")
     }
 
+    @Test("Given a launcher, when a Swift Testing request is built, then the launcher runs env with the loader paths")
+    func theLauncherStartsSwiftTesting() throws {
+        let bundle = URL(fileURLWithPath: "/sandbox/.build/out/Products/Debug/PkgTests.xctest")
+        let plain = try #require(
+            TestBundleInvocation(bundleURL: bundle, framework: .swiftTesting).requests(
+                filter: nil, mutantID: "m0", workingDirectory: URL(fileURLWithPath: "/sandbox"), timeout: 30
+            ).first
+        )
+
+        let request = try #require(
+            TestBundleInvocation(bundleURL: bundle, framework: .swiftTesting, launcher: "/project/sandbox.sh").requests(
+                filter: nil, mutantID: "m0", workingDirectory: URL(fileURLWithPath: "/sandbox"), timeout: 30
+            ).first
+        )
+
+        #expect(request.executableURL.path == "/project/sandbox.sh")
+        #expect(
+            request.arguments == [
+                "/usr/bin/env",
+                "DYLD_FRAMEWORK_PATH=\(DeveloperToolchain.frameworksPath)",
+                "DYLD_LIBRARY_PATH=\(DeveloperToolchain.librariesPath)",
+                plain.executableURL.path,
+            ] + plain.arguments
+        )
+        #expect(request.additionalEnvironment == ["__SWIFT_MUTATION_TESTING_ACTIVE": "m0"])
+        #expect(request.timeout == 30)
+        #expect(request.workingDirectoryURL.path == "/sandbox")
+    }
+
+    @Test("Given a launcher, when an XCTest request is built, then the launcher runs env around xcrun")
+    func theLauncherStartsXCTest() throws {
+        let bundle = URL(fileURLWithPath: "/sandbox/PkgTests.xctest")
+
+        let request = try #require(
+            TestBundleInvocation(bundleURL: bundle, framework: .xctest, launcher: "/project/sandbox.sh").requests(
+                filter: nil, mutantID: "m0", workingDirectory: URL(fileURLWithPath: "/sandbox"), timeout: 30
+            ).first
+        )
+
+        #expect(request.executableURL.path == "/project/sandbox.sh")
+        #expect(request.arguments == ["/usr/bin/env", "/usr/bin/xcrun", "xctest", "/sandbox/PkgTests.xctest"])
+        #expect(request.additionalEnvironment["__SWIFT_MUTATION_TESTING_ACTIVE"] == "m0")
+    }
+
+    @Test("Given a launcher and a stop rule, when a request is built, then the launched request keeps the rule")
+    func theLauncherKeepsTheStopRule() throws {
+        let request = try #require(
+            TestBundleInvocation(
+                bundleURL: URL(fileURLWithPath: "/sandbox/PkgTests.xctest"), framework: .swiftTesting,
+                launcher: "/project/sandbox.sh"
+            ).requests(
+                filter: nil, mutantID: "m0", workingDirectory: URL(fileURLWithPath: "/sandbox"), timeout: 30,
+                options: TestBundleInvocation.Options(stoppingAtFirstFailure: true)
+            ).first
+        )
+
+        #expect(request.stopRule != nil)
+    }
+
     @Test("Given XCTest and a filter, when a request is built, then it is passed as -XCTest")
     func xctestPassesTheFilter() throws {
         let invocation = TestBundleInvocation(

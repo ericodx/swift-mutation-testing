@@ -20,6 +20,13 @@ struct HelpTextTests {
         #expect(line.contains("Xcode only"))
     }
 
+    @Test("Given the help, when the test launcher option is described, then it says it applies to SwiftPM only")
+    func testLauncherIsDescribed() throws {
+        let line = try #require(HelpText.usage.split(separator: "\n").first { $0.contains("--test-launcher <path>") })
+
+        #expect(line.contains("SwiftPM only"))
+    }
+
     @Test("Given the help, when the timing option is described, then it says the time is split by phase")
     func timingIsDescribed() throws {
         let line = try #require(HelpText.usage.split(separator: "\n").first { $0.contains("--timing") })

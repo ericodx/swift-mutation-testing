@@ -5,6 +5,7 @@ func makeRunnerConfiguration(
     projectType: ProjectType = .xcode(scheme: "MyScheme", destination: "platform=macOS"),
     testTarget: String? = nil,
     xcodebuildArguments: [String] = [],
+    testLauncher: String? = nil,
     timeout: Double = 60,
     buildTimeout: Double = 60,
     concurrency: Int = 1,
@@ -25,6 +26,7 @@ func makeRunnerConfiguration(
         build: .init(
             projectType: projectType,
             xcodebuildArguments: xcodebuildArguments,
+            testLauncher: testLauncher,
             testTarget: testTarget,
             timeout: timeout,
             buildTimeout: buildTimeout,
