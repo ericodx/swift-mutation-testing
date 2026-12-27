@@ -206,7 +206,7 @@ Prints a human-readable summary through `StandardOutput`. Always active (not gat
 Output sections:
 1. `Results by file:` — one line per file (`RunnerSummary.files`): relative path, score (`formattedScore`), and the killed, survived, timeout, unviable and no coverage counts
 2. Undetected mutants list — survived and no coverage: `<file>:<line>:<col>   <operator>   <survived | no coverage>` sorted by location (`RunnerSummary.byLocation`), when there are any
-3. Integrity warnings — kills and timeouts whose code never ran, the first `integrityWarningsListed` (10) with their reason, then a count — when there are any
+3. Integrity warnings — kills and timeouts whose code never ran: a heading with the count, the first `integrityWarningsListed` (10) with their reason, then `and N more — see the JSON report` — when there are any
 4. Overall score line
 5. Detection line (`RunnerSummary.detectionLine`)
 6. Total killed / survived / timeouts / unviable / noCoverage counts
@@ -469,6 +469,22 @@ extension GateResult.Check {
 `count(_:_:)` writes a count and its noun, with an `s` unless the count is one. `checksNewUndetected` says whether the policy has a `.newUndetected` check, and `newUndetectedSummary` counts `newUndetected`.
 
 The wording of the gate, shared by `GateReporter` and `MarkdownReporter` so the console and the job summary say the same thing. `notes` are the informational lines beyond the checks: the new undetected mutants when no check counts them, and the mutants detected now that the baseline left undetected; each reporter only adds its own bullet.
+
+---
+
+## Reporting/GateReporter.swift
+
+```swift
+struct GateReporter: Sendable {
+    static let listedLimit: Int
+    let projectRoot: String
+
+    func report(_ result: GateResult)
+    func format(_ result: GateResult) -> String
+}
+```
+
+Prints the quality gate through `StandardOutput`: a blank line, `Quality gate: PASSED` or `FAILED`, one line per check (`  ✓`/`  ✗` and `Check.summary`), and `  ℹ <note>` per `GateResult.notes`. After the `.newUndetected` check it lists the new undetected mutants — the first `listedLimit` (20) as `<file>:<line>   <operator>   <description>`, paths relative to `projectRoot`, then `and N more — see the report`.
 
 ---
 
@@ -847,6 +863,7 @@ struct ProcessRunner: Sendable {
     var readCapturedOutput: @Sendable (URL) throws -> String
     var processGroups: ProcessGroupRegistry = .shared
     var isCancelled: @Sendable () -> Bool = { Task.isCancelled }
+    var willStart: @Sendable () -> Void = {}
 
     final class KilledByUsFlag: @unchecked Sendable {
         var value: Bool { get }
@@ -868,9 +885,11 @@ Both launch paths share their plumbing: the private `awaitTermination(of:cancell
 
 **Timeout handling:** a `Task` sleeping for `timeout` seconds marks a `KilledByUsFlag` — a lock-guarded flag set from one task and read from the `terminationHandler` — and calls `onTimeout(pid)`. The `terminationHandler` checks the flag and returns `-1` instead of the actual exit code.
 
-**Stopping at a marker:** when the request carries a `stopRule`, that same `Task` polls the capture file every 100ms instead of sleeping through the whole timeout. `OutputWatcher` reads only the bytes written since its last look and keeps the unterminated tail, so a marker split across two writes is still seen. On a match the process is ended through the same `onTimeout(pid)` path a timeout uses — group `SIGTERM`, then the launcher's escalation — but a second flag records *why* — the private `StopFlags` carries the two into the capturing path — and the `terminationHandler` reports the rule's exit code rather than `-1`. The timeout still applies underneath: a process that never prints a marker is killed at the deadline as before.
+**Stopping at a marker:** when the request carries a `stopRule`, that same `Task` polls the capture file every 100ms instead of sleeping through the whole timeout. `OutputWatcher` reads only the bytes written since its last look and keeps the unterminated tail, so a marker split across two writes is still seen. On a match the process is ended through the same `onTimeout(pid)` path a timeout uses — the launcher's own termination: for SPM the freeze and `SIGKILL` described below — but a second flag records *why* — the private `StopFlags` carries the two into the capturing path — and the `terminationHandler` reports the rule's exit code rather than `-1`. The timeout still applies underneath: a process that never prints a marker is killed at the deadline as before.
 
-This is what makes a killed mutant cheap. A mutant is killed by its *first* failing test, and `TestOutputParser.parse` already reports only that one; running the remaining tests after it changed nothing but the clock. Neither XCTest nor Swift Testing offers a stop-on-first-failure switch, so the runner watches for one. Measured on `swift-cpd` (987 mutants, a suite that runs 14s alone), stopping early took a full run from 38m30s to 25m38s on its own, and 13m46s with the rest of the work in this area — the probe standing in for the baseline, the file's own tests running first, and incompatible mutants spread over warm sandboxes. The first 300 mutants ran three times faster than before; the middle of the run less so, which is where the killing tests are the slow integration ones and the first failure lands late regardless of order. It applies to the SPM test-bundle runs and the `swift test` fallback only; `xcodebuild test-without-building` is left to finish, because its verdict is read from the `.xcresult` bundle it writes at the end.
+This is what makes a killed mutant cheap. A mutant is killed by its *first* failing test, and `TestOutputParser.parse` already reports only that one; running the remaining tests after it changed nothing but the clock. Neither XCTest nor Swift Testing offers a stop-on-first-failure switch, so the runner watches for one. Measured on `swift-cpd` (987 mutants, a suite that runs 14s alone), stopping early took a full run from 38m30s to 25m38s on its own, and 13m46s with the rest of the work in this area — the probe standing in for the baseline, the file's own tests running first, and incompatible mutants spread over warm sandboxes. The first 300 mutants ran three times faster than before; the middle of the run less so, which is where the killing tests are the slow integration ones and the first failure lands late regardless of order. It applies to the SPM test-bundle runs and the `swift test` fallback only, and not to a reproduce run (`build.reproducing`), which lets the tests finish; `xcodebuild test-without-building` is left to finish, because its verdict is read from the `.xcresult` bundle it writes at the end.
+
+**Before the start:** `run` calls `willStart` after the cancellation check and right before `process.run()`; it is a hook for tests, empty by default.
 
 **Cancellation handling:** `onCancel` marks a `cancelled` flag of its own — not the timeout's — and calls `onTimeout(pid)` immediately, ensuring the continuation is always resumed via the `terminationHandler`. A task that is already cancelled runs `onCancel` before the process exists, with pid 0, which signals nothing; `run` therefore checks for cancellation before `process.run()` (`Task.checkCancellation`) and resumes with `CancellationError` without starting anything, and checks again right after through `isCancelled`, so a cancellation that lands while the process starts still stops it through `onTimeout`. When the process ends with `cancelled` marked, the `terminationHandler` resumes with `CancellationError` rather than the run's result. The same check stops a process whose deadline passed before it started: the timeout task, started first, then fired with pid 0 and stopped nothing, so `run` calls `onTimeout` again after the start when the timeout flag is marked; otherwise the process would run with no deadline at all. `isCancelled` defaults to `Task.isCancelled`; a test hands in one that answers `true` to make that window happen.
 
@@ -1200,7 +1219,7 @@ enum ProjectRelativePath {
 }
 ```
 
-Turns an absolute path into one relative to the project root, resolving symlinks on both sides first so a sandbox path and a project path can be compared at all. A path outside the root, or the root itself, is returned unchanged. `make(for:in:)` builds a `Resolver` for one path. `Resolver` resolves the root once and relativizes any number of paths against it; the JSON, HTML, Sonar and SARIF reports, `MutantIndexingStage`, `Baseline` and `TestFilesHasher` take one per call instead of resolving the root again for every mutant. Every reporter uses it, which is why a mutant's file reads the same in the console, the JSON and the Sonar report no matter which sandbox produced it.
+Turns an absolute path into one relative to the project root, resolving symlinks on both sides first so a sandbox path and a project path can be compared at all. A path outside the root, or the root itself, is returned unchanged. `make(for:in:)` builds a `Resolver` for one path. `Resolver` resolves the root once and relativizes any number of paths against it; the JSON, HTML, Sonar and SARIF reports, `MutantIndexingStage`, `Baseline` and `TestFilesHasher` take one per call instead of resolving the root again for every mutant. Every reporter but `TextReporter`, which resolves its root itself, uses it, which is why a mutant's file reads the same in the console, the JSON and the Sonar report no matter which sandbox produced it.
 
 ---
 

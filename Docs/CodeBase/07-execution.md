@@ -88,7 +88,7 @@ flowchart TD
 
 **Suite that fails only against the schema:** when the unmutated suite fails, crashes or hangs against a schema build, `UnmutatedSuiteCheck` runs it against the unmutated project: the schema sandbox restored — every schema linked back to its original — and rebuilt incrementally. If it fails there too, that error ends the run, as it always did. If it passes, the schema is what broke it — a frame still too deep, for one — so the run reports `.schemaSuiteFailed` and, instead of ending with a `BaselineError` about a suite that is fine, tests the mutants another way: in schema batches when the whole schema fails and a function body holds more than 16 mutants, otherwise on the incompatible path, one build each. The check costs an incremental build and a run of the suite, only on that path; the next batch, or the incompatible path, writes what it needs over the restored sandbox, so nothing is written back after the check.
 
-**Unmutated build:** when the schematized build leaves no artifact and the run has mutants, `UnmutatedBuildCheck` builds the unmutated project before any mutant is marked, in the schema sandbox restored to the originals and rebuilt incrementally — the fallback and the incompatible path that follow need it restored anyway. A project that does not build at all — a missing dependency, a plugin that cannot run, a broken file — would otherwise send every mutant to the fallback and the incompatible path, fail every build there, and report every mutant unviable: a run with nothing measured that read as a perfect score. The check ends the run with `BaselineError.buildFailed` instead. It costs an incremental build only on the path where the schema already failed; it used to build a clean sandbox cold.
+**Unmutated build:** when the schematized build leaves no artifact and the run has mutants, `UnmutatedBuildCheck` builds the unmutated project, once per run (a schema batch whose build also leaves no artifact does not repeat it), before any mutant is marked, in the schema sandbox restored to the originals and rebuilt incrementally — the fallback and the incompatible path that follow need it restored anyway. A project that does not build at all — a missing dependency, a plugin that cannot run, a broken file — would otherwise send every mutant to the fallback and the incompatible path, fail every build there, and report every mutant unviable: a run with nothing measured that read as a perfect score. The check ends the run with `BaselineError.buildFailed` instead. It costs an incremental build only on the path where the schema already failed; it used to build a clean sandbox cold.
 
 **Fallback path:** triggered when `BuildStage` throws `compilationFailed` on the Xcode path, or on the SPM path when `SchemaNarrower` finds no mutant to blame, once `UnmutatedBuildCheck` has passed, and only when schematizable mutants remain besides the ones narrowing took out. Delegates to `FallbackExecutor`, which installs one schematized file at a time in the schema sandbox and rebuilds it incrementally. Mutants in files that still fail to compile are marked `.unviable`. The fallback gets `input.excluding(_:)` with the ids narrowing took out: those mutants already go to the incompatible path, and before this each of them got a second verdict from the fallback.
 
@@ -140,6 +140,19 @@ struct SchemaNarrower: Sendable {
 ```
 
 Narrows a schematized SPM build that does not compile. `narrow` reads the sandbox files the compiler blamed (`<sandbox>/….swift:<line>:`, through `errorLocations(in:under:)`, which `BuildStage.isStale` uses too), and for each one that maps back to a project file holding schematizable mutants — the mutants indexed by canonical path once per round, not resolved again for every blamed file — calls `excludeProblematicMutants`: from every error line it walks up to the nearest `case "<mutant id>":` and takes those mutants out. Only errors count: a line labelled `warning:`, `note:` or `remark:`, before its path or after its line and column, with or without colour codes, blames no mutant. A warning such as an unused value is common in a mutant's `case` and does not stop the build, and blaming it sent mutants that compile to a build of their own: on swift-cpd, 38 of the 48 mutants narrowing took out. Which warnings appear also depends on which compile jobs ran before the build stopped, so the excluded set changed from run to run. Only the dispatch's own lines count, the unindented `switch __swiftMutationTestingID_<suffix> {` and `default:`: a `switch` or `default:` in the user's code, copied into each mutant's `case`, is passed over, so an error on or under one is still blamed on its mutant. A local function inside a mutated function has a dispatch of its own, nested in every `case` of the enclosing one; going up, its `default:` opens a dispatch to skip and its `switch` closes it, and a `case` in between is not the one around the error. A dispatch's `switch` reached with none open ends the walk, since the error then sits above the dispatch's first `case`. An error under the outermost `default:` therefore blames no mutant. The closing braces are the exception, read by `DispatchEndings` from the parsed schema: the `}` that closes a dispatch's `switch`, and the `}` that closes the function, closure or accessor the dispatch ends, blame every `case` of that dispatch. That is where the compiler reports a `missing return` when one mutant's body falls off the end, and the line says nothing about which one, so the mutants of that function go and the rest of the file stays in the shared build. Walking up from there used to leave the dispatch and blame a `case` of the function above, or none, and the whole file was built one mutant at a time. Stopping at the first `switch` or `default:`, as the walk once did, blamed no mutant for any of these errors and excluded the whole file. `regeneratedSchema` rebuilds the file's schema from the original source with the mutants kept (reading each one's index with `MutantID.index(of:)`) and writes it over the sandbox copy, wrapped by `LintSuppression.wrapping`. It is given the mutants' own `filePath`, not the symlink-resolved path `narrow` matched the error against: the support block's suffix is a hash of the path the schema was generated for, and the coverage map's keys are made from the descriptors' paths, so a narrowed file regenerated under `/private/tmp/…` where the first schema said `/tmp/…` would record its reaches under a suffix no mutant has — on swift-cpd that made every mutant of the narrowed files `noCoverage`. A schema whose generation discarded a kept mutant counts as one that cannot be regenerated: `ApplicationVerifier` does not run again on a narrowed file, and that mutant would be tested against a build without its `case` and reported `NoCoverage`. When no error line lands in a mutant's `case`, or the schema cannot be regenerated, the sandbox file goes back to a symlink to the original (`SandboxLink.restore`) and every mutant of the file is excluded. A link that cannot be restored throws `IntegrityError.sourceNotRestored`, and a narrowed schema that cannot be written throws its write error: both used to be ignored, leaving the broken schema in the sandbox to fail every later build. It then reports `.schemaNarrowed`, builds again — each round recorded as `schemaNarrowing` in `timings`, from the rebuild's start — and recurses with what it has excluded so far, until a build compiles or no new mutant is blamed — then it answers no artifact, and `MutantExecutor` falls back to `FallbackExecutor`.
+
+---
+
+## Execution/DispatchEndings.swift
+
+```swift
+struct DispatchEndings {
+    init(source: String)
+    func mutantIDs(endingAt line: Int, among ids: Set<String>) -> Set<String>
+}
+```
+
+Finds where a schema's dispatches end, so `SchemaNarrower.excludeProblematicMutants` can blame an error on a closing brace. It parses the schema once and collects every `switch` whose subject starts with `SupportDeclarations.identifierPrefix`, with the ids of its `case "<mutant id>":` labels. `mutantIDs(endingAt:among:)` answers the ids of every dispatch that ends on the given line, restricted to `ids`: a dispatch ends on the line of its `switch`'s closing `}`, and on the line of the `}` that closes the function, closure or accessor it is the last statement of (the walk up from the `switch` skips only statement wrappers, and the enclosing node's last token must be a `}`). An empty answer means the line closes no dispatch, and the caller walks up to the nearest `case` as before.
 
 ---
 
@@ -250,7 +263,7 @@ struct BaselineProbe: Sendable {
 }
 ```
 
-Runs the unmutated suite on the SPM path before any mutant: each test bundle with each testing library, or `swift test --skip-build` (`ToolRequests.swiftTest`) when the build left no bundle. A library that reports no tests is dropped from the bundle; one that has tests must pass them, or the run ends with a `BaselineError` (the output goes to the logs directory when `--keep-logs` is set). Returns the probed bundles and the filter `TestTargetSelection` settled on; when no bundle reported any test, every bundle is kept with both libraries. With `collectingCoverage` every request is built with a `coverageDirectory` (the temporary directory) — its output captured in the file the coverage variable names, Swift Testing serialized with its event stream on stderr — and each passing output is parsed by `CoverageOutputParser` and merged into `Probed.coverage`; the `swift test` fallback collects nothing. See the probe under `TestExecutionStage` below for why it exists.
+Runs the unmutated suite on the SPM path before any mutant: each test bundle with each testing library, or `swift test --skip-build` (`ToolRequests.swiftTest`) when the build left no bundle. Each request goes through `--test-launcher` when one is configured (`TestBundleInvocation.launcher`). A library that reports no tests is dropped from the bundle; one that has tests must pass them, or the run ends with a `BaselineError` (the output goes to the logs directory when `--keep-logs` is set). Returns the probed bundles and the filter `TestTargetSelection` settled on; when no bundle reported any test, every bundle is kept with both libraries. With `collectingCoverage` every request is built with a `coverageDirectory` (the temporary directory) — its output captured in the file the coverage variable names, Swift Testing serialized with its event stream on stderr — and each passing output is parsed by `CoverageOutputParser` and merged into `Probed.coverage`, with the per-test seconds it measured (unless `--timeout-factor 0` or a reproduction) kept in `Probed.baselineDurations` by bundle URL, which `TestExecutionContext` hands on for the measured first-pass limit; the `swift test` fallback collects nothing. See the probe under `TestExecutionStage` below for why it exists.
 
 With `reaching`, each bundle runs only those of its module's tests, as the mutants' own coverage runs do. `MutantExecutor.reachingTestsLeft` passes them when a stored coverage map is adopted and every mutant of the batch left to run (not cached) is schematizable, kept in the schema and either unreached or reached by known tests: each of those verdicts then comes from its reaching tests alone, so only they need to pass unmutated. Any other mutant left — one of unknown reach, an incompatible one, one the schema build excluded — keeps the whole suite, as do a run that collects coverage, `--no-cache` and the Xcode path. An incremental run with one mutant left no longer runs the whole suite before it (measured: 64 s of a 169 s run, for a 66-mutant file with 65 verdicts cached).
 
@@ -459,9 +472,9 @@ A mutant whose run times out during that parallel pass is not recorded yet. Once
 
 **First-pass limit.** `attempt` allows twice `--timeout` under load. Only a direct SwiftPM run of reaching tests can replace that limit. `TestBundleInvocation.selections` retains the bundle URL and references for each process. Every distinct reaching reference must occur in exactly one request and have a valid sample from this run. Otherwise the entire attempt keeps the loaded limit. This also covers reused maps, disabled timing (`--timeout-factor 0`), `--no-cache`, reproduction, suite guesses, split batches, file fallback, Xcode and a lone mutant left to run, which `attempt` runs once at the plain `--timeout` and whose timeout settles at once.
 
-For a complete selection, multiply the sum of the distinct test seconds by the factor (default 4), add 3 seconds per request, take at least 10 seconds and cap at `--timeout` even below 10. The monotonic clock starts after slot acquisition, before request construction. Each child gets only the remaining budget. Exhaustion skips the next launch. A guessed suite and the wider suite still have separate budgets.
+For a complete selection, multiply the sum of the distinct test seconds by the factor (default 4), add 3 seconds per request, take at least 10 seconds and cap at `--timeout` even below 10. The monotonic clock starts after slot acquisition, before request construction. Each child gets only the remaining budget. When the deadline has already passed before a request starts, nothing is launched and the run answers the timed-out exit code with the output so far. A guessed suite and the wider suite still have separate budgets.
 
-**Confirmation.** Once the parallel pass drains, every timed-out mutant starts over at the full `--timeout` with a fresh marker. The retry width is `max(1, min(concurrency, processorCount / 2))`. Only this attempt reaches `ResultRecorder`. The SwiftPM loop checks cancellation before each launch and immediately after it returns, so a cancelled process returning `-1` releases its slot without recording a timeout.
+**Confirmation.** Once the parallel pass drains, every timed-out mutant starts over at the full `--timeout` with a fresh marker. The retry width is `max(1, min(concurrency, processorCount / 2))`. Only this attempt reaches `ResultRecorder`. The SwiftPM loop checks cancellation before each launch and immediately after it returns, so a cancelled run throws `CancellationError` and releases its slot instead of recording the `-1` of a killed process as a timeout.
 
 A mutant killed during the parallel pass without its activation marker is not recorded yet either. After the timeout pass, each such mutant runs once more, alone, one after another, under the configured `--timeout`, and that run's outcome is the one reported and cached. A flaky test usually passes the second time, and the mutant is then judged like any other run: survived, or `noCoverage` when its code still did not run. A kill that repeats without activation stays a kill, reported as an integrity warning. Kills that come from the timeout pass are not run a third time. Warnings are rare: over the campaign projects, 1 to 7 per run against 209 to 1275 mutants, under 1% of mutants, so the extra run costs little.
 
@@ -617,6 +630,8 @@ Raw result from a single test run — `xcodebuild test-without-building`, or the
 ```swift
 struct TestBundleInvocation: Sendable {
     static let noTestsExitCode: Int32 = 69
+    static let maximumArguments = 2_048
+    static let maximumArgumentBytes = 512 * 1_024
 
     static func reportsNoTests(exitCode: Int32, output: String) -> Bool
     static func bundleURLs(in sandbox: Sandbox) -> [URL]
@@ -641,19 +656,30 @@ struct TestBundleInvocation: Sendable {
         options: Options = Options()
     ) -> [ProcessRequest]
 
+    struct Selection {
+        let request: ProcessRequest
+        let bundleURL: URL
+        let tests: [TestReference]
+    }
+
+    func selections(
+        filter: String?, mutantID: String, workingDirectory: URL, timeout: Double, options: Options
+    ) -> [Selection]
+
     static func environment(
         mutantID: String, activationFile: String?, coverageFile: String? = nil
     ) -> [String: String]
     static let coverageEventStreamArguments: [String]
+    static func tests(of library: TestingFramework, in reaching: [TestReference]) -> [String]
     static func swiftTestingFilter(for id: String) -> String
     static func collecting(_ request: ProcessRequest, in directory: URL) -> ProcessRequest
     static func launching(_ request: ProcessRequest, through launcher: String) -> ProcessRequest
 }
 ```
 
-`Options` holds what a caller may change from the defaults — the libraries to run, whether each request stops at the first failure, the activation marker, the reaching tests and the coverage directory — so `BaselineProbe` and `TestExecutionStage` name only what they set. With `reaching`, the given tests replace `filter`: the XCTest ones go to `xctest` as one comma-separated `-XCTest` list, the Swift Testing ones to the helper as one `--filter` each, `^` + the id escaped (`NSRegularExpression.escapedPattern`) + `/`, so `Suite/test()` does not also match `Suite/test2()` or a test case's location suffix; a library with no reaching test gets no request, and no reaching test at all means no request. With a `coverageDirectory`, every request is made `collecting`: its output is captured at a fresh `coverage-<UUID>.log` there (`ProcessRequest.outputURL`), `__SWIFT_MUTATION_TESTING_COVERAGE_FILE` names that same file, and the Swift Testing one gets `coverageEventStreamArguments` — `--no-parallel --event-stream-output-path /dev/fd/2 --event-stream-version 0` — so its `testStarted`/`testEnded` events, the schema's records and `xctest`'s own serial `Test Case` lines all land in the one file, in order.
+`Options` holds what a caller may change from the defaults — the libraries to run, whether each request stops at the first failure, the activation marker, the reaching tests and the coverage directory — so `BaselineProbe` and `TestExecutionStage` name only what they set. With `reaching`, the given tests replace `filter`: the XCTest ones go to `xctest` as a comma-separated `-XCTest` list, the Swift Testing ones to the helper as one `--filter` each, `^` + the id escaped (`NSRegularExpression.escapedPattern`) + `/`, so `Suite/test()` does not also match `Suite/test2()` or a test case's location suffix; a library with no reaching test gets no request, and no reaching test at all means no request. A long list is split into several requests of the same library, each within `maximumArguments` (2048; a Swift Testing test takes two, `--filter` and its value, an XCTest list is one argument) and `maximumArgumentBytes` (512 KiB, counting the fixed arguments and a terminator per argument), so the command line never outgrows the system's limit; a single test too large for one request makes the library run unfiltered, as with no `reaching`. `selections` is `requests` with what each request carries beside it: the bundle URL and the reaching tests of its library, which `TestExecutionStage` uses to price the measured first-pass limit. With a `coverageDirectory`, every request is made `collecting`: its output is captured at a fresh `coverage-<UUID>.log` there (`ProcessRequest.outputURL`), `__SWIFT_MUTATION_TESTING_COVERAGE_FILE` names that same file, and the Swift Testing one gets `coverageEventStreamArguments` — `--no-parallel --event-stream-output-path /dev/fd/2 --event-stream-version 0` — so its `testStarted`/`testEnded` events, the schema's records and `xctest`'s own serial `Test Case` lines all land in the one file, in order.
 
-Builds the process requests that run a package's test bundle directly, skipping `swift test`'s own build check. At most two requests per bundle, ordered so the configured `--testing-framework` goes first:
+Builds the process requests that run a package's test bundle directly, skipping `swift test`'s own build check. Two libraries per bundle, one request each — more when `reaching` is long enough to be split — ordered so the configured `--testing-framework` goes first:
 
 | Library | Command |
 |---|---|
@@ -662,7 +688,7 @@ Builds the process requests that run a package's test bundle directly, skipping 
 
 `environment(mutantID:activationFile:coverageFile:)` is what both requests, and the `swift test` fallback of `TestExecutionStage`, add to the inherited environment: `__SWIFT_MUTATION_TESTING_ACTIVE` carries the mutant id, and `ActivationMarker.environmentVariable` the marker path when there is one. With a `coverageFile` — only `XCTestRunPlist.activating`, for the Xcode baseline that collects the map, passes one — it also sets `__SWIFT_MUTATION_TESTING_COVERAGE_FILE` to it and `__SWIFT_MUTATION_TESTING_COVERAGE_REDIRECT` to `1`; the SPM requests set only the file, through `collecting`. The Swift Testing request adds `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH`, pointing at the platform's frameworks so the helper can load the bundle; the two lists are joined with `Uniquing.keepingFirst`, so a key the mutant's environment already sets is not overwritten.
 
-**`launcher`** is `--test-launcher`, a program of the project that every test process starts through, for a package whose tests need a wrapper such as a sandbox or a resource limit. With one, `launching` turns each request into `<launcher> /usr/bin/env DYLD_FRAMEWORK_PATH=… DYLD_LIBRARY_PATH=… <helper or xcrun> <arguments>`: the loader variables become arguments because macOS removes `DYLD_*` from the environment of its own programs (`bash`, `sandbox-exec`), and the rest of the environment, the working directory, the timeout, the stop rule and the output file stay on the request. `BaselineProbe` and `TestExecutionStage` both pass it, so the probes and every mutant run alike. The build, and the `swift test` fallback used when no bundle was found, do not go through it.
+**`launcher`** is `--test-launcher`, a program of the project that every test process starts through, for a package whose tests need a wrapper such as a sandbox or a resource limit. With one, `launching` turns each request into `<launcher> /usr/bin/env DYLD_FRAMEWORK_PATH=… DYLD_LIBRARY_PATH=… <helper or xcrun> <arguments>`: the loader variables become arguments because macOS removes `DYLD_*` from the environment of its own programs (`bash`, `sandbox-exec`), and the rest of the environment, the working directory, the timeout, the stop rule and the output file stay on the request. `BaselineProbe` and `TestExecutionStage` both pass it, so the probes and every mutant run alike. The build, the `swift test` fallback used when no bundle was found, and `IncompatibleMutantExecutor`, which runs `swift test`, do not go through it.
 
 `bundleURLs(in:)` lists every `.xctest` under `.build/out/Products/Debug` in name order, one per test target; the order is what makes a run's output and its first failing test reproducible.
 
@@ -697,7 +723,11 @@ struct TestReference: Hashable, Sendable, Codable { let library: TestingFramewor
 struct TestCoverage: Sendable, Codable, Equatable {
     var sites: [String: [TestReference]] = [:]
     var outside: Set<String> = []
+    var measured: Set<String> = []
     var isEmpty: Bool { get }
+    static func sites(of mutants: [MutantDescriptor]) -> Set<String>
+    func covers(_ keys: Set<String>) -> Bool
+    func updated(with newer: TestCoverage) -> TestCoverage
     static func key(for mutant: MutantDescriptor) -> String?
     static func key(suffix: String, site: Int) -> String
     enum Reach: Sendable, Equatable { case unreached, unknown, tests([TestReference]) }
@@ -737,12 +767,10 @@ struct TestBundle: Sendable, Equatable {
     let url: URL
     var libraries: Set<TestingFramework>
     var name: String { get }
-
-    static func all(in sandbox: Sandbox) -> [TestBundle]
 }
 ```
 
-One built test bundle and the libraries a mutant's run invokes it with. `name` is the bundle's file name without `.xctest`, which is the test target's name; `TestTargetSelection` and `TestExecutionContext.bundles(declaring:)` match on it. `all(in:)` lists every bundle with both libraries. The fallback path, which does not probe, builds the same kind of list from the bundles `TestTargetSelection` keeps, each with `allLibraries`, and so does `BaselineProbe` when no bundle reported any test.
+One built test bundle and the libraries a mutant's run invokes it with. `name` is the bundle's file name without `.xctest`, which is the test target's name; `TestTargetSelection` and `TestExecutionContext.bundles(declaring:)` match on it. The fallback path, which does not probe, builds the same kind of list from the bundles `TestTargetSelection` keeps, each with `allLibraries`, and so does `BaselineProbe` when no bundle reported any test.
 
 ---
 
