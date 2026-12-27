@@ -254,6 +254,8 @@ Detected by `ProjectDetector` for an Xcode project from the test sources' import
 struct ConfigurationResolver: Sendable {
     static let fileName: String            // ".swift-mutation-testing.yml"
     static let fileKeys: Set<String>
+    static let numericKeys: Set<String>
+    static let booleanKeys: Set<String>
     static let reservedXcodebuildArguments: Set<String>
     var fileSystem = FileSystem()
     var warn: @Sendable (String) -> Void = StandardError.write
@@ -271,7 +273,7 @@ The project is SPM when neither `scheme` nor `destination` is given, no containe
 
 `--timeout-factor` overrides `timeout-factor` in YAML and defaults to 4. Both sources accept finite numbers of at least zero. Zero disables SwiftPM baseline timing while retaining coverage collection. The value stays in `BuildOptions` when applying a plan. It affects only the first attempt described in [Execution](07-execution.md#executiontestexecutionstageswift).
 
-**File values are checked, not dropped.** A value the file gets wrong used to fall back to the default without a word: `timeout: 0` was accepted, `timeout: soon` became the default, `quiet: yes` was false, and a misspelled key did nothing. Now `timeout` and `build-timeout` must be positive numbers and `concurrency` an integer of at least 1 — the same rules as their flags, in an error that names the file rather than the flag — and `quiet`, `timing`, `no-cache` and `no-warm-sandbox` accept `true`/`yes`/`on` and `false`/`no`/`off` in any case and reject anything else. Every key outside `fileKeys` is reported through `warn` as `Warning: unknown key '<key>' in .swift-mutation-testing.yml is ignored`; it is a warning rather than an error so that a file written for a newer version still runs.
+**File values are checked, not dropped.** A value the file gets wrong used to fall back to the default without a word: `timeout: 0` was accepted, `timeout: soon` became the default, `quiet: yes` was false, and a misspelled key did nothing. Now `timeout` and `build-timeout` must be positive numbers and `concurrency` an integer of at least 1 — the same rules as their flags, in an error that names the file rather than the flag. A key written with no value (`timeout:`) is an error too, not a missing key: `rejectEmptyValues` runs first and names the key, so a flag does not hide it. `numericKeys` give "must be a number", `booleanKeys` "must be true or false" and every other known key "must have a value". `validateFileValues` then checks the file values that a flag could otherwise hide — the four flag keys, `testing-framework`, `operator-tier` and the reserved `xcodebuild-args` — and every numeric key is read before its flag is applied, so a flag never hides a bad file value. Also, `quiet`, `timing`, `no-cache` and `no-warm-sandbox` accept `true`/`yes`/`on` and `false`/`no`/`off` in any case and reject anything else. Every key outside `fileKeys` is reported through `warn` as `Warning: unknown key '<key>' in .swift-mutation-testing.yml is ignored`; it is a warning rather than an error so that a file written for a newer version still runs.
 
 **Operator resolution** (`resolveOperators`), which always yields the full list of identifiers to run:
 
@@ -280,7 +282,7 @@ The project is SPM when neither `scheme` nor `destination` is given, no containe
 
 **xcodebuild arguments** (`resolveXcodebuildArguments`, called with the container from `resolveXcodeOptions`): `--xcodebuild-arg`, else the `xcodebuild-args` list. Any argument on a package is a `UsageError` (`--xcodebuild-arg applies to Xcode projects only`), and so is any argument in `reservedXcodebuildArguments` — the actions (`build`, `build-for-testing`, `test`, `test-without-building`, `clean`, `archive`, `analyze`) and the flags the tool sets on its own calls (`-scheme`, `-destination`, `-derivedDataPath`, `-workspace`, `-project`, `-xctestrun`, `-resultBundlePath`, `-only-testing`, `-parallel-testing-enabled`, `-collect-test-diagnostics`), which a second copy would contradict. `BuildOptions.xcodeArguments` puts them after the container's arguments; every `build-for-testing` and `test-without-building` of a run ends with them.
 
-**Gate resolution** (`resolveGate`): each policy comes from its flag or, failing that, from `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive` in the file. `baseline` and `--write-baseline` are resolved against the project path unless absolute. Throws `UsageError` when `min-score` is outside 0–100, a maximum is negative, a file value is not a number (an integer for `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive`), `max-score-drop` or `max-new-survivors` is set without a baseline, or the baseline file does not exist.
+**Gate resolution** (`resolveGate`): each policy comes from its flag or, failing that, from `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive` in the file. `baseline` and `--write-baseline` are resolved against the project path unless absolute. Throws `UsageError` when `min-score` is outside 0–100, a maximum is negative, a file value is empty or not a number (an integer for `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive`), `max-score-drop` or `max-new-survivors` is set without a baseline, or the baseline file does not exist.
 
 ---
 
@@ -296,6 +298,8 @@ struct ConfigurationFileParser: Sendable {
 Reads `.swift-mutation-testing.yml` from `<projectPath>/.swift-mutation-testing.yml`. Returns an empty dictionary if the file does not exist.
 
 Parses YAML line-by-line. Handles top-level scalar values (surrounding quotes removed), indented `- item` lists under the last key, joined with commas (`exclude`, `operators`), and a `mutators:` block where each entry can have an `active: false` sub-key. Disabled mutator names are collected under the key `"disabled-mutators"` (comma-separated) in the returned dictionary. A key with no value and no list is left out.
+
+A key with no value is kept in the result as an empty string so that `ConfigurationResolver` can reject it; the `mutators:` line itself adds no entry, and the `- item` lines under a list key replace its empty string.
 
 Every line first goes through `strippingComment(_:)`, which cuts it at a `#` that starts the line or follows whitespace, outside single or double quotes — so `timeout: 60 # seconds` reads `60`, while `"My #App"` and `Sources/C#Bridge` keep theirs.
 
