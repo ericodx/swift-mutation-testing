@@ -122,7 +122,9 @@ struct TestExecutionStage: Sendable {
             )
         }
 
-        let (outcome, launched) = try await measure(mutant, in: context, timeout: timeout, firstAttempt: true)
+        let (outcome, launched) = try await measure(
+            mutant, in: context, timeout: timeout, firstAttempt: !settlesTimeouts
+        )
 
         if case .timedOut = outcome, !settlesTimeouts {
             return .timedOut(mutant)
