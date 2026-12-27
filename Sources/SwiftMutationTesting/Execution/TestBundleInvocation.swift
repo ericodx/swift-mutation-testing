@@ -32,6 +32,7 @@ struct TestBundleInvocation: Sendable {
 
     let bundleURL: URL
     let framework: TestingFramework
+    var launcher: String?
 
     func requests(
         filter: String?,
@@ -80,9 +81,26 @@ struct TestBundleInvocation: Sendable {
                     request = Self.collecting(request, in: coverageDirectory)
                 }
                 if options.stoppingAtFirstFailure { request = request.stopping(at: .firstTestFailure) }
+                if let launcher { request = Self.launching(request, through: launcher) }
                 return Selection(request: request, bundleURL: bundleURL, tests: reaching)
             }
         }
+    }
+
+    static func launching(_ request: ProcessRequest, through launcher: String) -> ProcessRequest {
+        let loaderKeys = request.additionalEnvironment.keys.filter { $0.hasPrefix("DYLD_") }.sorted()
+        return ProcessRequest(
+            executableURL: URL(fileURLWithPath: launcher),
+            arguments: ["/usr/bin/env"] + loaderKeys.map { "\($0)=\(request.additionalEnvironment[$0] ?? "")" }
+                + [request.executableURL.path] + request.arguments,
+            environment: request.environment,
+            additionalEnvironment: request.additionalEnvironment.filter { !$0.key.hasPrefix("DYLD_") },
+            workingDirectoryURL: request.workingDirectoryURL,
+            timeout: request.timeout,
+            stopRule: request.stopRule,
+            discardsStandardError: request.discardsStandardError,
+            outputURL: request.outputURL
+        )
     }
 
     static func collecting(_ request: ProcessRequest, in directory: URL) -> ProcessRequest {

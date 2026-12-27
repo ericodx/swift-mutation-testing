@@ -31,6 +31,7 @@ struct ParsedArguments: Sendable {
         var workspace: String?
         var xcodeProject: String?
         var xcodebuildArguments: [String] = []
+        var testLauncher: String?
     }
 
     struct ReportingOptions: Sendable {

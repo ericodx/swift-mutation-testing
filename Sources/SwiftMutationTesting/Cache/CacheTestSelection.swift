@@ -5,6 +5,7 @@ struct CacheTestSelection: Codable, Sendable, Equatable {
     let testTarget: String?
     let testingFramework: String
     let xcodebuildArguments: [String]?
+    let testLauncher: String?
 
     init(_ build: RunnerConfiguration.BuildOptions) {
         if case .xcode(let scheme, let destination) = build.projectType {
@@ -18,5 +19,6 @@ struct CacheTestSelection: Codable, Sendable, Equatable {
         testTarget = build.testTarget
         testingFramework = build.testingFramework.rawValue
         xcodebuildArguments = build.xcodebuildArguments.isEmpty ? nil : build.xcodebuildArguments
+        testLauncher = build.testLauncher
     }
 }

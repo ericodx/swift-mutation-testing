@@ -177,6 +177,9 @@ struct CommandLineParser: Sendable {
         case "--xcodebuild-arg":
             values.build.xcodebuildArguments.append(try nextValue(for: flag, at: &index, in: arguments))
 
+        case "--test-launcher":
+            values.build.testLauncher = try nextValue(for: flag, at: &index, in: arguments)
+
         case "--timeout":
             values.build.timeout = try nextDouble(for: flag, at: &index, in: arguments)
 

@@ -21,6 +21,7 @@ struct RunnerConfiguration: Sendable {
         var projectType: ProjectType
         var xcodeContainer: XcodeContainer?
         var xcodebuildArguments: [String]
+        var testLauncher: String?
         var testTarget: String?
         var timeout: Double
         var timeoutFactor = RunnerConfiguration.defaultTimeoutFactor
