@@ -210,7 +210,7 @@ final class NegateConditionalVisitor: MutationSyntaxVisitor, OperatorVisitor {
 
 Wraps a condition expression in `!()`.
 
-Visitor: `NegateConditionalVisitor` — visits `ConditionElementSyntax` whose condition is an expression, so the conditions of `if`, `guard` and `while`; an optional binding (`if let`), a `case` pattern and an availability check are left alone. The point is at the expression's first token and its text is the trimmed expression. Summary `Negate conditional`; `ReplacementKind.wrapWithNegation`; description `x > 0 → !(x > 0)`.
+Visitor: `NegateConditionalVisitor` — visits `ConditionElementSyntax` whose condition is an expression, so the conditions of `if`, `guard` and `while`; an optional binding (`if let`), a `case` pattern and an availability check are left alone, and so is the literal `true` of a `while`: a function that ends in `while true { … }` needs no `return` after it, and `while !(true)` makes the compiler ask for one, so that mutant never compiled. The point is at the expression's first token and its text is the trimmed expression. Summary `Negate conditional`; `ReplacementKind.wrapWithNegation`; description `x > 0 → !(x > 0)`.
 
 ---
 

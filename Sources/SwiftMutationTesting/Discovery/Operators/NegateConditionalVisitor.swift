@@ -13,6 +13,8 @@ final class NegateConditionalVisitor: MutationSyntaxVisitor, OperatorVisitor {
             return .visitChildren
         }
 
+        guard !isLiteralTrueLoopCondition(node, expr) else { return .visitChildren }
+
         let originalText = expr.trimmedDescription
         let location = firstToken.startLocation(converter: locationConverter)
 
@@ -31,5 +33,12 @@ final class NegateConditionalVisitor: MutationSyntaxVisitor, OperatorVisitor {
         )
 
         return .visitChildren
+    }
+
+    private func isLiteralTrueLoopCondition(_ node: ConditionElementSyntax, _ expr: ExprSyntax) -> Bool {
+        guard let literal = expr.as(BooleanLiteralExprSyntax.self), literal.literal.tokenKind == .keyword(.true)
+        else { return false }
+
+        return node.parent?.parent?.is(WhileStmtSyntax.self) == true
     }
 }

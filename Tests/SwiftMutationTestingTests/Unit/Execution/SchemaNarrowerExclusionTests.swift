@@ -217,7 +217,7 @@ struct SchemaNarrowerExclusionTests {
 
     // MARK: - Private
 
-    private struct SchematizedFixture {
+    struct SchematizedFixture {
         static let original = """
             struct Foo {
                 func combine(_ a: Int, _ b: Int) -> Int {
@@ -238,6 +238,16 @@ struct SchemaNarrowerExclusionTests {
                         return a - b
                     }
                 }
+            }
+            """
+
+        static let twoFunctions = """
+            func first(_ a: Int, _ b: Int) -> Int {
+                return a + b
+            }
+
+            func second(_ a: Int, _ b: Int) -> Int {
+                return a - b
             }
             """
 
