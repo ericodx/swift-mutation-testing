@@ -22,7 +22,7 @@ Verify the installation:
 
 ```bash
 swift-mutation-testing --version
-# swift-mutation-testing 1.6.4 [arm64-macos15]
+# swift-mutation-testing 1.7.1 [arm64-macos15]
 ```
 
 ### Updating
@@ -46,7 +46,7 @@ Pre-built binaries are published with every release on the [GitHub Releases page
 
 ```bash
 # Replace X.Y.Z with the desired version
-VERSION="1.6.4"
+VERSION="1.7.1"
 curl -L "https://github.com/ericodx/swift-mutation-testing/releases/download/v${VERSION}/swift-mutation-testing-v${VERSION}-macos.tar.gz" \
   | tar -xz
 
