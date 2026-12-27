@@ -638,7 +638,7 @@ When SwiftPM collects a fresh coverage map, the passing baseline also times the 
 
 Set `--timeout-factor 0` or `timeout-factor: 0` in the configuration file to disable this calculation while keeping coverage collection. The command line takes precedence. Unmeasured schema runs allow twice `--timeout` on the first pass. This includes runs that reuse a coverage map, have incomplete timing, use `--no-cache`, or run through Xcode. Baseline test times last only for the current run.
 
-If a schema mutant times out, it runs again from the beginning after the parallel pass finishes, with the full `--timeout`. Only the retry decides the verdict. Mutants rebuilt individually keep separate build and test limits.
+If a schema mutant times out, it runs again from the beginning after the parallel pass finishes, with the full `--timeout`. Only the retry decides the verdict. When only one mutant is left to run, it runs once with the plain `--timeout` and a timeout is its verdict, so the baseline times do not shorten that attempt. Mutants rebuilt individually keep separate build and test limits.
 
 ## Kept sandboxes
 
