@@ -30,6 +30,25 @@ struct NegateConditionalTests {
         #expect(result[0].originalText == "isRunning")
     }
 
+    @Test("Given a loop whose condition is the literal true, when visited, then produces no mutation")
+    func whileTrueProducesNone() {
+        let source = makeParsedSource("func f() -> Int { while true { if done { return 1 } } }")
+        let result = op.mutations(in: source)
+        #expect(result.map(\.originalText) == ["done"])
+    }
+
+    @Test("Given true as another condition, when visited, then it is still negated")
+    func otherTrueConditionsAreNegated() {
+        let source = makeParsedSource("func f() { if true {}; guard true else { return } }")
+        #expect(op.mutations(in: source).map(\.originalText) == ["true", "true"])
+    }
+
+    @Test("Given a loop that tests true beside another condition, when visited, then only the other is negated")
+    func whileTrueBesideAnotherCondition() {
+        let source = makeParsedSource("func f() { while true, ready {} }")
+        #expect(op.mutations(in: source).map(\.originalText) == ["ready"])
+    }
+
     @Test("Given guard condition, when visited, then produces one mutation")
     func guardConditionProducesNegation() {
         let source = makeParsedSource("func f() { guard isValid else { return } }")
