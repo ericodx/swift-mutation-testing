@@ -246,7 +246,7 @@ private actor SchemaSuiteLauncher: ProcessLaunching {
 }
 
 extension MutantExecutorSchemaBatchTests {
-    @Test("Given a split schema, when batches run, then tests keep the loaded limit without timing flags")
+    @Test("Given a split schema, when batches run, then tests keep their unfiltered limits without timing flags")
     func deadlineSplitBatches() async throws {
         let fixture = try Fixture(mutantCount: SchemaBatches.mutantsPerFunction + 1)
         defer { fixture.cleanUp() }
@@ -259,11 +259,14 @@ extension MutantExecutorSchemaBatchTests {
         let requests = await launcher.requests
         let launches = requests.filter { !$0.activeID.isEmpty }
         #expect(launches.count == fixture.input.mutants.count)
-        #expect(launches.allSatisfy { $0.timeout == 180 && $0.selectedTests.isEmpty })
+        #expect(launches.allSatisfy { $0.selectedTests.isEmpty })
+        #expect(
+            launches.map(\.timeout).sorted() == [90] + Array(repeating: 180, count: SchemaBatches.mutantsPerFunction)
+        )
         #expect(requests.allSatisfy { !$0.arguments.contains("--event-stream-version") })
     }
 
-    @Test("Given a schema build failure, when file fallback succeeds, then tests keep the loaded limit")
+    @Test("Given a schema build failure, when file fallback succeeds, then the lone mutant keeps the plain limit")
     func deadlineFileFallback() async throws {
         let fixture = try Fixture(mutantCount: 1)
         defer { fixture.cleanUp() }
@@ -276,7 +279,7 @@ extension MutantExecutorSchemaBatchTests {
             launcher: launcher, environment: .init(reporter: reporter, now: launcher.clock.now)
         ).execute(fixture.input)
         let tests = await launcher.requests.filter { $0.arguments.first == "test" }
-        #expect(tests.map(\.timeout) == [180])
+        #expect(tests.map(\.timeout) == [90])
         #expect(tests.first?.arguments == ["test", "--skip-build"])
         let fellBack = await reporter.events.contains { if case .fallbackBuildStarted = $0 { true } else { false } }
         #expect(fellBack)

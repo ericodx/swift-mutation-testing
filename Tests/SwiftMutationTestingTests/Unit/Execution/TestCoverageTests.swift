@@ -278,6 +278,7 @@ extension TestCoverageTests {
             #expect(parsed.coverage.sites[keys[0]] == [DeadlineFixture.a, DeadlineFixture.b])
             #expect(parsed.durations == [DeadlineFixture.a: 2])
             fixture.context.coverage = parsed.coverage
+            fixture.context.coverage?.measured = Set(keys)
             fixture.context.baselineDurations = [fixture.context.bundles[0].url: parsed.durations]
             _ = try await fixture.execute()
             #expect(await fixture.launcher.requests.map(\.timeout) == [180, 11])

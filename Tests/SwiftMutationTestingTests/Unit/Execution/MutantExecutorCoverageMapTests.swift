@@ -342,9 +342,11 @@ extension MutantExecutorCoverageMapTests {
                     try PlanStore().write(plan, to: path)
                     configuration = try configuration.applyingPlan(at: path).1
                 }
-                let launcher = CoverageLauncher(sitesByTest: ["S/a()": [fixture.site(9)]], durations: ["S/a()": 3])
+                let launcher = CoverageLauncher(
+                    sitesByTest: ["S/a()": [fixture.site(9), fixture.site(40)]], durations: ["S/a()": 3]
+                )
                 _ = try await fixture.execute(launcher: launcher, configuration: configuration)
-                #expect(await launcher.launches.map(\.timeout) == [expected])
+                #expect(await launcher.launches.map(\.timeout) == [expected, expected])
             }
         }
     }
@@ -355,11 +357,11 @@ extension MutantExecutorCoverageMapTests {
         defer { fixture.cleanUp() }
         let config = try fixture.resolve(yaml: "timeout-factor: 6", flags: ["--timeout-factor", "0"])
         let launcher = CoverageLauncher(
-            sitesByTest: ["S/a()": [fixture.site(9)]], durations: ["S/a()": 3], hangs: true
+            sitesByTest: ["S/a()": [fixture.site(9), fixture.site(40)]], durations: ["S/a()": 3], hangs: true
         )
         let results = try await fixture.execute(launcher: launcher, configuration: config)
-        #expect(results.map(\.status) == [.timeout, .noCoverage])
-        #expect(await launcher.launches.map(\.timeout) == [180, 90])
+        #expect(results.map(\.status) == [.timeout, .timeout])
+        #expect(await launcher.launches.map(\.timeout) == [180, 180, 90, 90])
         #expect(await launcher.launches.allSatisfy { $0.selectedTests == ["^CoreTests\\.S\\/a\\(\\)/"] })
         #expect(await launcher.probes.filter { $0.arguments.contains("--event-stream-version") }.count == 1)
     }

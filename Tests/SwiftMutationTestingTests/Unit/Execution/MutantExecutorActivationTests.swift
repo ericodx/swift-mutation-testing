@@ -172,7 +172,7 @@ extension MutantExecutorActivationTests {
     }
 
     @Test(
-        "Given cached and unreached siblings, when the only measured mutant times out, then fresh activation decides coverage"
+        "Given cached and unreached siblings, when the only measured mutant times out, then the plain limit settles it"
     )
     func deadlineLoneMeasuredMutant() async throws {
         let launcher = DeadlineLauncher { _, index in
@@ -184,10 +184,9 @@ extension MutantExecutorActivationTests {
         fixture.context.coverage?.sites[key] = nil
         await fixture.stage.deps.cacheStore.store(status: .survived, for: MutantCacheKey.make(for: fixture.mutants[1]))
         let results = try await fixture.execute()
-        #expect(results.map(\.status) == [.noCoverage, .survived, .noCoverage])
-        #expect(results.first?.activated == false)
+        #expect(results.map(\.status) == [.timeout, .survived, .noCoverage])
         #expect(results[1].fromCache)
-        #expect(await launcher.requests.map(\.activeID) == ["m0", "m0"])
-        #expect(await launcher.requests.map(\.timeout) == [11, 90])
+        #expect(await launcher.requests.map(\.activeID) == ["m0"])
+        #expect(await launcher.requests.map(\.timeout) == [90])
     }
 }

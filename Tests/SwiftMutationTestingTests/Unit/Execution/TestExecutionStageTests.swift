@@ -740,7 +740,6 @@ extension TestExecutionStageTests {
         let fixture = try await DeadlineFixture(count: 3, workers: 2, launcher: launcher)
         defer { fixture.cleanUp() }
         let task = Task { try await fixture.execute() }
-        // The third launch proves the executor has collected the first timeout.
         await nextWorker.wait()
         let log = fixture.directory.appendingPathComponent("m0.log")
         #expect(await launcher.requests.count == 3)
@@ -814,7 +813,10 @@ extension TestExecutionStageTests {
             await #expect(throws: CancellationError.self) { try await task.value }
             #expect(await launcher.requests.map(\.timeout) == (pass == 1 ? [11] : [11, 90]))
             #expect(fixture.entries.isEmpty)
-            #expect(await fixture.reporter.events.isEmpty)
+            let finished = await fixture.reporter.events.filter {
+                if case .mutantFinished(let descriptor, _, _, _) = $0 { descriptor.id == "m0" } else { false }
+            }
+            #expect(finished.isEmpty)
             let slot = try await fixture.context.pool.acquire()
             await fixture.context.pool.release(slot)
         }
@@ -858,7 +860,9 @@ extension TestExecutionStageTests {
             if !missingBody { fixture.context.coverage = nil }
             fixture.context.targetedSuites = ["FooTests": TargetedSuite(name: "FooTests", testTarget: "CoreTests")]
             let mutant = missingBody ? makeMutantDescriptor() : fixture.mutants[0]
-            _ = try await fixture.stage.execute(mutants: [mutant], in: fixture.context)
+            _ = try await fixture.stage.execute(
+                mutants: [mutant] + (fixture.sibling.map { [$0] } ?? []), in: fixture.context
+            )
             #expect(await launcher.requests.map(\.selectedTests) == [["FooTests"], []])
             #expect(await launcher.requests.map(\.timeout) == [180, 180])
         }
@@ -873,9 +877,9 @@ extension TestExecutionStageTests {
             pool: fixture.context.pool, configuration: makeRunnerConfiguration(timeout: 90),
             coverage: fixture.context.coverage, baselineDurations: fixture.context.baselineDurations
         )
-        _ = try await fixture.stage.execute(mutants: fixture.mutants, in: context)
+        _ = try await fixture.stage.execute(mutants: fixture.runnable, in: context)
         let requests = await fixture.launcher.requests
-        #expect(requests.map(\.timeout) == [180])
+        #expect(requests.map(\.timeout) == [180, 180])
         let arguments = try #require(requests.first?.arguments)
         let index = try #require(arguments.firstIndex(of: "-only-testing"))
         #expect(arguments[index + 1] == DeadlineFixture.a.id)
