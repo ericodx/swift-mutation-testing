@@ -142,6 +142,8 @@ codespell, SwiftLint (`--strict`), swift-format, Swift code duplication
 detection (swift-cpd), Swift Marshal, and Gitleaks. Swift source changes
 should pass SwiftLint and swift-format before review.
 
+The `Commit Attribution` workflow (`.github/workflows/commit-attribution.yml`) repeats the `Co-Authored-By` refusal on the server, for every pull request and every push to `main`, and also refuses an AI attribution in the message or an Anthropic author. It runs `.github/scripts/check-commit-attribution.sh <revision-range>`, which you can run on a branch before pushing it, for example `.github/scripts/check-commit-attribution.sh origin/main..HEAD`.
+
 To run all hooks on the current checkout:
 
 ```bash
