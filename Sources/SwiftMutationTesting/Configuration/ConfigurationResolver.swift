@@ -222,11 +222,14 @@ struct ConfigurationResolver: Sendable {
 
     private func rejectEmptyValues(in fileValues: [String: String]) throws {
         for key in fileValues.keys.sorted() where fileValues[key]?.isEmpty == true && Self.fileKeys.contains(key) {
-            let expectation =
-                Self.numericKeys.contains(key)
-                ? "be a number" : Self.booleanKeys.contains(key) ? "be true or false" : "have a value"
-            throw UsageError(message: "\(key) in \(Self.fileName) must \(expectation)")
+            throw UsageError(message: "\(key) in \(Self.fileName) must \(Self.expectation(ofEmpty: key))")
         }
+    }
+
+    private static func expectation(ofEmpty key: String) -> String {
+        if numericKeys.contains(key) { return "be a number" }
+        if booleanKeys.contains(key) { return "be true or false" }
+        return "have a value"
     }
 
     private func validateFileValues(_ fileValues: [String: String]) throws {
