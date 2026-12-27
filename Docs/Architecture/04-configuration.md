@@ -90,7 +90,7 @@ mutators:
 
 For a package the file has no container, scheme, destination, `xcodebuild-args`, testing framework or concurrency; it lists the test targets when there are several, its timeout is `30`, and its commented `exclude` example is `**/Tests/**`. For an Xcode project with several schemes, a `# Available schemes:` line comes before `scheme`; with `xctest` detected, `concurrency` is `1`. When detection could not choose a container, the file says why and lists every candidate commented out.
 
-The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `scheme`, `destination`, `workspace`, `project`, `xcodebuild-args`, `test-target`, `timeout`, `build-timeout`, `concurrency`, `no-cache`, `no-warm-sandbox`, `testing-framework`, `keep-logs`, `quiet`, `timing`, `sources-path`, `exclude` (or `exclude-patterns`), `operators`, `disabled-mutators`, `operator-tier`, `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive`, `baseline`, and one per report format (`ReportFormat.fileKey`: `output`, `html-output`, `sonar-output`, `sarif-output`, `markdown-output`). `--write-baseline` is a command-line option only.
+The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `scheme`, `destination`, `workspace`, `project`, `xcodebuild-args`, `test-launcher`, `test-target`, `timeout`, `build-timeout`, `concurrency`, `no-cache`, `no-warm-sandbox`, `testing-framework`, `keep-logs`, `quiet`, `timing`, `sources-path`, `exclude` (or `exclude-patterns`), `operators`, `disabled-mutators`, `operator-tier`, `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive`, `baseline`, and one per report format (`ReportFormat.fileKey`: `output`, `html-output`, `sonar-output`, `sarif-output`, `markdown-output`). `--write-baseline` is a command-line option only.
 
 **Parsing and validation.** A `#` that starts a line or follows whitespace, outside quotes, starts a comment, so `timeout: 60 # seconds` reads `60`; surrounding quotes are stripped from values and list items. Every value is then checked as the matching flag would be, and a value that does not parse is a `UsageError` naming the key and the file:
 
@@ -106,6 +106,7 @@ The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `s
 | `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive` | an integer, at least 0; `max-new-survivors` needs a `baseline` |
 | `baseline` | a file that exists, relative to the project unless absolute |
 | `xcodebuild-args` | an Xcode project, and no argument the tool sets itself (`ConfigurationResolver.reservedXcodebuildArguments`) |
+| `test-launcher` | a SwiftPM package, relative to the project unless absolute |
 | `disabled-mutators` / `mutators` | must leave at least one operator of the tier |
 
 A known key written with no value is rejected before anything runs, whether or not a flag also sets it: a numeric key (`timeout`, `build-timeout`, `timeout-factor`, `concurrency` and the five quality gate keys) as "must be a number", a flag key (`no-cache`, `no-warm-sandbox`, `quiet`, `timing`) as "must be true or false" and any other as "must have a value". A list key is empty only when it has no `- item` lines. An unknown key left empty is only warned about, like any unknown key. A bad file value is rejected too when a flag sets the same thing: the checks above, the flag keys, `testing-framework`, `operator-tier` and the reserved `xcodebuild-args` all run on the file, not on the value that wins.
@@ -237,6 +238,7 @@ OPTIONS:
   --project <path>              The .xcodeproj to build, relative to the project (Xcode only).
                                 Without either, the one container at the root; two are an error
   --xcodebuild-arg <arg>        Append an argument to every xcodebuild call (repeatable, Xcode only)
+  --test-launcher <path>        Start every test process through this program (SwiftPM only)
   --testing-framework <fw>      Testing framework: xctest or swift-testing (default: swift-testing)
   --target <test-target>        Test target name
   --timeout <seconds>           Per-mutant test timeout in seconds (default: 120 Xcode, 30 SPM)

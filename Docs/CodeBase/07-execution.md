@@ -631,6 +631,7 @@ struct TestBundleInvocation: Sendable {
 
     let bundleURL: URL
     let framework: TestingFramework
+    var launcher: String?
 
     func requests(
         filter: String?,
@@ -646,6 +647,7 @@ struct TestBundleInvocation: Sendable {
     static let coverageEventStreamArguments: [String]
     static func swiftTestingFilter(for id: String) -> String
     static func collecting(_ request: ProcessRequest, in directory: URL) -> ProcessRequest
+    static func launching(_ request: ProcessRequest, through launcher: String) -> ProcessRequest
 }
 ```
 
@@ -659,6 +661,8 @@ Builds the process requests that run a package's test bundle directly, skipping 
 | XCTest | `xcrun xctest [-XCTest <name>] <bundle>` |
 
 `environment(mutantID:activationFile:coverageFile:)` is what both requests, and the `swift test` fallback of `TestExecutionStage`, add to the inherited environment: `__SWIFT_MUTATION_TESTING_ACTIVE` carries the mutant id, and `ActivationMarker.environmentVariable` the marker path when there is one. With a `coverageFile` — only `XCTestRunPlist.activating`, for the Xcode baseline that collects the map, passes one — it also sets `__SWIFT_MUTATION_TESTING_COVERAGE_FILE` to it and `__SWIFT_MUTATION_TESTING_COVERAGE_REDIRECT` to `1`; the SPM requests set only the file, through `collecting`. The Swift Testing request adds `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH`, pointing at the platform's frameworks so the helper can load the bundle; the two lists are joined with `Uniquing.keepingFirst`, so a key the mutant's environment already sets is not overwritten.
+
+**`launcher`** is `--test-launcher`, a program of the project that every test process starts through, for a package whose tests need a wrapper such as a sandbox or a resource limit. With one, `launching` turns each request into `<launcher> /usr/bin/env DYLD_FRAMEWORK_PATH=… DYLD_LIBRARY_PATH=… <helper or xcrun> <arguments>`: the loader variables become arguments because macOS removes `DYLD_*` from the environment of its own programs (`bash`, `sandbox-exec`), and the rest of the environment, the working directory, the timeout, the stop rule and the output file stay on the request. `BaselineProbe` and `TestExecutionStage` both pass it, so the probes and every mutant run alike. The build, and the `swift test` fallback used when no bundle was found, do not go through it.
 
 `bundleURLs(in:)` lists every `.xctest` under `.build/out/Products/Debug` in name order, one per test target; the order is what makes a run's output and its first failing test reproducible.
 

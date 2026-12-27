@@ -105,6 +105,7 @@ struct ParsedArguments: Sendable {
 | `build.workspace` | `nil` | `--workspace <path>` |
 | `build.xcodeProject` | `nil` | `--project <path>` |
 | `build.xcodebuildArguments` | `[]` | `--xcodebuild-arg <arg>` (repeatable; a value starting with `-` is taken as is) |
+| `build.testLauncher` | `nil` | `--test-launcher <path>` (SwiftPM only; a relative path is relative to the project) |
 | `reporting.outputs[format]` | none | each `ReportFormat`'s flag: `--output`, `--html-output`, `--sonar-output`, `--sarif-output`, `--markdown-output` `<path>` — read off `ReportFormat.named(flag:)`, so a new format needs no parser case |
 | `reporting.keepLogsPath` | `nil` | `--keep-logs <directory>` |
 | `reporting.quiet` | `false` | `--quiet` |
@@ -279,6 +280,8 @@ The project is SPM when neither `scheme` nor `destination` is given, no containe
 
 1. An explicit list — `--operator` (CLI) or `operators` (file), CLI first — is used as is, whatever the operators' tiers
 2. Otherwise the tier is resolved — `--operator-tier`, else `operator-tier`, else `.standard` (`default`); a name that is no tier is a `UsageError` — and `OperatorRegistry.operatorNames(upTo:)` gives its set, minus the identifiers disabled by `--disable-mutator` (CLI), `disabled-mutators` or the `mutators` block with `active: false` (file), both removed together. When they leave nothing of the tier, it is a `UsageError` naming the tier: an empty list would mean every operator to `OperatorRegistry.operators(named:)` and `Planner`, so disabling the whole tier used to run every operator
+
+**Test launcher** (`resolveTestLauncher`): `--test-launcher`, else the `test-launcher` key, made relative to the project when it is not absolute. On an Xcode project it is a `UsageError` (`--test-launcher applies to SwiftPM packages only`). The path is not checked for existence at resolution.
 
 **xcodebuild arguments** (`resolveXcodebuildArguments`, called with the container from `resolveXcodeOptions`): `--xcodebuild-arg`, else the `xcodebuild-args` list. Any argument on a package is a `UsageError` (`--xcodebuild-arg applies to Xcode projects only`), and so is any argument in `reservedXcodebuildArguments` — the actions (`build`, `build-for-testing`, `test`, `test-without-building`, `clean`, `archive`, `analyze`) and the flags the tool sets on its own calls (`-scheme`, `-destination`, `-derivedDataPath`, `-workspace`, `-project`, `-xctestrun`, `-resultBundlePath`, `-only-testing`, `-parallel-testing-enabled`, `-collect-test-diagnostics`), which a second copy would contradict. `BuildOptions.xcodeArguments` puts them after the container's arguments; every `build-for-testing` and `test-without-building` of a run ends with them.
 
