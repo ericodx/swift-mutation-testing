@@ -63,6 +63,8 @@ exclude:
 # max-new-survivors: 0
 # Mutants killed or timed out without the mutated code running
 # max-integrity-warnings: 0
+# Final timeouts and kills without confirmed activation, counted once per mutant
+# max-inconclusive: 0
 
 # Operators up to this tier run: conservative, default or experimental.
 # See https://github.com/ericodx/swift-mutation-testing/blob/main/Docs/OPERATORS.md
@@ -88,7 +90,7 @@ mutators:
 
 For a package the file has no container, scheme, destination, `xcodebuild-args`, testing framework or concurrency; it lists the test targets when there are several, its timeout is `30`, and its commented `exclude` example is `**/Tests/**`. For an Xcode project with several schemes, a `# Available schemes:` line comes before `scheme`; with `xctest` detected, `concurrency` is `1`. When detection could not choose a container, the file says why and lists every candidate commented out.
 
-The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `scheme`, `destination`, `workspace`, `project`, `xcodebuild-args`, `test-target`, `timeout`, `build-timeout`, `concurrency`, `no-cache`, `no-warm-sandbox`, `testing-framework`, `keep-logs`, `quiet`, `timing`, `sources-path`, `exclude` (or `exclude-patterns`), `operators`, `disabled-mutators`, `operator-tier`, `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings`, `baseline`, and one per report format (`ReportFormat.fileKey`: `output`, `html-output`, `sonar-output`, `sarif-output`, `markdown-output`). `--write-baseline` is a command-line option only.
+The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `scheme`, `destination`, `workspace`, `project`, `xcodebuild-args`, `test-target`, `timeout`, `build-timeout`, `concurrency`, `no-cache`, `no-warm-sandbox`, `testing-framework`, `keep-logs`, `quiet`, `timing`, `sources-path`, `exclude` (or `exclude-patterns`), `operators`, `disabled-mutators`, `operator-tier`, `min-score`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive`, `baseline`, and one per report format (`ReportFormat.fileKey`: `output`, `html-output`, `sonar-output`, `sarif-output`, `markdown-output`). `--write-baseline` is a command-line option only.
 
 **Parsing and validation.** A `#` that starts a line or follows whitespace, outside quotes, starts a comment, so `timeout: 60 # seconds` reads `60`; surrounding quotes are stripped from values and list items. Every value is then checked as the matching flag would be, and a value that does not parse is a `UsageError` naming the key and the file:
 
@@ -101,7 +103,7 @@ The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `s
 | `operator-tier` | `conservative`, `default` or `experimental` |
 | `min-score` | a number from 0 to 100 |
 | `max-score-drop` | a number, at least 0; needs a `baseline` |
-| `max-new-survivors`, `max-integrity-warnings` | an integer, at least 0; `max-new-survivors` needs a `baseline` |
+| `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive` | an integer, at least 0; `max-new-survivors` needs a `baseline` |
 | `baseline` | a file that exists, relative to the project unless absolute |
 | `xcodebuild-args` | an Xcode project, and no argument the tool sets itself (`ConfigurationResolver.reservedXcodebuildArguments`) |
 | `disabled-mutators` / `mutators` | must leave at least one operator of the tier |
@@ -266,6 +268,8 @@ QUALITY GATE (a failed gate exits with code 2):
   --max-new-survivors <n>       Fail when more than n undetected mutants are not in the baseline
   --max-integrity-warnings <n>  Fail when more than n mutants were killed or timed out without
                                 the mutated code running
+  --max-inconclusive <n>        Allow at most n mutants with a final timeout or a kill without
+                                confirmed activation (n >= 0, run and merge)
   --write-baseline <path>       Write this run's baseline, relative to the project
 ```
 
