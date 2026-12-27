@@ -17,6 +17,77 @@ struct ConfigurationResolverFileValueTests {
         }
     }
 
+    @Test(
+        "Given a key left empty in the file, when resolved, then a usage error names it even with flags",
+        arguments: ConfigurationResolver.fileKeys.sorted()
+    )
+    func anEmptyKeyIsRejected(key: String) {
+        var cli = ParsedArguments(projectPath: "/tmp", build: .init(scheme: "App", destination: "platform=macOS"))
+        cli.build.timeout = 60
+        cli.build.buildTimeout = 60
+        cli.build.timeoutFactor = 1
+        cli.build.concurrency = 1
+        cli.build.noCache = true
+        cli.gate.minScore = 90
+        cli.gate.maxScoreDrop = 1
+        cli.gate.maxNewSurvivors = 0
+        cli.gate.maxIntegrityWarnings = 0
+        cli.gate.maxInconclusive = 0
+        let expectation =
+            ConfigurationResolver.numericKeys.contains(key)
+            ? "be a number" : ConfigurationResolver.booleanKeys.contains(key) ? "be true or false" : "have a value"
+
+        #expect {
+            try ConfigurationResolver().resolve(cliArguments: cli, fileValues: [key: ""])
+        } throws: { error in
+            (error as? UsageError)?.message == "\(key) in .swift-mutation-testing.yml must \(expectation)"
+        }
+    }
+
+    @Test(
+        "Given an invalid file value that a flag also sets, when resolved, then the file value is still rejected",
+        arguments: [
+            ("no-cache", "maybe", "no-cache in .swift-mutation-testing.yml must be true or false"),
+            ("no-warm-sandbox", "maybe", "no-warm-sandbox in .swift-mutation-testing.yml must be true or false"),
+            ("quiet", "maybe", "quiet in .swift-mutation-testing.yml must be true or false"),
+            ("timing", "maybe", "timing in .swift-mutation-testing.yml must be true or false"),
+            ("testing-framework", "junit", "--testing-framework must be 'xctest' or 'swift-testing'"),
+            ("operator-tier", "huge", OperatorTier.usage),
+            ("xcodebuild-args", "-scheme", "--xcodebuild-arg cannot pass -scheme"),
+            ("timeout", "soon", "timeout in .swift-mutation-testing.yml must be a number"),
+            ("concurrency", "many", "concurrency in .swift-mutation-testing.yml must be a number"),
+            ("min-score", "many", "min-score in .swift-mutation-testing.yml must be a number"),
+        ]
+    )
+    func aFlagDoesNotHideAnInvalidFileValue(key: String, value: String, message: String) {
+        var cli = ParsedArguments(projectPath: "/tmp", build: .init(scheme: "App", destination: "platform=macOS"))
+        cli.build.noCache = true
+        cli.build.noWarmSandbox = true
+        cli.reporting.quiet = true
+        cli.reporting.timing = true
+        cli.build.testingFramework = "xctest"
+        cli.filter.operatorTier = "default"
+        cli.build.xcodebuildArguments = ["-quiet"]
+        cli.build.timeout = 60
+        cli.build.concurrency = 1
+        cli.gate.minScore = 90
+
+        #expect {
+            try ConfigurationResolver().resolve(cliArguments: cli, fileValues: [key: value])
+        } throws: { error in
+            (error as? UsageError)?.message.contains(message) == true
+        }
+    }
+
+    @Test("Given an unknown key left empty, when resolved, then it is only warned about")
+    func anEmptyUnknownKeyIsOnlyWarnedAbout() throws {
+        let warnings = Mutex<[String]>([])
+
+        try resolve(fileValues: ["colour": ""], warn: { message in warnings.withLock { $0.append(message) } })
+
+        #expect(warnings.withLock { $0 } == ["Warning: unknown key 'colour' in .swift-mutation-testing.yml is ignored"])
+    }
+
     @Test("Given a zero concurrency in the file, when resolved, then the error names the file, not the flag")
     func aZeroConcurrencyInTheFileNamesTheFile() {
         let error = #expect(throws: UsageError.self) {
