@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite("IncompatibleMutantExecutor — mutants dealt from a queue")
+@Suite("IncompatibleMutantExecutor — mutants dealt from a queue", .notInsideAMutationRun)
 struct IncompatibleMutantQueueTests {
     @Test("Given one warm build slow and one quick, when executed, then the quick one starts before the slow one ends")
     func theQuickSandboxStartsWhileTheSlowOneStillBuilds() async throws {
