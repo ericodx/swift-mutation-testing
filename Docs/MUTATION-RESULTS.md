@@ -101,7 +101,7 @@ To address a survivor, add or strengthen a test that is sensitive to the origina
 
 ### Timeout ⏱
 
-**What it means:** the test process was still running when the per-mutant timeout expired — and it was still running when the mutant was run again on its own. A mutant that times out while the other workers are busy is not given this verdict straight away. The parallel pass allows twice the configured `--timeout`, and once it is over every mutant still unsettled is run once more on at most half the machine's cores, under the configured `--timeout`; only that second timeout is reported. That second run has no contention to blame, so the verdict describes the mutation rather than the machine. An incompatible mutant (see below) has no second run: it is run once, under the configured `--timeout`, and a timeout there is its verdict. The process was killed and the mutant counts as detected in the score. It also counts as inconclusive for the [gate](#inconclusive-verdicts).
+**What it means:** the test process was still running when the per-mutant timeout expired — and it was still running when the mutant was run again on its own. A mutant that times out while the other workers are busy is not given this verdict straight away. The parallel pass allows twice the configured `--timeout` — or, for a Swift package whose reaching tests were timed in the baseline, a limit of `--timeout-factor` times their baseline time, never above `--timeout` — and once it is over every mutant still unsettled is run once more on at most half the machine's cores, under the configured `--timeout`; only that second timeout is reported. That second run has no contention to blame, so the verdict describes the mutation rather than the machine. An incompatible mutant (see below) has no second run: it is run once, under the configured `--timeout`, and a timeout there is its verdict. The process was killed and the mutant counts as detected in the score. It also counts as inconclusive for the [gate](#inconclusive-verdicts).
 
 **What causes it:** the mutation introduced an infinite loop or a significantly longer execution path. Common sources:
 
@@ -187,14 +187,14 @@ score      = detected / (detected + undetected) × 100
 
 Unviable mutants are excluded entirely — they are a property of the operators, not of the tests. When no mutant is detected or undetected — every one unviable — there is no score: the reports print `n/a`, and the score checks of the quality gate fail. A run that discovers no mutant at all reports no score either: it ends with exit code 1, since nothing was measured. Nor does a run whose unmutated project does not build: rather than mark every mutant unviable, it ends with exit code 1 and the build's output. A build that does not finish within `--build-timeout` ends the run the same way, whichever build it is, rather than record its mutants as timed out — which would count them as detected.
 
-The console and the HTML report print both sides under the score:
+The console, the HTML report and the Markdown summary print both sides under the score:
 
 ```
 Overall mutation score: 90.0%
 Detected: 9 (killed 8, timeout 1) / Undetected: 1 (survived 1, no coverage 0)
 ```
 
-This is the formula the [Stryker report schema](STRYKER-COMPATIBILITY.md) applies, so the score in the console, in the HTML report and in any Stryker-compatible viewer of the JSON report is the same number.
+This is the formula the [Stryker report schema](STRYKER-COMPATIBILITY.md) applies, so the score in the console, in the HTML and Markdown reports and in any Stryker-compatible viewer of the JSON report is the same number.
 
 A score of 100% means every mutant that could be executed was detected by at least one test or by the suite failing to finish.
 

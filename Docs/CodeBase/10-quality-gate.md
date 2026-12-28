@@ -200,7 +200,7 @@ Quality gate: FAILED
   ℹ 3 mutants detected now that were undetected in the baseline
 ```
 
-The checks come in the order `QualityGate` adds them — minimum score, score drop, new undetected mutants, integrity warnings — and the wording of each comes from `GateResult+Summary`, which `MarkdownReporter` shares. New undetected mutants are listed under their check, in the gate's file-and-line order, at most `listedLimit` (20) of them, followed by `and N more — see the report`; each line is the project-relative location, the operator and the mutation's description. The `ℹ` lines are `GateResult.notes`, also shared with `MarkdownReporter`: with a baseline but no `maxNewSurvivors`, the new undetected mutants as a count, and the count of baseline mutants detected now.
+The checks come in the order `QualityGate` adds them — minimum score, score drop, new undetected mutants, integrity warnings, inconclusive mutants — and the wording of each comes from `GateResult+Summary`, which `MarkdownReporter` shares. New undetected mutants are listed under their check, in the gate's file-and-line order, at most `listedLimit` (20) of them, followed by `and N more — see the report`; each line is the project-relative location, the operator and the mutation's description. The `ℹ` lines are `GateResult.notes`, also shared with `MarkdownReporter`: with a baseline but no `maxNewSurvivors`, the new undetected mutants as a count, and the count of baseline mutants detected now.
 
 ---
 

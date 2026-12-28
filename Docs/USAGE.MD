@@ -61,7 +61,7 @@ A workspace — several projects, CocoaPods, or local packages next to the app �
 found App.xcworkspace and Tools.xcworkspace at the project root; pass --workspace (or the `workspace` key) to choose one
 ```
 
-Name the container with `--workspace` or `--project` (or the `workspace` / `project` keys), relative to the project root; it may sit in a subdirectory. A root with no container of its own is never built blind either: when workspaces or projects sit below it, the run stops and lists them (`found Apps/App.xcworkspace … below it; pass --workspace or --project`). `init` writes the one it finds, so the generated file runs as is; when it cannot choose, it writes the reason and every candidate, commented out, for you to pick.
+Name the container with `--workspace` or `--project` (or the `workspace` / `project` keys), relative to the project root; it may sit in a subdirectory. A root with no container of its own is never built blind either: when workspaces or projects sit below it, the run stops and lists them (`no .xcworkspace or .xcodeproj at the project root, but found Apps/App.xcworkspace … below it; pass --workspace or --project …`). `init` writes the one it finds, so the generated file runs as is; when it cannot choose, it writes the reason and every candidate, commented out, for you to pick.
 
 ```bash
 swift-mutation-testing --workspace Apps/App.xcworkspace --scheme App --destination "platform=macOS"
@@ -148,7 +148,7 @@ swift-mutation-testing init
 
 ### Full reference
 
-Every key the file accepts. `init` writes part of this layout, filling in what it detects and leaving the rest commented out: the container, `scheme`, `destination`, `xcodebuild-args`, `testing-framework` and `concurrency` lines only for an Xcode project, and never `quiet`, `timing`, `sources-path`, `keep-logs`, `operators` or `disabled-mutators`. Comments show the default value for each optional field.
+Every key the file accepts. `init` writes part of this layout, filling in what it detects and leaving the rest commented out: the container, `scheme`, `destination`, `xcodebuild-args`, `testing-framework` and `concurrency` lines only for an Xcode project, and never `test-launcher`, `quiet`, `timing`, `sources-path`, `keep-logs`, `operators` or `disabled-mutators`; `timeout-factor` only for a package. Comments show the default value for each optional field.
 
 ```yaml
 # swift-mutation-testing configuration
@@ -164,6 +164,9 @@ destination: platform=iOS Simulator,name=iPhone 16
 # Arguments appended to every xcodebuild call (Xcode only)
 # xcodebuild-args:
 #   - -allowProvisioningUpdates
+
+# Start every test process through this program, relative to the project (SwiftPM only)
+# test-launcher: Scripts/test-launcher.sh
 
 # Limit test execution to a specific target (recommended when the project has UI tests)
 # test-target: MyAppTests
@@ -256,7 +259,7 @@ The file is read line by line, not by a full YAML parser:
 - A key is `key: value` at the start of a line. Keys are kebab-case, as in the table below. A key the tool does not know is ignored with a warning (`Warning: unknown key 'treshold' in .swift-mutation-testing.yml is ignored`), so a misspelt key does not pass unnoticed.
 - A list is either `- item` lines under the key or one comma-separated value (`exclude: /Generated/, /Vendor/`).
 - `#` starts a comment at the start of a line or after a space, outside quotes, so `timeout: 60  # seconds` reads `60`. Quotes around a value are removed.
-- Values are checked before anything runs, and a bad one stops with exit code `1`, naming the key: `timeout` and `build-timeout` must be positive numbers, `concurrency` a whole number of at least 1, `min-score` between 0 and 100, `max-score-drop` 0 or more, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive` whole numbers of 0 or more. A key written with no value, such as `min-score:`, `timeout:`, `quiet:` or `scheme:`, is rejected too, even when the same setting is given on the command line, because ignoring it would silently switch a limit off or fall back to a default. A key that takes a list is not empty when it has `- item` lines under it. A bad value in the file is rejected even when a flag sets the same thing, so `quiet: maybe` or `timeout: soon` fails with `--quiet` or `--timeout 60` too. `no-cache`, `no-warm-sandbox`, `quiet` and `timing` take `true`/`false`, `yes`/`no` or `on`/`off`.
+- Values are checked before anything runs, and a bad one stops with exit code `1`, naming the key: `timeout` and `build-timeout` must be positive numbers, `timeout-factor` a finite number of 0 or more, `concurrency` a whole number of at least 1, `min-score` between 0 and 100, `max-score-drop` 0 or more, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive` whole numbers of 0 or more. A key written with no value, such as `min-score:`, `timeout:`, `quiet:` or `scheme:`, is rejected too, even when the same setting is given on the command line, because ignoring it would silently switch a limit off or fall back to a default. A key that takes a list is not empty when it has `- item` lines under it. A bad value in the file is rejected even when a flag sets the same thing, so `quiet: maybe` or `timeout: soon` fails with `--quiet` or `--timeout 60` too. `no-cache`, `no-warm-sandbox`, `quiet` and `timing` take `true`/`false`, `yes`/`no` or `on`/`off`.
 
 ### Field reference
 
@@ -267,6 +270,7 @@ The file is read line by line, not by a full YAML parser:
 | `workspace` | String | the root's one container | The `.xcworkspace` to build, relative to the project. See [Run an Xcode workspace](#run-an-xcode-workspace) |
 | `project` | String | the root's one container | The `.xcodeproj` to build, relative to the project. Not together with `workspace` |
 | `xcodebuild-args` | List | `[]` | Arguments appended to every `xcodebuild` call, Xcode only. See [Extra xcodebuild arguments](#extra-xcodebuild-arguments) |
+| `test-launcher` | String | — | A program every test process starts through, SwiftPM only, relative to the project unless absolute. For a package whose tests need a wrapper such as a sandbox or a resource limit; on an Xcode project it is a usage error |
 | `test-target` | String | — | Limit test execution to this target: on a package, the test target whose bundle runs — `Tests/<target>/` builds `<target>.xctest`; on an Xcode project, `-only-testing` |
 | `testing-framework` | String | `swift-testing` | `xctest` or `swift-testing` |
 | `timeout` | Number | `120` (Xcode) / `30` (SPM) | Per-mutant test timeout in seconds. Unmeasured schema runs allow twice this on the first pass |
@@ -379,6 +383,7 @@ swift-mutation-testing [project-path] [options]
 | `--workspace <path>` | The `.xcworkspace` to build, relative to the project; overrides the `workspace` or `project` key |
 | `--project <path>` | The `.xcodeproj` to build, relative to the project; not together with `--workspace` |
 | `--xcodebuild-arg <arg>` | Append an argument to every `xcodebuild` call (repeatable, Xcode only). See [Extra xcodebuild arguments](#extra-xcodebuild-arguments) |
+| `--test-launcher <path>` | Start every test process through this program (SwiftPM only; relative to the project). See `test-launcher` in the [field reference](#field-reference) |
 | `--target <test-target>` | Limit test execution to this test target: its bundle on a package, `-only-testing` on an Xcode project |
 | `--testing-framework <fw>` | `xctest` or `swift-testing` — which library a mutant's tests are run with (default: `swift-testing`). Auto-detected by `init`; on an SPM package the probe drops a library that has no tests anyway |
 | `--timeout <seconds>` | Per-mutant test timeout, a positive number (default: 120 Xcode, 30 SPM) |
@@ -410,7 +415,7 @@ swift-mutation-testing [project-path] [options]
 | `--plan <plan.json>` | `run`: execute this plan instead of discovering, refusing it if the code changed. `merge`, `reproduce`: the plan to work from |
 | `--shard <i/n>` | `run --plan` only: run the i-th of n slices of the plan, split by file |
 | `--project-path <path>` | `merge` only: the project the merged report describes (default: the current directory) |
-| `--version` | Print the version, the architecture it was built for and the major version of the macOS it runs on (`swift-mutation-testing 1.7.0 [arm64-macos15]`), and exit |
+| `--version` | Print the version, the architecture it was built for and the major version of the macOS it runs on (`swift-mutation-testing 1.7.1 [arm64-macos15]`), and exit |
 | `--help`, `-h` | Print the usage and exit (as the first argument) |
 
 An option the tool does not know, a missing value, or a value of the wrong kind stops the run with exit code `1` before anything is built.
@@ -487,7 +492,7 @@ Discovery runs as in a normal run — the configuration file, `--sources-path`, 
   ],
   "project" : { "type" : "spm" },
   "scope" : { "excludePatterns" : [], "operators" : ["LogicalOperatorReplacement", "NegateConditional", "SwapTernary"], "sourcesPath" : "Sources" },
-  "toolVersion" : "1.7.0"
+  "toolVersion" : "1.7.1"
 }
 ```
 

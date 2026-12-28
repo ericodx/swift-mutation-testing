@@ -25,7 +25,7 @@ graph TD
     REPORTING["Reporting\n(ConsoleProgressReporter · TextReporter · TimingReporter · GateReporter · ReportWriter\nJsonReporter · HtmlReporter · SonarReporter · SarifReporter · MarkdownReporter · MutantLogWriter)"]
     INFRA["Infrastructure\n(ProcessRunner · ProcessRequest · OutputStopRule\nSPMProcessLauncher · XcodeProcessLauncher · ProcessTree · ProcessGroupRegistry\nTimeoutEscalation · SleepInhibitor · XCTestRunPlist · TestFilesHasher\nStandardOutput · StandardError · FileSystem · ProjectRelativePath · VersionedJSON · JSONLines)"]
     CACHE["Cache\n(CacheStore · MutantCacheKey · TestFileDiff\nCacheTestSelection · KillerTestFileResolver)"]
-    SANDBOX["Sandbox\n(SandboxFactory · SandboxName · WarmSandboxes · SandboxCleaner\nSandboxRegistry · OrphanedProcessReaper)"]
+    SANDBOX["Sandbox\n(SandboxFactory · SandboxName · WarmSandboxes · SandboxCleaner\nSandboxRegistry · OrphanedProcessReaper\nSandboxLink · LintSuppression)"]
     GATE["Gate\n(QualityGate · Baseline · BaselineStore)"]
     PLAN["Plan\n(Planner · PlanMaterializer · PlanStore · PlanResumer · PlanJournal\nShardSelector · ResultMerger · Reproducer)"]
 
@@ -59,7 +59,7 @@ graph TD
 | **Build** | The one build of a sandbox (`BuildStage`) and every `swift` and `xcodebuild` request of a run (`ToolRequests`) |
 | **Execution** | The application check (`ApplicationVerifier`), schema narrowing (`SchemaNarrower`), the baseline (`BaselineProbe` for SPM, the unmutated suite for Xcode) and the coverage map it collects (`TestCoverage`), parallel test execution from a shared queue (`MutantQueue`, ordered by `SlowestFirst`), result parsing (Xcode and SPM), recording verdicts (`ResultRecorder`), fallback per-file builds, incompatible mutants, the time of each phase (`PhaseTimings`) |
 | **Simulator** | The pool of worker slots, cloned simulators when the destination needs them (`SimulatorPool`, `SimulatorManager`), clone names and the sweep of orphaned clones (`CloneName`) |
-| **Sandbox** | Sandbox creation (`SandboxFactory`), the persistent warm sandboxes kept between runs (`WarmSandboxes`), orphaned sandbox and process cleanup (`SandboxCleaner`, `OrphanedProcessReaper`), signal-based cleanup of the active sandbox (`SandboxRegistry`) |
+| **Sandbox** | Sandbox creation (`SandboxFactory`), the persistent warm sandboxes kept between runs (`WarmSandboxes`), orphaned sandbox and process cleanup (`SandboxCleaner`, `OrphanedProcessReaper`), signal-based cleanup of the active sandbox (`SandboxRegistry`), restoring a sandbox file as a link to the original (`SandboxLink`), the SwiftLint wrapper of every file the tool writes (`LintSuppression`) |
 | **Cache** | Granular per-file cache invalidation (`CacheStore`, `TestFileDiff`), the tests a cache was made against (`CacheTestSelection`), killer test file resolution (`KillerTestFileResolver`), cache key computation (`MutantCacheKey`) |
 | **Reporting** | Progress output, the console summary, the `--timing` phase table (`TimingReporter`), the gate's report, mutation report files (JSON, HTML, Sonar, SARIF, Markdown, written by `ReportWriter`), per-mutant logs (`MutantLogWriter`) |
 | **Gate** | Quality gate policies, baselines of undetected mutants matched by fingerprint, gate exit code |

@@ -14,7 +14,7 @@ struct CommandLineParser: Sendable {
 
 No arguments at all yield the default `ParsedArguments` — `run` on `.`. `--help` (or `-h`) and `--version` as the first word yield `.help` and `.version` at once (anywhere else they are unknown options); `init` yields `.initialize` with the next word as its project path unless it starts with `-`, and reads nothing after it. Otherwise the first word may be a command — `run` (the default when none is given), `plan`, `merge` or `reproduce` — then the words before the first flag are the command's positionals (the project path for `run` and `plan`; the result files for `merge`; the mutant and an optional project path for `reproduce`), then the flags. Iterates the flags left-to-right, dispatching each token to an internal `applyFlag` method that writes straight into the `ParsedArguments` it returns. Throws `UsageError` for unrecognised flags, for a flag without its value, for more positionals than the command takes, for `merge` without result files and `reproduce` without a mutant, for `--shard` outside `run` and for a shard that is not `i/n` — `--shard` is parsed into a `Shard` on the spot, with `PlanError.invalidShard`'s message. For `plan`, `--output` is the plan's path, not a report's. `--project-path <path>` sets the project path of `merge`, whose positionals are the result files, and is refused elsewhere. `--workspace` and `--project` name the Xcode container.
 
-Multi-value flags (`--exclude`, `--operator`, `--disable-mutator`) accumulate into arrays. Boolean flags (`--no-cache`, `--no-warm-sandbox`, `--quiet`, `--timing`) set a single Bool. All other flags consume the next token as their value: `--timeout` and `--build-timeout` must be positive numbers, `--min-score` and `--max-score-drop` numbers of at least 0, and `--concurrency`, `--max-new-survivors` and `--max-integrity-warnings` integers; their range is checked later, by `ConfigurationResolver`.
+Multi-value flags (`--exclude`, `--operator`, `--disable-mutator`) accumulate into arrays. Boolean flags (`--no-cache`, `--no-warm-sandbox`, `--quiet`, `--timing`) set a single Bool. All other flags consume the next token as their value: `--timeout` and `--build-timeout` must be positive numbers, `--timeout-factor` a finite number of at least 0, `--min-score` and `--max-score-drop` numbers of at least 0, and `--concurrency`, `--max-new-survivors`, `--max-integrity-warnings` and `--max-inconclusive` integers; their range is checked later, by `ConfigurationResolver`.
 
 ---
 
@@ -46,6 +46,7 @@ struct ParsedArguments: Sendable {
         var workspace: String?
         var xcodeProject: String?
         var xcodebuildArguments: [String] = []
+        var testLauncher: String?
     }
 
     struct ReportingOptions: Sendable {
@@ -148,6 +149,7 @@ struct RunnerConfiguration: Sendable {
         var projectType: ProjectType
         var xcodeContainer: XcodeContainer?
         var xcodebuildArguments: [String]
+        var testLauncher: String?
         var testTarget: String?
         var timeout: Double
         var timeoutFactor = RunnerConfiguration.defaultTimeoutFactor
@@ -270,7 +272,7 @@ Merges `ParsedArguments` (CLI, higher priority) with `[String: String]` from the
 
 The project is SPM when neither `scheme` nor `destination` is given, no container is named (`--workspace`/`--project`, else `workspace`/`project`; a CLI pair replaces the file's) and a `Package.swift` exists at the root. Otherwise it is Xcode, and `UsageError` is thrown if `scheme` or `destination` is absent in both sources; the container is then resolved with `XcodeContainerLocator.locate`.
 
-`timeout` defaults to `defaultXcodeTimeout` or `defaultSPMTimeout` by project type, `build-timeout` to `defaultBuildTimeout`, `concurrency` to `defaultConcurrency`; `--concurrency` below 1 is a `UsageError` too, and `--testing-framework` must be `xctest` or `swift-testing`. `effectiveConcurrency` then decides the workers: SPM keeps the requested count, and Xcode keeps it only for a destination that needs a simulator pool (`SimulatorManager.requiresSimulatorPool`) and a framework other than `.xctest` — one worker otherwise. Exclusions come from `--exclude`, else `exclude`, else `exclude-patterns`.
+`timeout` defaults to `defaultXcodeTimeout` or `defaultSPMTimeout` by project type, `build-timeout` to `defaultBuildTimeout`, `concurrency` to `defaultConcurrency`; `--concurrency` below 1 is a `UsageError` too (so is `concurrency` below 1 in the file), and `--testing-framework` must be `xctest` or `swift-testing`. `effectiveConcurrency` then decides the workers: SPM keeps the requested count, and Xcode keeps it only for a destination that needs a simulator pool (`SimulatorManager.requiresSimulatorPool`) and a framework other than `.xctest` — one worker otherwise. Exclusions come from `--exclude`, else `exclude`, else `exclude-patterns`.
 
 `--timeout-factor` overrides `timeout-factor` in YAML and defaults to 4. Both sources accept finite numbers of at least zero. Zero disables SwiftPM baseline timing while retaining coverage collection. The value stays in `BuildOptions` when applying a plan. It affects only the first attempt described in [Execution](07-execution.md#executiontestexecutionstageswift).
 
@@ -300,9 +302,7 @@ struct ConfigurationFileParser: Sendable {
 
 Reads `.swift-mutation-testing.yml` from `<projectPath>/.swift-mutation-testing.yml`. Returns an empty dictionary if the file does not exist.
 
-Parses YAML line-by-line. Handles top-level scalar values (surrounding quotes removed), indented `- item` lists under the last key, joined with commas (`exclude`, `operators`), and a `mutators:` block where each entry can have an `active: false` sub-key. Disabled mutator names are collected under the key `"disabled-mutators"` (comma-separated) in the returned dictionary. A key with no value and no list is left out.
-
-A key with no value is kept in the result as an empty string so that `ConfigurationResolver` can reject it; the `mutators:` line itself adds no entry, and the `- item` lines under a list key replace its empty string.
+Parses YAML line-by-line. Handles top-level scalar values (surrounding quotes removed), indented `- item` lists under the last key, joined with commas (`exclude`, `operators`), and a `mutators:` block where each entry can have an `active: false` sub-key. Disabled mutator names are collected under the key `"disabled-mutators"` (comma-separated) in the returned dictionary. A key with no value is kept in the result as an empty string so that `ConfigurationResolver` can reject it; the `mutators:` line itself adds no entry, and the `- item` lines under a list key replace its empty string.
 
 Every line first goes through `strippingComment(_:)`, which cuts it at a `#` that starts the line or follows whitespace, outside single or double quotes — so `timeout: 60 # seconds` reads `60`, while `"My #App"` and `Sources/C#Bridge` keep theirs.
 

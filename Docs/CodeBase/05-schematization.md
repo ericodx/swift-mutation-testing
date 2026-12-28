@@ -14,8 +14,14 @@ struct SchemataGenerator: Sendable {
 
     private func groupByScope(_ mutations: [Entry], in scopes: FunctionBodyScopes)
         -> (groups: [ScopeGroup], discarded: [MutationPoint])
-    private func schemaBody(for group: ScopeGroup, in bytes: [UInt8], edits: Edits, path: String)
-        -> (switchBody: String?, discarded: [MutationPoint])
+    private func apply(_ group: ScopeGroup, to bytes: inout [UInt8], edits: inout Edits, path: String)
+        -> [MutationPoint]
+    private func mappedRange(_ originalRange: Range<Int>, edits: Edits, in bytes: [UInt8]) -> Range<Int>?
+    private func buildCases(for mutations: [Entry], in statementBytes: [UInt8], statementsStart: Int, edits: Edits)
+        -> (cases: [SwitchCase], discarded: [MutationPoint])
+    private func buildSwitchBody(cases: [SwitchCase], defaultStatements: String, scope: FunctionBodyScope, path: String)
+        -> String
+    private func branchBody(_ statements: String, shape: FunctionBodyShape, markerCall: String) -> String
 
     struct Edits {
         var isEmpty: Bool { get }
@@ -27,7 +33,7 @@ struct SchemataGenerator: Sendable {
 
 Rewrites a source file to embed all its schematizable mutations into `switch __swiftMutationTestingID_<hash>` blocks, the hash naming the file. Returns the complete rewritten source as `content`, and as `discarded` the mutations it could not place: a point inside no function body, a body whose statements could not be extracted, or a mutation whose text does not fit inside the body it belongs to, or every mutation of a body whose mapped range could not be replaced. A discarded mutation gets no `case`, so `ApplicationVerifier` finds it missing from the sandbox and stops the run rather than letting a mutant that is not in the build be judged. Every byte splice goes through `UTF8Splice`, which answers `nil` instead of trapping when a range falls outside the text or cuts through a character; a `nil` read or mutation is a discarded mutation, and a body whose replacement fails is left as it was.
 
-`generate` is two steps. `groupByScope` takes the file's `functionScopes` from its `ParsedSource`, groups the mutations by the innermost function body holding each (`FunctionBodyScopes.innermostScope(containing:)`) — last body in the file first — and discards the ones no body holds. The whole file is one `[UInt8]` for the length of `generate`, decoded once at the end: each body's statements are read from it and each `switch` spliced into it in place, where every group used to encode the whole text to bytes and decode it back, twice. `Edits` maps an offset of the original file to the buffer: the bodies are rewritten from the last one back, so an edit only moves the offsets after its start, and since the edits are recorded with decreasing starts, `current` finds by binary search over the starts the first edit that begins before the offset, and the running totals give the sum of it and every later one, rather than filtering all of them. An edit is recorded only when its body was replaced, and its size change is measured against the body as it was in the buffer (`end - start`), not against the original body: a body that holds a nested body already rewritten has grown by that rewrite, and counting the growth again would push every offset after it — the end of a third, enclosing body and its mutations past the nested ones — too far, so that body would read past its own end or lose its cases. `schemaBody(for:in:edits:path:)` builds one body's `switch` from the buffer, a case per mutation that fits — each mutation applied to a copy of the body's statement bytes through `UTF8Splice.replacing(from:to:in:with:)`, at its offset mapped by `Edits` — or `nil` when none does; `generate` checks the body's mapped range with `UTF8Splice.isRange`, splices the `switch` into the buffer and records the edit. When no edit was recorded, the file's content is returned as it was, with no support block.
+`generate` is two steps: `groupByScope`, then `apply` per group. `groupByScope` takes the file's `functionScopes` from its `ParsedSource`, groups the mutations by the innermost function body holding each (`FunctionBodyScopes.innermostScope(containing:)`) — last body in the file first — and discards the ones no body holds. The whole file is one `[UInt8]` for the length of `generate`, decoded once at the end: each body's statements are read from it and each `switch` spliced into it in place, where every group used to encode the whole text to bytes and decode it back, twice. `Edits` maps an offset of the original file to the buffer: the bodies are rewritten from the last one back, so an edit only moves the offsets after its start, and since the edits are recorded with decreasing starts, `current` finds by binary search over the starts the first edit that begins before the offset, and the running totals give the sum of it and every later one, rather than filtering all of them. An edit is recorded only when its body was replaced, and its size change is measured against the body as it was in the buffer (`end - start`), not against the original body: a body that holds a nested body already rewritten has grown by that rewrite, and counting the growth again would push every offset after it — the end of a third, enclosing body and its mutations past the nested ones — too far, so that body would read past its own end or lose its cases. `apply(_:to:edits:path:)` takes one body: `mappedRange` maps its range through `Edits` and checks it with `UTF8Splice.isRange`, `buildCases` makes a case per mutation that fits — each mutation applied to a copy of the body's statement bytes through `UTF8Splice.replacing(from:to:in:with:)`, at its offset mapped by `Edits` — and, when at least one does, `buildSwitchBody` writes the `switch` (`branchBody` shapes each branch) and `apply` splices it into the buffer and records the edit. When no edit was recorded, the file's content is returned as it was, with no support block.
 
 ```mermaid
 flowchart TD
@@ -38,7 +44,7 @@ flowchart TD
     end
     C --> BYTES["bytes = Array(content.utf8)<br>edits = Edits()"]
     BYTES --> D["for each group"]
-    subgraph schemaBody
+    subgraph apply
         D --> E["read statements at<br>edits.current(offsets)"]
         E --> F["apply each mutation to<br>a copy of the statement bytes"]
         F --> G["build switch block<br>one case per mutant + default"]
@@ -149,7 +155,7 @@ A declaration without a body records nothing. For a `VariableDeclSyntax` in a ty
 also looks for a shorthand getter (`AccessorBlockSyntax` with `.getter`) and for closures in that getter or
 the property's initializer, including the arguments of a call.
 
-Each of these bodies gets a `.statements` scope only if it has a `return` with a value of its own. A return in
+A getter or closure found that way gets a `.statements` scope only if it has a `return` with a value of its own. A return in
 a `switch` case counts. A return in a nested function or closure belongs to that body alone. So in
 `var check: () -> Bool { { return true } }` only the closure gets a scope. A bare initializer, a builder body
 without a return and an implicit-return closure get none. The property scan skips attributes and macro expansions.

@@ -144,6 +144,7 @@ To keep code out of the run, use `--exclude` (or `exclude:` in the config file) 
     ```
   - `--max-score-drop 2` with `--baseline`: fail when the score falls more than 2 points below the baseline's.
   - `--max-integrity-warnings 0`: fail when any mutant was killed or timed out without its code running, so a flaky suite cannot inflate the score. Needs no baseline.
+  - `--max-inconclusive 0`: fail when any mutant has a final timeout or a kill without confirmed activation (activation unmeasured or false). Needs no baseline; it applies to `run` and `merge`.
   - Mutants are matched by fingerprint (file, enclosing declaration, operator, change), so edits elsewhere do not make old survivors look new. Renaming the function or editing the mutated expression does.
   - After killing survivors, write the baseline again so the fixed ones leave it. Never write a new baseline just to make a failing gate pass without telling the user which survivors it accepts.
 - `--sonar-output` writes survivors as SonarQube external issues; `--html-output` writes a report for people.
