@@ -908,7 +908,7 @@ struct IncompatibleMutantExecutorTests {
         defer { FileHelpers.cleanup(dir) }
         try "let x = 1".write(to: dir.appendingPathComponent("Foo.swift"), atomically: true, encoding: .utf8)
 
-        let launcher = WarmSandboxLauncher(testRunsTake: [.milliseconds(40)])
+        let launcher = WarmSandboxLauncher(warmBuildsEndTogether: true, testRunsStartTogether: true)
         let executor = makeIncompatibleMutantExecutorSPM(in: dir, launcher: launcher)
         let pool = makeSimulatorPool()
         try await pool.setUp()
@@ -978,7 +978,7 @@ struct IncompatibleMutantExecutorTests {
         let reused = try await SandboxFactory().createClean(projectPath: dir.path)
         defer { try? reused.cleanup() }
 
-        let launcher = WarmSandboxLauncher(testRunsTake: [.milliseconds(40)])
+        let launcher = WarmSandboxLauncher(warmBuildsEndTogether: true, testRunsStartTogether: true)
         let executor = makeIncompatibleMutantExecutorSPM(in: dir, launcher: launcher)
         let pool = makeSimulatorPool()
         try await pool.setUp()

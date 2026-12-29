@@ -13,17 +13,17 @@ final class DeadlineClock: Sendable {
 }
 
 actor DeadlineGate {
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [SignalWaiter] = []
     private var open = false
 
-    func wait() async {
-        if !open { await withCheckedContinuation { waiters.append($0) } }
+    func wait() async throws {
+        if !open { try await park(for: "the gate to open") }
     }
 
-    func meetPair() async {
+    func meetPair() async throws {
         guard !open else { return }
         if waiters.isEmpty {
-            await withCheckedContinuation { waiters.append($0) }
+            try await park(for: "a partner at the gate")
         } else {
             release()
         }
@@ -33,6 +33,12 @@ actor DeadlineGate {
         open = true
         for waiter in waiters { waiter.resume() }
         waiters.removeAll()
+    }
+
+    private func park(for signal: String) async throws {
+        let waiter = SignalWaiter()
+        waiters.append(waiter)
+        try await waiter.wait(for: signal)
     }
 }
 

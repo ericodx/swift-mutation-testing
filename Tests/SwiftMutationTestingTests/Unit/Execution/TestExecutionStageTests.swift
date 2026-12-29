@@ -728,11 +728,11 @@ extension TestExecutionStageTests {
         let launcher = DeadlineLauncher { request, index in
             if request.activeID != "m0" {
                 if request.activeID == "m1" { await started.release() } else { await nextWorker.release() }
-                await held.wait()
+                try await held.wait()
                 return .init()
             }
             if index == 1 {
-                await started.wait()
+                try await started.wait()
                 return .init(code: -1, output: "provisional", activates: false, elapsed: 11)
             }
             return .init(output: "settled", elapsed: 18)
@@ -740,7 +740,7 @@ extension TestExecutionStageTests {
         let fixture = try await DeadlineFixture(count: 3, workers: 2, launcher: launcher)
         defer { fixture.cleanUp() }
         let task = Task { try await fixture.execute() }
-        await nextWorker.wait()
+        try await nextWorker.wait()
         let log = fixture.directory.appendingPathComponent("m0.log")
         #expect(await launcher.requests.count == 3)
         #expect(fixture.entries.isEmpty)
@@ -767,7 +767,7 @@ extension TestExecutionStageTests {
     func deadlineConfirmedTimeouts() async throws {
         let pair = DeadlineGate()
         let launcher = DeadlineLauncher { _, index in
-            if index == 2 { await pair.meetPair() }
+            if index == 2 { try await pair.meetPair() }
             return .init(code: -1)
         }
         let fixture = try await DeadlineFixture(count: 4, workers: 8, launcher: launcher)
@@ -800,14 +800,14 @@ extension TestExecutionStageTests {
             let launcher = DeadlineLauncher { _, index in
                 if index == pass {
                     await started.release()
-                    await held.wait()
+                    try await held.wait()
                 }
                 return .init(code: -1)
             }
             let fixture = try await DeadlineFixture(launcher: launcher)
             defer { fixture.cleanUp() }
             let task = Task { try await fixture.execute() }
-            await started.wait()
+            try await started.wait()
             task.cancel()
             await held.release()
             await #expect(throws: CancellationError.self) { try await task.value }
