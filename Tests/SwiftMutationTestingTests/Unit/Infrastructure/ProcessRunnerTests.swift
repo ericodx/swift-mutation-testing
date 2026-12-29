@@ -261,7 +261,7 @@ struct ProcessRunnerTests {
         #expect(ContinuousClock.now - start < .seconds(10))
     }
 
-    @Test("Given a deadline that passes before the process starts, when it runs, then it is still stopped", .notInsideAMutationRun)
+    @Test("Given a deadline that passes before the process starts, when it runs, then it is still stopped")
     func aDeadlinePassedBeforeTheStartStopsTheProcess() async throws {
         let runner = Self.runnerWhoseDeadlinePassesBeforeTheStart()
         let start = ContinuousClock.now
@@ -272,7 +272,7 @@ struct ProcessRunnerTests {
         #expect(ContinuousClock.now - start < .seconds(10))
     }
 
-    @Test("Given a deadline that passes before an uncaptured process starts, when it runs, then it is still stopped", .notInsideAMutationRun)
+    @Test("Given a deadline that passes before an uncaptured process starts, when it runs, then it is still stopped")
     func aDeadlinePassedBeforeAnUncapturedStartStopsTheProcess() async throws {
         let runner = Self.runnerWhoseDeadlinePassesBeforeTheStart()
         let start = ContinuousClock.now
@@ -289,15 +289,21 @@ struct ProcessRunnerTests {
     }
 
     private static func runnerWhoseDeadlinePassesBeforeTheStart() -> ProcessRunner {
-        let fired = DispatchSemaphore(value: 0)
+        let fired = DeadlineGate()
         var runner = ProcessRunner(onTimeout: { pid in
             guard pid > 0 else {
-                fired.signal()
+                Task { await fired.release() }
                 return
             }
             kill(pid, SIGKILL)
         })
-        runner.willStart = { _ = fired.wait(timeout: .now() + 10) }
+        runner.willStart = {
+            do {
+                try await fired.wait()
+            } catch {
+                Issue.record("\(error)")
+            }
+        }
         return runner
     }
 

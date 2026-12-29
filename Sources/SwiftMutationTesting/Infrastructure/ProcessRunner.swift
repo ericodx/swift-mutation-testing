@@ -8,7 +8,7 @@ struct ProcessRunner: Sendable {
     }
     var processGroups: ProcessGroupRegistry = .shared
     var isCancelled: @Sendable () -> Bool = { Task.isCancelled }
-    var willStart: @Sendable () -> Void = {}
+    var willStart: @Sendable () async -> Void = {}
 
     private struct CaptureTarget {
         let fileHandle: FileHandle
@@ -55,12 +55,19 @@ struct ProcessRunner: Sendable {
 
         let killedByUs = KilledByUsFlag()
         let cancelled = KilledByUsFlag()
+        let timeoutTask = Task {
+            try await Task.sleep(for: .seconds(timeout))
+            killedByUs.mark()
+            onTimeout(process.processIdentifier)
+        }
 
         return try await awaitTermination(of: process, cancelled: cancelled) { continuation in
-            self.startProcess(
-                process, killedByUs: killedByUs, cancelled: cancelled, timeout: timeout,
+            run(
+                process, timeoutTask: timeoutTask, cancelled: cancelled, expired: killedByUs,
                 continuation: continuation
-            )
+            ) { terminated in
+                killedByUs.value ? -1 : terminated.terminationStatus
+            }
         }
     }
 
@@ -95,14 +102,18 @@ struct ProcessRunner: Sendable {
         let flags = StopFlags(
             killedByUs: KilledByUsFlag(), stoppedByRule: KilledByUsFlag(), cancelled: KilledByUsFlag()
         )
+        let capture = CaptureTarget(fileHandle: fileHandle, tempURL: tempURL)
+        let timeoutTask = capturingTimeoutTask(for: process, request: request, flags: flags, capture: capture)
+        let discardCapture = { discard(capture) }
 
         return try await awaitTermination(of: process, cancelled: flags.cancelled) { continuation in
-            self.startCapturingProcess(
-                process, request: request,
-                flags: flags,
-                capture: CaptureTarget(fileHandle: fileHandle, tempURL: tempURL),
-                continuation: continuation
-            )
+            run(
+                process, timeoutTask: timeoutTask, cancelled: flags.cancelled, expired: flags.killedByUs,
+                continuation: continuation,
+                onLaunchFailure: discardCapture
+            ) { terminated in
+                finish(terminated, request: request, flags: flags, capture: capture)
+            }
         }
     }
 
@@ -112,45 +123,23 @@ struct ProcessRunner: Sendable {
         start: (CheckedContinuation<Result, any Error>) -> Void
     ) async throws -> Result {
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation(start)
+            await willStart()
+            return try await withCheckedThrowingContinuation(start)
         } onCancel: {
             cancelled.mark()
             onTimeout(process.processIdentifier)
         }
     }
 
-    private func startProcess(
-        _ process: Process,
-        killedByUs: KilledByUsFlag,
-        cancelled: KilledByUsFlag,
-        timeout: Double,
-        continuation: CheckedContinuation<Int32, any Error>
-    ) {
-        let timeoutTask = Task {
-            try await Task.sleep(for: .seconds(timeout))
-            killedByUs.mark()
-            onTimeout(process.processIdentifier)
-        }
-
-        run(
-            process, timeoutTask: timeoutTask, cancelled: cancelled, expired: killedByUs, continuation: continuation
-        ) { terminated in
-            killedByUs.value ? -1 : terminated.terminationStatus
-        }
-    }
-
-    private func startCapturingProcess(
-        _ process: Process,
+    private func capturingTimeoutTask(
+        for process: Process,
         request: ProcessRequest,
         flags: StopFlags,
-        capture: CaptureTarget,
-        continuation: CheckedContinuation<(exitCode: Int32, output: String), any Error>
-    ) {
+        capture: CaptureTarget
+    ) -> Task<Void, any Error> {
         let timeout = request.timeout
         let stopRule = request.stopRule
-        let killedByUs = flags.killedByUs
-        let stoppedByRule = flags.stoppedByRule
-        let timeoutTask = Task {
+        return Task {
             let deadline = ContinuousClock.now + .seconds(timeout)
 
             if let stopRule {
@@ -160,7 +149,7 @@ struct ProcessRunner: Sendable {
                     try await Task.sleep(for: min(Self.pollInterval, deadline - .now))
 
                     if watcher.sawMarker() {
-                        stoppedByRule.mark()
+                        flags.stoppedByRule.mark()
                         onTimeout(process.processIdentifier)
                         return
                     }
@@ -169,30 +158,32 @@ struct ProcessRunner: Sendable {
                 try await Task.sleep(until: deadline)
             }
 
-            killedByUs.mark()
+            flags.killedByUs.mark()
             onTimeout(process.processIdentifier)
         }
+    }
 
-        let discardCapture = {
-            capture.fileHandle.closeFile()
-            try? FileManager.default.removeItem(at: capture.tempURL)
+    private func discard(_ capture: CaptureTarget) {
+        capture.fileHandle.closeFile()
+        try? FileManager.default.removeItem(at: capture.tempURL)
+    }
+
+    private func finish(
+        _ terminated: Process,
+        request: ProcessRequest,
+        flags: StopFlags,
+        capture: CaptureTarget
+    ) -> (exitCode: Int32, output: String) {
+        capture.fileHandle.closeFile()
+        let output = (try? readCapturedOutput(capture.tempURL)) ?? ""
+        try? FileManager.default.removeItem(at: capture.tempURL)
+        let exitCode: Int32
+        if flags.stoppedByRule.value, let stopRule = request.stopRule {
+            exitCode = stopRule.exitCode
+        } else {
+            exitCode = flags.killedByUs.value ? -1 : terminated.terminationStatus
         }
-        run(
-            process, timeoutTask: timeoutTask, cancelled: flags.cancelled, expired: killedByUs,
-            continuation: continuation,
-            onLaunchFailure: discardCapture
-        ) { terminated in
-            capture.fileHandle.closeFile()
-            let output = (try? readCapturedOutput(capture.tempURL)) ?? ""
-            try? FileManager.default.removeItem(at: capture.tempURL)
-            let exitCode: Int32
-            if stoppedByRule.value, let stopRule {
-                exitCode = stopRule.exitCode
-            } else {
-                exitCode = killedByUs.value ? -1 : terminated.terminationStatus
-            }
-            return (exitCode: exitCode, output: output)
-        }
+        return (exitCode: exitCode, output: output)
     }
 
     private func run<Result: Sendable>(
@@ -218,7 +209,6 @@ struct ProcessRunner: Sendable {
 
         do {
             try Task.checkCancellation()
-            willStart()
             try process.run()
             Self.checkOwnGroup(process.processIdentifier)
             track(process)
