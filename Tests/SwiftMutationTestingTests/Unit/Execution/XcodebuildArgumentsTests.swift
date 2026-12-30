@@ -92,4 +92,33 @@ struct XcodebuildArgumentsTests {
         #expect(build.arguments.suffix(2) == extra[...])
         #expect(test.arguments.suffix(2) == extra[...])
     }
+
+    @Test(
+        "Given -testPlan among the extra arguments, when a mutant's tests run, then only that pair is left out"
+    )
+    func theTestPassDropsTheTestPlan() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let launcher = CountingLauncher(wrapping: MockProcessLauncher(exitCode: 0))
+        let pool = makeSimulatorPool(launcher: launcher)
+        try await pool.setUp()
+        let plistDict: [String: Any] = ["MyTarget": ["EnvironmentVariables": [String: String]()]]
+        let data = try PropertyListSerialization.data(fromPropertyList: plistDict, format: .xml, options: 0)
+        let plist = try #require(XCTestRunPlist(data))
+        let context = TestExecutionContext(
+            artifact: BuildArtifact(derivedDataPath: dir.path, xctestrunURL: nil, plist: plist),
+            sandbox: Sandbox(rootURL: dir),
+            pool: pool,
+            configuration: makeRunnerConfiguration(xcodebuildArguments: ["-testPlan", "Smoke"] + extra)
+        )
+
+        _ = try await TestExecutionStage(
+            deps: makeExecutionDeps(launcher: launcher, cacheStorePath: dir.appendingPathComponent("c.json").path)
+        ).execute(mutants: [makeMutantDescriptor(isSchematizable: true)], in: context)
+
+        let tests = await launcher.requests.filter { $0.arguments.first == "test-without-building" }
+        #expect(!tests.isEmpty)
+        #expect(tests.allSatisfy { $0.arguments.suffix(2) == extra[...] })
+        #expect(tests.allSatisfy { !$0.arguments.contains("-testPlan") && !$0.arguments.contains("Smoke") })
+    }
 }
