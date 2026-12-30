@@ -229,4 +229,70 @@ struct BuildStageTests {
         }
     }
 
+    @Test("Given two xctestrun files and one default test plan, when build called, then the default plan's is chosen")
+    func choosesTheDefaultTestPlanAmongSeveralXctestruns() async throws {
+        let projectDir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(projectDir) }
+        let productsDir = try Self.makeProductsDir(in: projectDir)
+        try Self.writeXctestrun(plan: "Smoke", isDefault: false, named: "App_Smoke_macosx.xctestrun", in: productsDir)
+        try Self.writeXctestrun(plan: "App", isDefault: true, named: "App_App_macosx.xctestrun", in: productsDir)
+
+        let artifact = try await BuildStage(launcher: MockProcessLauncher(exitCode: 0)).build(
+            sandbox: Sandbox(rootURL: projectDir), arguments: [], scheme: "App", destination: "platform=macOS",
+            timeout: 60
+        )
+
+        #expect(artifact.xctestrunURL?.lastPathComponent == "App_App_macosx.xctestrun")
+        #expect(artifact.plist?.testPlanName == "App")
+    }
+
+    @Test("Given -testPlan among the arguments, when build called, then that plan's file is chosen over the default")
+    func choosesTheXctestrunOfTheNamedTestPlan() async throws {
+        let projectDir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(projectDir) }
+        let productsDir = try Self.makeProductsDir(in: projectDir)
+        try Self.writeXctestrun(plan: "App", isDefault: true, named: "App_App_macosx.xctestrun", in: productsDir)
+        try Self.writeXctestrun(plan: "Smoke", isDefault: false, named: "App_Smoke_macosx.xctestrun", in: productsDir)
+
+        let artifact = try await BuildStage(launcher: MockProcessLauncher(exitCode: 0)).build(
+            sandbox: Sandbox(rootURL: projectDir), arguments: ["-testPlan", "Smoke"], scheme: "App",
+            destination: "platform=macOS", timeout: 60
+        )
+
+        #expect(artifact.xctestrunURL?.lastPathComponent == "App_Smoke_macosx.xctestrun")
+    }
+
+    @Test("Given two xctestrun files and no default test plan, when build called, then the run fails naming both")
+    func failsNamingEveryXctestrunWhenNoneIsTheDefault() async throws {
+        let projectDir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(projectDir) }
+        let productsDir = try Self.makeProductsDir(in: projectDir)
+        try Self.writeXctestrun(plan: "Smoke", isDefault: false, named: "App_Smoke_macosx.xctestrun", in: productsDir)
+        try Self.writeXctestrun(plan: "Full", isDefault: false, named: "App_Full_macosx.xctestrun", in: productsDir)
+
+        await #expect(
+            throws: BuildError.severalXctestruns(names: ["App_Full_macosx.xctestrun", "App_Smoke_macosx.xctestrun"])
+        ) {
+            try await BuildStage(launcher: MockProcessLauncher(exitCode: 0)).build(
+                sandbox: Sandbox(rootURL: projectDir), arguments: [], scheme: "App", destination: "platform=macOS",
+                timeout: 60
+            )
+        }
+    }
+
+    private static func makeProductsDir(in projectDir: URL) throws -> URL {
+        let productsDir = projectDir.appendingPathComponent(".xmr-derived-data/Build/Products")
+        try FileManager.default.createDirectory(at: productsDir, withIntermediateDirectories: true)
+        return productsDir
+    }
+
+    private static func writeXctestrun(plan: String, isDefault: Bool, named name: String, in directory: URL) throws {
+        let plist: [String: Any] = [
+            "__xctestrun_metadata__": ["FormatVersion": 2],
+            "TestPlan": ["Name": plan, "IsDefault": isDefault],
+            "TestConfigurations": [["Name": "Default", "TestTargets": [["BlueprintName": "AppTests"]]]],
+        ]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: directory.appendingPathComponent(name))
+    }
 }

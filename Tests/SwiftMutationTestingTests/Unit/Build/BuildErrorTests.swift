@@ -49,4 +49,23 @@ struct BuildErrorTests {
         let rhs = BuildError.xctestrunNotFound
         #expect(lhs != rhs)
     }
+
+    @Test("Given severalXctestruns, when errorDescription accessed, then it names the files and the flag to choose")
+    func severalXctestrunsNamesTheFiles() {
+        let error = BuildError.severalXctestruns(names: ["App_Full.xctestrun", "App_Smoke.xctestrun"])
+        #expect(
+            error.errorDescription
+                == "The build left several .xctestrun files and none is the default test plan: "
+                + "App_Full.xctestrun, App_Smoke.xctestrun. "
+                + "Pass --xcodebuild-arg -testPlan --xcodebuild-arg <name> to choose one."
+        )
+    }
+
+    @Test("Given two severalXctestruns errors, when compared, then they are equal only with the same names")
+    func severalXctestrunsEquality() {
+        let names = ["a.xctestrun", "b.xctestrun"]
+        #expect(BuildError.severalXctestruns(names: names) == BuildError.severalXctestruns(names: names))
+        #expect(BuildError.severalXctestruns(names: names) != BuildError.severalXctestruns(names: ["a.xctestrun"]))
+        #expect(BuildError.severalXctestruns(names: names) != BuildError.xctestrunNotFound)
+    }
 }

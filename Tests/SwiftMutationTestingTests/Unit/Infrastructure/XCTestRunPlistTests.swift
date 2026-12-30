@@ -197,4 +197,55 @@ struct XCTestRunPlistTests {
 
         #expect(result == data)
     }
+
+    @Test(
+        "Given several TestConfigurations, when activating, then every target of every configuration carries the id"
+    )
+    func activatingReachesEveryConfiguration() throws {
+        let plistDict: [String: Any] = [
+            "TestConfigurations": [
+                ["Name": "Default", "TestTargets": [["BlueprintName": "AppTests"], ["BlueprintName": "UITests"]]],
+                ["Name": "French", "TestTargets": [["BlueprintName": "AppTests", "TestLanguage": "fr"]]],
+            ]
+        ]
+        let data = try PropertyListSerialization.data(fromPropertyList: plistDict, format: .xml, options: 0)
+        let plist = try #require(XCTestRunPlist(data))
+
+        let result = plist.activating("id_7")
+        let resultDict = try #require(
+            PropertyListSerialization.propertyList(from: result, options: [], format: nil) as? [String: Any]
+        )
+        let configs = try #require(resultDict["TestConfigurations"] as? [[String: Any]])
+        let targets = configs.flatMap { $0["TestTargets"] as? [[String: Any]] ?? [] }
+        let ids = targets.map { target in
+            (target["EnvironmentVariables"] as? [String: String])?["__SWIFT_MUTATION_TESTING_ACTIVE"]
+        }
+
+        #expect(configs.count == 2)
+        #expect(ids == ["id_7", "id_7", "id_7"])
+    }
+
+    @Test("Given a plist with a TestPlan block, when read, then its name and default flag are exposed")
+    func readsTheTestPlan() throws {
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["TestPlan": ["Name": "Smoke", "IsDefault": true], "TestConfigurations": []],
+            format: .xml, options: 0
+        )
+        let plist = try #require(XCTestRunPlist(data))
+
+        #expect(plist.testPlanName == "Smoke")
+        #expect(plist.isDefaultTestPlan)
+    }
+
+    @Test("Given a legacy plist without a TestPlan block, when read, then there is no plan name and no default")
+    func aLegacyPlistHasNoTestPlan() throws {
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["__xctestrun_metadata__": ["FormatVersion": 1], "AppTests": [:] as [String: Any]],
+            format: .xml, options: 0
+        )
+        let plist = try #require(XCTestRunPlist(data))
+
+        #expect(plist.testPlanName == nil)
+        #expect(!plist.isDefaultTestPlan)
+    }
 }
