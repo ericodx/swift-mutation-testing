@@ -500,7 +500,7 @@ flowchart TD
     REACH -- yes --> NOCOV["ResultRecorder.record<br>noCoverage, not activated<br>no xcodebuild"]
     REACH -- "no, or no map" --> PLIST["ActivationMarker<br>XCTestRunPlist.activating(mutantID, activationFile:)"]
     PLIST --> ACQUIRE["pool.acquire SimulatorSlot"]
-    ACQUIRE --> LAUNCH["xcodebuild test-without-building<br>-xctestrun -destination -resultBundlePath<br>-derivedDataPath -collect-test-diagnostics never<br>-only-testing per reaching test, or the --target one<br>then the --xcodebuild-arg arguments"]
+    ACQUIRE --> LAUNCH["xcodebuild test-without-building<br>-xctestrun -destination -resultBundlePath<br>-derivedDataPath -collect-test-diagnostics never<br>-only-testing per reaching test, or the --target one<br>then the --xcodebuild-arg arguments, minus -testPlan"]
     LAUNCH --> RELEASE["pool.release slot<br>marker.wasWritten"]
     RELEASE --> PARSE["ResultParser.parse"]
     PARSE --> CLEANUP["delete .xcresult"]
