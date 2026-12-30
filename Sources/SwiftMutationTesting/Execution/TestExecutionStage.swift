@@ -479,7 +479,8 @@ struct TestExecutionStage: Sendable {
                 "-destination", slot.destination,
                 "-resultBundlePath", xcresultPath,
                 "-derivedDataPath", context.artifact.derivedDataPath,
-            ] + ToolRequests.noTestDiagnostics + arguments + context.configuration.build.xcodebuildArguments
+            ] + ToolRequests.noTestDiagnostics + arguments
+            + ToolRequests.withoutTestPlan(context.configuration.build.xcodebuildArguments)
 
         let start = Date()
         let captured = try await deps.launcher.launchCapturing(
