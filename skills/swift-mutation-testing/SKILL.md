@@ -13,7 +13,7 @@ Reference, when a detail here is not enough: [Usage](https://github.com/ericodx/
 
 ## 1. Preconditions
 
-1. **The tool is installed.** Run `swift-mutation-testing --version`. If it is missing, ask the user before installing it with `brew tap ericodx/homebrew-tools && brew install swift-mutation-testing`. It needs macOS 15+ and Swift 6.2+.
+1. **The tool is installed.** Run `swift-mutation-testing --version`. If it is missing, ask the user before installing it with `brew tap ericodx/homebrew-tools && brew install swift-mutation-testing`, or, in a project that pins its tools with mise, with `mise use github:ericodx/swift-mutation-testing@<version>`. It needs macOS 15+ and Swift 6.2+.
 2. **The suite passes without mutations.** A suite that already fails kills every mutant, and the score means nothing. The tool checks this itself, on a Swift package and on an Xcode project alike: when the unmutated suite fails, crashes or does not finish within `--timeout`, it stops with exit code `1` and names the failing tests (`--keep-logs <dir>` keeps the suite's output as `baseline.log`). Fix those first.
 3. **The run is not in a hurry.** The suite runs once per mutant. On a package with a two-second suite and 300 mutants, expect minutes. On an app, expect much longer. Tell the user what you are about to start, and narrow the scope (step 2) when the project is large.
 
