@@ -28,16 +28,7 @@ struct BuildStage: Sendable {
         }
 
         let productsURL = derivedDataURL.appendingPathComponent("Build/Products")
-
-        guard let xctestrunURL = findXctestrun(in: productsURL) else {
-            throw BuildError.xctestrunNotFound
-        }
-
-        let data = try Data(contentsOf: xctestrunURL)
-
-        guard let plist = XCTestRunPlist(data) else {
-            throw BuildError.xctestrunNotFound
-        }
+        let (xctestrunURL, plist) = try xctestrun(in: productsURL, testPlan: ToolRequests.testPlan(in: arguments))
 
         return BuildArtifact(
             derivedDataPath: derivedDataURL.path,
@@ -85,12 +76,29 @@ struct BuildStage: Sendable {
         return SchemaNarrower.errorLocations(in: output, under: root).isEmpty
     }
 
-    private func findXctestrun(in directory: URL) -> URL? {
+    private func xctestrun(in directory: URL, testPlan: String?) throws -> (URL, XCTestRunPlist) {
         let items =
             (try? FileManager.default.contentsOfDirectory(
                 at: directory,
                 includingPropertiesForKeys: nil
             )) ?? []
-        return items.first { $0.pathExtension == "xctestrun" }
+        let candidates = items.filter { $0.pathExtension == "xctestrun" }
+            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            .compactMap { url in (try? Data(contentsOf: url)).flatMap(XCTestRunPlist.init).map { (url, $0) } }
+
+        if let testPlan, let chosen = candidates.first(where: { $0.1.testPlanName == testPlan }) {
+            return chosen
+        }
+        if candidates.count == 1, let only = candidates.first {
+            return only
+        }
+        let defaults = candidates.filter(\.1.isDefaultTestPlan)
+        if defaults.count == 1, let chosen = defaults.first {
+            return chosen
+        }
+        guard candidates.isEmpty else {
+            throw BuildError.severalXctestruns(names: candidates.map(\.0.lastPathComponent))
+        }
+        throw BuildError.xctestrunNotFound
     }
 }
