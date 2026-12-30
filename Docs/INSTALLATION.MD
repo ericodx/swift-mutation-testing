@@ -40,6 +40,37 @@ brew untap ericodx/homebrew-tools  # optional
 
 ---
 
+## mise
+
+[mise](https://mise.jdx.dev) installs the binary of a published release through its `github` backend, and pins the version in a `mise.toml` that the project commits, so everyone on the team and the CI run the same version.
+
+```bash
+mise use --global github:ericodx/swift-mutation-testing@1.8.0
+swift-mutation-testing --version
+# swift-mutation-testing 1.8.0 [arm64-macos26]
+```
+
+To pin the version to one project instead, run the command without `--global` at the project root. It writes the pin to `mise.toml`:
+
+```toml
+[tools]
+"github:ericodx/swift-mutation-testing" = "1.8.0"
+```
+
+Pin an exact version. `latest` is accepted, but it moves with every release, and when mise's `minimum_release_age` setting is on it skips any release younger than that age; an exact version is installed either way. mise downloads the same `swift-mutation-testing-v<version>-macos.tar.gz` that the [next section](#download-a-pre-built-binary) describes, so it serves Apple silicon only; on an Intel Mac, [build from source](#build-from-source).
+
+### Updating
+
+Run `mise use` again with the new version, or change the version in `mise.toml` and run `mise install`.
+
+### Uninstalling
+
+```bash
+mise unuse --global github:ericodx/swift-mutation-testing   # drop --global for a project pin
+```
+
+---
+
 ## Download a pre-built binary
 
 Pre-built binaries are published with every release on the [GitHub Releases page](https://github.com/ericodx/swift-mutation-testing/releases): one archive per release, `swift-mutation-testing-v<version>-macos.tar.gz`, holding the single `swift-mutation-testing` executable. It is built by the release workflow with `swift build -c release` on a `macos-26` GitHub runner, which is Apple silicon, so the binary is arm64 only; on an Intel Mac, [build from source](#build-from-source).

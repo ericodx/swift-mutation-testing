@@ -45,7 +45,7 @@ brew tap ericodx/homebrew-tools
 brew install swift-mutation-testing
 ```
 
-Other installation methods — pre-built binary, build from source — are covered in the [Installation Guide](Docs/INSTALLATION.MD).
+Other installation methods — mise, pre-built binary, build from source — are covered in the [Installation Guide](Docs/INSTALLATION.MD).
 
 ## Quick start
 
@@ -149,7 +149,7 @@ Then ask Claude, in a Swift project, something like *"how good are the tests in 
 | Document | Description |
 |---|---|
 | [Building](Docs/BUILDING.md) | Contributor build, test, fixture, and local hook workflow |
-| [Installation](Docs/INSTALLATION.MD) | Homebrew, pre-built binary, build from source, Claude Code plugin |
+| [Installation](Docs/INSTALLATION.MD) | Homebrew, mise, pre-built binary, build from source, Claude Code plugin |
 | [Usage & Configuration](Docs/USAGE.MD) | CLI options, YAML config, output formats, CI integration |
 | [Mutation Results](Docs/MUTATION-RESULTS.md) | What each result means and when it occurs; schematizable vs incompatible mutants |
 | [Operators](Docs/OPERATORS.md) | Every operator's tier, the campaign that measured it, and how to reproduce the numbers |
