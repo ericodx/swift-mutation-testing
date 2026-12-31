@@ -49,6 +49,8 @@ enum HelpText {
           --sources-path <path>         Root directory to discover Swift source files (default: project path)
           --exclude <pattern>           Leave out files matching a glob (**/Generated/**) or containing a
                                         path fragment (/Generated/) (repeatable)
+          --include <pattern>           Mutate only the files matching a glob or containing a path
+                                        fragment; exclusions still apply (repeatable)
           --exclude-call <name>         A call RemoveSideEffects never removes: a function name (log) or a
                                         dotted callee (Logger.log) (repeatable)
           --operator-tier <tier>        Run the operators up to this tier: conservative, default or

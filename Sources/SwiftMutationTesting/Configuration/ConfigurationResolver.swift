@@ -7,9 +7,8 @@ struct ConfigurationResolver: Sendable {
         [
             "scheme", "destination", "workspace", "project", "test-target", "timeout", "timeout-factor",
             "build-timeout", "concurrency", "no-cache", "no-warm-sandbox", "testing-framework", "keep-logs",
-            "quiet", "timing", "sources-path", "exclude",
-            "exclude-patterns", "exclude-calls", "operators", "disabled-mutators", "operator-tier", "min-score",
-            "max-score-drop",
+            "quiet", "timing", "sources-path", "exclude", "exclude-patterns", "include", "exclude-calls",
+            "operators", "disabled-mutators", "operator-tier", "min-score", "max-score-drop",
             "max-new-survivors", "max-integrity-warnings", "max-inconclusive", "baseline", "xcodebuild-args",
             "test-launcher",
         ] + ReportFormat.allCases.map(\.fileKey)
@@ -82,17 +81,7 @@ struct ConfigurationResolver: Sendable {
                 testingFramework: testingFramework
             ),
             reporting: try resolvedReporting(cli: cliArguments, fileValues: fileValues),
-            filter: .init(
-                sourcesPath: cliArguments.filter.sourcesPath ?? fileValues["sources-path"],
-                excludePatterns: resolveList(
-                    cli: cliArguments.filter.excludePatterns,
-                    keys: ["exclude", "exclude-patterns"],
-                    from: fileValues
-                ),
-                excludeCalls: resolveList(
-                    cli: cliArguments.filter.excludeCalls, keys: ["exclude-calls"], from: fileValues),
-                operators: try resolveOperators(cli: cliArguments, fileValues: fileValues)
-            ),
+            filter: try resolvedFilter(cli: cliArguments, fileValues: fileValues),
             gate: try resolveGate(cli: cliArguments.gate, fileValues: fileValues, projectPath: projectPath)
         )
     }
@@ -421,6 +410,20 @@ struct ConfigurationResolver: Sendable {
                 message: "--xcodebuild-arg cannot pass \(reserved): swift-mutation-testing sets it on every call itself"
             )
         }
+    }
+
+    private func resolvedFilter(
+        cli: ParsedArguments, fileValues: [String: String]
+    ) throws -> RunnerConfiguration.FilterOptions {
+        .init(
+            sourcesPath: cli.filter.sourcesPath ?? fileValues["sources-path"],
+            excludePatterns: resolveList(
+                cli: cli.filter.excludePatterns, keys: ["exclude", "exclude-patterns"], from: fileValues
+            ),
+            includePatterns: resolveList(cli: cli.filter.includePatterns, keys: ["include"], from: fileValues),
+            excludeCalls: resolveList(cli: cli.filter.excludeCalls, keys: ["exclude-calls"], from: fileValues),
+            operators: try resolveOperators(cli: cli, fileValues: fileValues)
+        )
     }
 
     private func resolveList(cli: [String], keys: [String], from fileValues: [String: String]) -> [String] {

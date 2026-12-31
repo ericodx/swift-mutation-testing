@@ -20,7 +20,26 @@ struct FileDiscoveryStage: Sendable {
         "/Snippets/",
     ]
 
+    init(warn: @escaping @Sendable (String) -> Void = StandardError.write) {
+        self.warn = warn
+    }
+
     func run(input: DiscoveryInput) throws -> [SourceFile] {
+        let candidates = try candidates(for: input).filter {
+            !isExcluded(path: $0, excludePatterns: input.excludePatterns, projectPath: input.projectPath)
+        }
+        let included = include(candidates, matching: input.includePatterns, projectPath: input.projectPath)
+        return included.compactMap { path in
+            (try? String(contentsOf: URL(fileURLWithPath: path), encoding: .utf8))
+                .map { SourceFile(path: path, content: $0) }
+        }
+    }
+
+    // MARK: - Private
+
+    private let warn: @Sendable (String) -> Void
+
+    private func candidates(for input: DiscoveryInput) throws -> [String] {
         let url = URL(fileURLWithPath: input.sourcesPath)
 
         var isDirectory: ObjCBool = false
@@ -32,11 +51,7 @@ struct FileDiscoveryStage: Sendable {
             guard url.pathExtension == "swift" else {
                 throw FileDiscoveryError.sourcesPathNotSwift(input.sourcesPath)
             }
-            let path = CanonicalPath.make(for: url.path)
-            guard !isExcluded(path: path, excludePatterns: input.excludePatterns, projectPath: input.projectPath),
-                let content = try? String(contentsOf: url, encoding: .utf8)
-            else { return [] }
-            return [SourceFile(path: path, content: content)]
+            return [CanonicalPath.make(for: url.path)]
         }
 
         guard
@@ -47,27 +62,21 @@ struct FileDiscoveryStage: Sendable {
             )
         else { throw FileDiscoveryError.sourcesPathNotFound(input.sourcesPath) }
 
-        var sourceFiles: [SourceFile] = []
+        return enumerator.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }.map(\.path)
+    }
 
-        for case let fileURL as URL in enumerator {
-            guard fileURL.pathExtension == "swift" else {
-                continue
-            }
-
-            let path = fileURL.path
-
-            guard !isExcluded(path: path, excludePatterns: input.excludePatterns, projectPath: input.projectPath) else {
-                continue
-            }
-
-            guard let content = try? String(contentsOf: fileURL, encoding: .utf8) else {
-                continue
-            }
-
-            sourceFiles.append(SourceFile(path: path, content: content))
+    private func include(_ candidates: [String], matching patterns: [String], projectPath: String) -> [String] {
+        guard !patterns.isEmpty else { return candidates }
+        var unmatched = patterns
+        let included = candidates.filter { path in
+            let matching = patterns.filter { PathPattern.matches($0, path: path, projectPath: projectPath) }
+            unmatched.removeAll(where: matching.contains)
+            return !matching.isEmpty
         }
-
-        return sourceFiles
+        for pattern in unmatched {
+            warn("Warning: --include '\(pattern)' matched no files")
+        }
+        return included
     }
 
     private func isExcluded(path: String, excludePatterns: [String], projectPath: String) -> Bool {
@@ -81,6 +90,6 @@ struct FileDiscoveryStage: Sendable {
             }
         }
 
-        return excludePatterns.contains { ExcludePattern.matches($0, path: path, projectPath: projectPath) }
+        return excludePatterns.contains { PathPattern.matches($0, path: path, projectPath: projectPath) }
     }
 }

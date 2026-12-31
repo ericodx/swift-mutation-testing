@@ -8,4 +8,5 @@ struct DiscoveryInput: Sendable {
     let excludePatterns: [String]
     let operators: [String]
     var excludeCalls: [String] = []
+    var includePatterns: [String] = []
 }

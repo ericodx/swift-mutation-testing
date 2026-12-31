@@ -54,6 +54,7 @@ struct Plan: Sendable, Codable, Equatable {
         let excludePatterns: [String]
         let operators: [String]
         var excludeCalls: [String] = []
+        var includePatterns: [String] = []
     }
 
     struct File: Sendable, Codable, Equatable {
@@ -92,5 +93,6 @@ extension Plan.Scope {
         excludePatterns = try container.decode([String].self, forKey: .excludePatterns)
         operators = try container.decode([String].self, forKey: .operators)
         excludeCalls = try container.decodeIfPresent([String].self, forKey: .excludeCalls) ?? []
+        includePatterns = try container.decodeIfPresent([String].self, forKey: .includePatterns) ?? []
     }
 }

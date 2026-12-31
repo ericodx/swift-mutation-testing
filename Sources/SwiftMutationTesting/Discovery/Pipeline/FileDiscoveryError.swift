@@ -15,7 +15,7 @@ enum FileDiscoveryError: Error, Equatable, Sendable, LocalizedError {
 
         case .noMutants(let path):
             return "no mutants found under '\(path)', so nothing was measured and no score is given; "
-                + "check --sources-path, --exclude and the operators"
+                + "check --sources-path, --include, --exclude and the operators"
         }
     }
 }
