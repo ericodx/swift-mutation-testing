@@ -5,6 +5,10 @@ on:
     branches: [ main ]
     paths-ignore:
       - '**/*.md'
+      - '**/*.MD'
+      - 'Docs/Assets/**'
+      - '**/*.yml'
+      - '**/*.yaml'
   workflow_dispatch:
 
 jobs:
