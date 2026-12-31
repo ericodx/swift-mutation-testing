@@ -1,6 +1,6 @@
 import Foundation
 
-enum ExcludePattern {
+enum PathPattern {
     static func matches(_ pattern: String, path: String, projectPath: String) -> Bool {
         guard isGlob(pattern) else {
             return path.contains(pattern)

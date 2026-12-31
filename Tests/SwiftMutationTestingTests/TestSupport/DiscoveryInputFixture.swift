@@ -9,7 +9,8 @@ func makeDiscoveryInput(
     sourcesPath: String,
     excludePatterns: [String] = [],
     operators: [String] = [],
-    excludeCalls: [String] = []
+    excludeCalls: [String] = [],
+    includePatterns: [String] = []
 ) -> DiscoveryInput {
     DiscoveryInput(
         projectPath: projectPath,
@@ -20,6 +21,7 @@ func makeDiscoveryInput(
         sourcesPath: sourcesPath,
         excludePatterns: excludePatterns,
         operators: operators,
-        excludeCalls: excludeCalls
+        excludeCalls: excludeCalls,
+        includePatterns: includePatterns
     )
 }

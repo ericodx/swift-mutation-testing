@@ -52,7 +52,8 @@ struct Planner: Sendable {
                 sourcesPath: Self.relative(input.sourcesPath, to: input.projectPath),
                 excludePatterns: input.excludePatterns,
                 operators: input.operators.isEmpty ? OperatorRegistry.allOperatorNames : input.operators,
-                excludeCalls: input.excludeCalls
+                excludeCalls: input.excludeCalls,
+                includePatterns: input.includePatterns
             ),
             files: files,
             mutants: mutants

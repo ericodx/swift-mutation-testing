@@ -2,12 +2,12 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite("ExcludePattern")
-struct ExcludePatternTests {
+@Suite("PathPattern")
+struct PathPatternTests {
     private static let root = "/work/App"
 
     private func matches(_ pattern: String, _ relative: String) -> Bool {
-        ExcludePattern.matches(pattern, path: "\(Self.root)/\(relative)", projectPath: Self.root)
+        PathPattern.matches(pattern, path: "\(Self.root)/\(relative)", projectPath: Self.root)
     }
 
     @Test(
@@ -36,19 +36,34 @@ struct ExcludePatternTests {
         #expect(matches("/Generated/", "Sources/Generated/Model.swift"))
         #expect(matches("Generated", "Sources/GeneratedCode/Model.swift"))
         #expect(!matches("/Generated/", "Sources/App/Model.swift"))
-        #expect(!ExcludePattern.isGlob("/Generated/"))
-        #expect(ExcludePattern.isGlob("**/Generated/**"))
+        #expect(!PathPattern.isGlob("/Generated/"))
+        #expect(PathPattern.isGlob("**/Generated/**"))
     }
 
     @Test("Given a pattern whose only glob character is ? or [, when checked, then it is a glob")
     func aSingleWildcardCharacterMakesAGlob() {
-        #expect(ExcludePattern.isGlob("Sources/?pp.swift"))
-        #expect(ExcludePattern.isGlob("Sources/[AB].swift"))
-        #expect(ExcludePattern.isGlob("Sources/App*.swift"))
+        #expect(PathPattern.isGlob("Sources/?pp.swift"))
+        #expect(PathPattern.isGlob("Sources/[AB].swift"))
+        #expect(PathPattern.isGlob("Sources/App*.swift"))
     }
 
     @Test("Given an absolute glob, when matched, then it matches the absolute path")
     func absoluteGlobs() {
         #expect(matches("/work/App/Sources/Generated/*", "Sources/Generated/Model.swift"))
+    }
+
+    @Test(
+        "Given the patterns an include would use, when matched, then a path, a glob and a fragment select their files",
+        arguments: [
+            ("Sources/App/Main.swift", "Sources/App/Main.swift", true),
+            ("Sources/App/Main.swift", "Sources/App/MainView.swift", false),
+            ("Sources/App/**", "Sources/App/Deep/Main.swift", true),
+            ("Sources/App/**", "Sources/Core/Main.swift", false),
+            ("/Billing/", "Sources/Billing/Invoice.swift", true),
+            ("/Billing/", "Sources/App/Billing.swift", false),
+        ]
+    )
+    func includes(pattern: String, relative: String, included: Bool) {
+        #expect(matches(pattern, relative) == included)
     }
 }

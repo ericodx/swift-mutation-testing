@@ -11,6 +11,7 @@ extension RunnerConfiguration {
         configuration.filter.sourcesPath = PlanMaterializer.absolute(plan.scope.sourcesPath, in: projectPath)
         configuration.filter.excludePatterns = plan.scope.excludePatterns
         configuration.filter.excludeCalls = plan.scope.excludeCalls
+        configuration.filter.includePatterns = plan.scope.includePatterns
         configuration.filter.operators = plan.scope.operators
         return configuration
     }

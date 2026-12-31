@@ -46,12 +46,14 @@ struct BaselineTests {
     @Test("Given operators and patterns in any order, when a scope is made, then both lists are sorted")
     func scopeSortsItsLists() {
         let scope = BaselineScope(
-            operators: ["b", "a"], sourcesPath: ".", excludePatterns: ["/Z/", "/A/"], excludeCalls: ["track", "log"]
+            operators: ["b", "a"], sourcesPath: ".", excludePatterns: ["/Z/", "/A/"], excludeCalls: ["track", "log"],
+            includePatterns: ["/Core/", "/App/"]
         )
 
         #expect(scope.operators == ["a", "b"])
         #expect(scope.excludePatterns == ["/A/", "/Z/"])
         #expect(scope.excludeCalls == ["log", "track"])
+        #expect(scope.includePatterns == ["/App/", "/Core/"])
     }
 
     @Test("Given a configuration with excluded calls, when a scope is read, then it carries them sorted")
@@ -64,7 +66,17 @@ struct BaselineTests {
         #expect(BaselineScope(configuration: makeRunnerConfiguration(projectPath: "/tmp")).excludeCalls.isEmpty)
     }
 
-    @Test("Given a scope written before excluded calls existed, when decoded, then it has none")
+    @Test("Given a configuration with include patterns, when a scope is read, then it carries them sorted")
+    func scopeCarriesTheIncludePatterns() {
+        let configuration = makeRunnerConfiguration(projectPath: "/tmp", includePatterns: ["/Core/", "/App/"])
+
+        let scope = BaselineScope(configuration: configuration)
+
+        #expect(scope.includePatterns == ["/App/", "/Core/"])
+        #expect(BaselineScope(configuration: makeRunnerConfiguration(projectPath: "/tmp")).includePatterns.isEmpty)
+    }
+
+    @Test("Given a scope written before excluded calls and include patterns existed, when decoded, then it has none")
     func aScopeWithoutExcludedCallsStillDecodes() throws {
         let json = Data(#"{"operators": ["A"], "sourcesPath": ".", "excludePatterns": []}"#.utf8)
 
@@ -72,6 +84,7 @@ struct BaselineTests {
 
         #expect(scope == BaselineScope(operators: ["A"], sourcesPath: ".", excludePatterns: []))
         #expect(scope.excludeCalls.isEmpty)
+        #expect(scope.includePatterns.isEmpty)
     }
 
     @Test("Given no operator filter and no sources path, when a scope is read, then it is every operator at the root")
@@ -114,7 +127,8 @@ struct BaselineTests {
     func namesEachDifference() {
         let recorded = BaselineScope(operators: ["A", "B"], sourcesPath: ".", excludePatterns: [])
         let current = BaselineScope(
-            operators: ["A"], sourcesPath: "Sources", excludePatterns: ["/Gen/"], excludeCalls: ["log"]
+            operators: ["A"], sourcesPath: "Sources", excludePatterns: ["/Gen/"], excludeCalls: ["log"],
+            includePatterns: ["/App/"]
         )
 
         let differences = current.differences(from: recorded)
@@ -124,6 +138,7 @@ struct BaselineTests {
                 "operators: A, B → A",
                 "sources path: . → Sources",
                 "exclude patterns: none → /Gen/",
+                "include patterns: none → /App/",
                 "excluded calls: none → log",
             ]
         )

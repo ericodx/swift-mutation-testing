@@ -95,6 +95,7 @@ struct DiscoveryInput: Sendable {
     let excludePatterns: [String]
     let operators: [String]
     var excludeCalls: [String] = []
+    var includePatterns: [String] = []
 }
 ```
 
@@ -106,9 +107,10 @@ struct DiscoveryInput: Sendable {
 | `concurrency` | Number of parallel test workers |
 | `noCache` | Disable result cache |
 | `sourcesPath` | Root directory for Swift source file collection |
-| `excludePatterns` | Globs or path fragments of files to skip (`ExcludePattern`) |
+| `excludePatterns` | Globs or path fragments of files to skip (`PathPattern`) |
 | `operators` | Active operator identifiers (empty = all) |
 | `excludeCalls` | Calls `RemoveSideEffects` never removes; `Planner` turns them into `OperatorOptions` and records them in the plan's scope |
+| `includePatterns` | Globs or path fragments (`PathPattern`); when any, only the files matching one of them are discovered |
 
 ---
 
@@ -116,6 +118,7 @@ struct DiscoveryInput: Sendable {
 
 ```swift
 struct FileDiscoveryStage: Sendable {
+    init(warn: @escaping @Sendable (String) -> Void = StandardError.write)
     func run(input: DiscoveryInput) throws -> [SourceFile]
 }
 ```
@@ -126,22 +129,24 @@ Recursively enumerates the directory tree under `input.sourcesPath` using `FileM
 
 `/Tests/`, `/Mocks/`, `/Stubs/`, `/Fakes/`, `/TestHelpers/`, `/TestSupport/`, `Tests.swift`, `Mock.swift`, `Spec.swift`, `/.build/`, `/.swift-mutation-testing-derived-data/`, the cache directory (`/<CacheStore.directoryName>/`, `/.swift-mutation-testing-cache/`), `/DerivedData/`, the package manifests `/Package.swift` and `/Package@swift-` — a manifest is build configuration, not product code, and a mutation in it changes the build of every mutant — and `/Snippets/`, SwiftPM's directory for documentation snippets, which no test runs
 
-Files matching any of `excludePatterns` are also excluded, through `ExcludePattern.matches` (below).
+Files matching any of `excludePatterns` are also excluded, through `PathPattern.matches` (below).
+
+**Inclusions** come after every exclusion: when `includePatterns` is not empty, only the files left that match at least one pattern (`PathPattern.matches` again) are kept, so an `include` never brings back an excluded file. A pattern no remaining file matched is reported through `warn` as `Warning: --include '<pattern>' matched no files`; with nothing left the stage returns an empty list, and the command ends as it does for a scope without mutants.
 
 Throws `FileDiscoveryError.sourcesPathNotFound` if `sourcesPath` does not exist, and `.sourcesPathNotSwift` if it is a file that is not Swift.
 
 ---
 
-## Discovery/Pipeline/ExcludePattern.swift
+## Discovery/Pipeline/PathPattern.swift
 
 ```swift
-enum ExcludePattern {
+enum PathPattern {
     static func matches(_ pattern: String, path: String, projectPath: String) -> Bool
     static func isGlob(_ pattern: String) -> Bool
 }
 ```
 
-How an `--exclude` or `exclude` pattern matches a file. `isGlob` is true for a pattern with `*`, `?` or `[`; such a pattern is matched with `fnmatch(3)` without `FNM_PATHNAME` (so `*` and `**` cross directories) against the path relative to the project root (`ProjectRelativePath.make`), that path with a leading `/`, and the absolute path — any one matching is enough. Any other pattern is a fragment the absolute path must contain. Before, every pattern was a fragment, so the documented globs (`**/Generated/**`) matched nothing.
+How an `--exclude`, `exclude`, `--include` or `include` pattern matches a file. `isGlob` is true for a pattern with `*`, `?` or `[`; such a pattern is matched with `fnmatch(3)` without `FNM_PATHNAME` (so `*` and `**` cross directories) against the path relative to the project root (`ProjectRelativePath.make`), that path with a leading `/`, and the absolute path — any one matching is enough. Any other pattern is a fragment the absolute path must contain. Before, every pattern was a fragment, so the documented globs (`**/Generated/**`) matched nothing.
 
 ---
 

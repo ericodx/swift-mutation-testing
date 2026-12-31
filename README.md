@@ -33,6 +33,7 @@ Mutation testing introduces controlled changes to your code to verify that your 
 - Multiple report formats: text, JSON (Stryker-compatible), HTML, SonarQube, SARIF (GitHub code scanning), Markdown
 - Pull request annotations through GitHub code scanning, and a job summary, from the SARIF and Markdown reports
 - Simulator pool for simulator destinations: one clone of the destination's simulator per worker, cloned and booted while the schema builds
+- Scope by file — `--include` mutates only the files a pattern matches, so a CI job can test the files a pull request changed
 - Mutation suppression by comment — `// swift-mutation-testing:disable` on a declaration, `// swift-mutation-testing:disable-next-line` on a line, for every operator or only for the ones named (`// swift-mutation-testing:disable RemoveSideEffects`)
 - Quality gate for CI: minimum score, maximum drop, no new survivors against a committed baseline, a limit on integrity warnings, and a limit on inconclusive verdicts
 - Configurable via YAML or CLI flags

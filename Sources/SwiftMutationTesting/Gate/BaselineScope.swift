@@ -5,12 +5,17 @@ struct BaselineScope: Sendable, Codable, Equatable {
     let sourcesPath: String
     let excludePatterns: [String]
     let excludeCalls: [String]
+    let includePatterns: [String]
 
-    init(operators: [String], sourcesPath: String, excludePatterns: [String], excludeCalls: [String] = []) {
+    init(
+        operators: [String], sourcesPath: String, excludePatterns: [String], excludeCalls: [String] = [],
+        includePatterns: [String] = []
+    ) {
         self.operators = operators.sorted()
         self.sourcesPath = sourcesPath
         self.excludePatterns = excludePatterns.sorted()
         self.excludeCalls = excludeCalls.sorted()
+        self.includePatterns = includePatterns.sorted()
     }
 
     init(from decoder: any Decoder) throws {
@@ -19,7 +24,8 @@ struct BaselineScope: Sendable, Codable, Equatable {
             operators: try container.decode([String].self, forKey: .operators),
             sourcesPath: try container.decode(String.self, forKey: .sourcesPath),
             excludePatterns: try container.decode([String].self, forKey: .excludePatterns),
-            excludeCalls: try container.decodeIfPresent([String].self, forKey: .excludeCalls) ?? []
+            excludeCalls: try container.decodeIfPresent([String].self, forKey: .excludeCalls) ?? [],
+            includePatterns: try container.decodeIfPresent([String].self, forKey: .includePatterns) ?? []
         )
     }
 
@@ -35,7 +41,8 @@ struct BaselineScope: Sendable, Codable, Equatable {
             operators: operators.isEmpty ? OperatorRegistry.allOperatorNames : operators,
             sourcesPath: sourcesPath == root ? "." : ProjectRelativePath.make(for: sourcesPath, in: root),
             excludePatterns: configuration.filter.excludePatterns,
-            excludeCalls: configuration.filter.excludeCalls
+            excludeCalls: configuration.filter.excludeCalls,
+            includePatterns: configuration.filter.includePatterns
         )
     }
 
@@ -50,6 +57,11 @@ struct BaselineScope: Sendable, Codable, Equatable {
         if excludePatterns != other.excludePatterns {
             differences.append(
                 "exclude patterns: \(describe(other.excludePatterns)) → \(describe(excludePatterns))"
+            )
+        }
+        if includePatterns != other.includePatterns {
+            differences.append(
+                "include patterns: \(describe(other.includePatterns)) → \(describe(includePatterns))"
             )
         }
         if excludeCalls != other.excludeCalls {

@@ -19,12 +19,14 @@ struct BaselineStoreTests {
         #expect(try store.read(from: path) == baseline)
     }
 
-    @Test("Given a baseline whose scope excludes calls, when read back, then the scope keeps them")
+    @Test("Given a baseline whose scope excludes calls and includes files, when read back, then the scope keeps both")
     func roundTripsTheExcludedCalls() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
         let path = dir.appendingPathComponent("baseline.json").path
-        let scope = BaselineScope(operators: ["A"], sourcesPath: ".", excludePatterns: [], excludeCalls: ["log"])
+        let scope = BaselineScope(
+            operators: ["A"], sourcesPath: ".", excludePatterns: [], excludeCalls: ["log"], includePatterns: ["/App/"]
+        )
 
         try store.write(makeBaseline(scope: scope), to: path)
 

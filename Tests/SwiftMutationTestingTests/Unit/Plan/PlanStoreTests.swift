@@ -62,6 +62,40 @@ struct PlanStoreTests {
         #expect(try PlanStore().read(from: path).scope.excludeCalls == ["log", "Logger.log"])
     }
 
+    @Test("Given a plan with include patterns, when written and read back, then the scope keeps them")
+    func includePatternsRoundTrip() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("plan.json").path
+        var scope = Self.plan.scope
+        scope.includePatterns = ["Sources/App/**"]
+        let plan = Plan(
+            formatVersion: Plan.formatVersion, toolVersion: Self.plan.toolVersion, project: Self.plan.project,
+            scope: scope, files: Self.plan.files, mutants: Self.plan.mutants
+        )
+
+        try PlanStore().write(plan, to: path)
+
+        #expect(try PlanStore().read(from: path).scope.includePatterns == ["Sources/App/**"])
+    }
+
+    @Test("Given a plan written before include patterns existed, when read, then its scope has none")
+    func aPlanWithoutIncludePatternsStillReads() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("plan.json").path
+        var json = try #require(JSONSerialization.jsonObject(with: PlanStore.encode(Self.plan)) as? [String: Any])
+        var scope = try #require(json["scope"] as? [String: Any])
+        scope.removeValue(forKey: "includePatterns")
+        json["scope"] = scope
+        try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: path))
+
+        let plan = try PlanStore().read(from: path)
+
+        #expect(plan.scope.includePatterns.isEmpty)
+        #expect(plan == Self.plan)
+    }
+
     @Test("Given a plan written before excluded calls existed, when read, then its scope has none")
     func aPlanWithoutExcludedCallsStillReads() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

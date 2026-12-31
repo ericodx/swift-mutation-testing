@@ -44,6 +44,7 @@ struct ParsedArguments: Sendable {
     struct FilterOptions: Sendable {
         var sourcesPath: String?
         var excludePatterns: [String] = []
+        var includePatterns: [String] = []
         var excludeCalls: [String] = []
         var operators: [String] = []
         var disabledMutators: [String] = []

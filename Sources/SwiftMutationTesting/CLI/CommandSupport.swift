@@ -20,7 +20,8 @@ extension DiscoveryInput {
             sourcesPath: configuration.filter.sourcesPath ?? configuration.projectPath,
             excludePatterns: configuration.filter.excludePatterns,
             operators: configuration.filter.operators,
-            excludeCalls: configuration.filter.excludeCalls
+            excludeCalls: configuration.filter.excludeCalls,
+            includePatterns: configuration.filter.includePatterns
         )
     }
 }
