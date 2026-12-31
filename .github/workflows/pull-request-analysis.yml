@@ -8,6 +8,8 @@ on:
       - '**/*.md'
       - '**/*.MD'
       - 'Docs/Assets/**'
+      - '**/*.yml'
+      - '**/*.yaml'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
