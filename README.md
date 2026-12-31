@@ -59,6 +59,10 @@ swift-mutation-testing
 
 # Run on an SPM package (no scheme or destination needed)
 swift-mutation-testing /path/to/my-package
+
+# List the operators with their tier, or describe one
+swift-mutation-testing operators
+swift-mutation-testing operators SwapTernary
 ```
 
 Example output:

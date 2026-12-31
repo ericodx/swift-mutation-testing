@@ -12,7 +12,7 @@ struct CommandLineParser: Sendable {
 }
 ```
 
-No arguments at all yield the default `ParsedArguments` — `run` on `.`. `--help` (or `-h`) and `--version` as the first word yield `.help` and `.version` at once (anywhere else they are unknown options); `init` yields `.initialize` with the next word as its project path unless it starts with `-`, and reads nothing after it. Otherwise the first word may be a command — `run` (the default when none is given), `plan`, `merge` or `reproduce` — then the words before the first flag are the command's positionals (the project path for `run` and `plan`; the result files for `merge`; the mutant and an optional project path for `reproduce`), then the flags. Iterates the flags left-to-right, dispatching each token to an internal `applyFlag` method that writes straight into the `ParsedArguments` it returns. Throws `UsageError` for unrecognised flags, for a flag without its value, for more positionals than the command takes, for `merge` without result files and `reproduce` without a mutant, for `--shard` outside `run` and for a shard that is not `i/n` — `--shard` is parsed into a `Shard` on the spot, with `PlanError.invalidShard`'s message. For `plan`, `--output` is the plan's path, not a report's. `--project-path <path>` sets the project path of `merge`, whose positionals are the result files, and is refused elsewhere. `--workspace` and `--project` name the Xcode container.
+No arguments at all yield the default `ParsedArguments` — `run` on `.`. `--help` (or `-h`) and `--version` as the first word yield `.help` and `.version` at once (anywhere else they are unknown options); `init` yields `.initialize` with the next word as its project path unless it starts with `-`, and reads nothing after it; `operators` yields `.operators(name:)` with the next word as the identifier unless it starts with `-`, and refuses anything after that — a second word is `unexpected argument`, an option is `operators takes no options`, except `operators --help`, which is `.help`. Otherwise the first word may be a command — `run` (the default when none is given), `plan`, `merge` or `reproduce` — then the words before the first flag are the command's positionals (the project path for `run` and `plan`; the result files for `merge`; the mutant and an optional project path for `reproduce`), then the flags. Iterates the flags left-to-right, dispatching each token to an internal `applyFlag` method that writes straight into the `ParsedArguments` it returns. Throws `UsageError` for unrecognised flags, for a flag without its value, for more positionals than the command takes, for `merge` without result files and `reproduce` without a mutant, for `--shard` outside `run` and for a shard that is not `i/n` — `--shard` is parsed into a `Shard` on the spot, with `PlanError.invalidShard`'s message. For `plan`, `--output` is the plan's path, not a report's. `--project-path <path>` sets the project path of `merge`, whose positionals are the result files, and is refused elsewhere. `--workspace` and `--project` name the Xcode container.
 
 Multi-value flags (`--exclude`, `--exclude-call`, `--operator`, `--disable-mutator`) accumulate into arrays. Boolean flags (`--no-cache`, `--no-warm-sandbox`, `--quiet`, `--timing`) set a single Bool. All other flags consume the next token as their value: `--timeout` and `--build-timeout` must be positive numbers, `--timeout-factor` a finite number of at least 0, `--min-score` and `--max-score-drop` numbers of at least 0, and `--concurrency`, `--max-new-survivors`, `--max-integrity-warnings` and `--max-inconclusive` integers; their range is checked later, by `ConfigurationResolver`.
 
@@ -22,7 +22,7 @@ Multi-value flags (`--exclude`, `--exclude-call`, `--operator`, `--disable-mutat
 
 ```swift
 struct ParsedArguments: Sendable {
-    enum Command: Sendable, Equatable { case run, plan, merge, reproduce, initialize, help, version }
+    enum Command: Sendable, Equatable { case run, plan, merge, reproduce, initialize, operators(name: String?), help, version }
 
     var command: Command = .run
     var projectPath: String = "."
@@ -88,7 +88,7 @@ struct ParsedArguments: Sendable {
 
 | Field | Default | Description |
 |---|---|---|
-| `command` | `.run` | The first word: `plan`, `merge`, `reproduce`, `init` (`.initialize`), or `--help`/`-h` and `--version` (`.help`, `.version`) |
+| `command` | `.run` | The first word: `plan`, `merge`, `reproduce`, `init` (`.initialize`), `operators` (`.operators(name:)`, the identifier that may follow), or `--help`/`-h` and `--version` (`.help`, `.version`) |
 | `projectPath` | `"."` | The project positional of `run`, `plan`, `init` and `reproduce` (its second), or `--project-path` for `merge`; `"."` if absent |
 | `plan.path` | `nil` | `--plan <plan.json>`; for `plan`, its `--output` instead |
 | `plan.shard` | `nil` | `--shard <i/n>`, parsed into a `Shard` |

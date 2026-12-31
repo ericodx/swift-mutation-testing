@@ -42,13 +42,22 @@ enum OperatorRegistry {
     static let loopRiskyNames: Set<String>
     static func operatorNames(upTo tier: OperatorTier) -> [String]
     static func operators(named identifiers: [String], options: OperatorOptions = OperatorOptions()) -> [any MutationOperator]
-    static func mutationOperator(named identifier: String) -> (any MutationOperator)?
+    static var descriptions: [OperatorDescription] { get }
+    static func description(named identifier: String) -> OperatorDescription?
+}
+
+struct OperatorDescription: Sendable, Equatable {
+    let identifier: String
+    let tier: OperatorTier
+    let summary: String
+    let explanation: String
+    let isLoopRisky: Bool
 }
 ```
 
 Every mutation operator, in the order discovery runs them, with the tier it belongs to. The names are the operators' own `identifier`s, so the registry holds no second copy of them.
 
-`allOperatorNames` is the ordered list of all registered operator identifiers. `ConfigurationFileWriter` uses it to populate the operators section of the generated YAML, and `Planner` and `BaselineScope` record it when the operator list is empty. `operatorNames(upTo:)` is the same list cut at a tier: the identifiers whose `OperatorTier` is at most the given one, in registry order. `loopRiskyNames` is the set of operators whose `isLoopRisky` is `true`, the default `InfiniteLoopFilter` leaves out of loop bodies. `operators(named:options:)` returns the operators to run, in registry order — every one for an empty list — each passed through `configured(with:)` so the ones that take options (`RemoveSideEffects` and its excluded calls) get them, and `mutationOperator(named:)` the one with an identifier — `SarifRuleCatalog` reads each rule's name and description from it.
+`allOperatorNames` is the ordered list of all registered operator identifiers. `ConfigurationFileWriter` uses it to populate the operators section of the generated YAML, and `Planner` and `BaselineScope` record it when the operator list is empty. `operatorNames(upTo:)` is the same list cut at a tier: the identifiers whose `OperatorTier` is at most the given one, in registry order. `loopRiskyNames` is the set of operators whose `isLoopRisky` is `true`, the default `InfiniteLoopFilter` leaves out of loop bodies. `operators(named:options:)` returns the operators to run, in registry order — every one for an empty list — each passed through `configured(with:)` so the ones that take options (`RemoveSideEffects` and its excluded calls) get them. `descriptions` is one `OperatorDescription` per entry, in registry order — identifier, tier, `summary`, `explanation` and `isLoopRisky`, read off the operator itself — and `description(named:)` the one with an identifier, `nil` for a name the registry does not have — its `tier` is how a caller learns the tier of one operator: `OperatorsCommand` prints them, and `SarifRuleCatalog` reads each rule's name and description from the same values, so the command, the SARIF rules and a run can never disagree about an operator.
 
 **Operator registry** (registration order is fixed; the tier comes from the campaign in `Docs/OPERATORS.md`):
 

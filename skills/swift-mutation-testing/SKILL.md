@@ -51,6 +51,7 @@ Narrowing the scope:
 | Keep `RemoveSideEffects` off logging and metrics calls | `--exclude-call log --exclude-call Analytics.track`, or `exclude-calls:` in the config file; a plain name matches the call on any receiver, a dotted one the callee that ends with it |
 | A few operators | `--operator RelationalOperatorReplacement --operator NegateConditional` |
 | Every operator, including the experimental ones | `--operator-tier experimental`; the default tier is `default` — `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` — see `Docs/OPERATORS.md` |
+| Which operators exist, in which tier, and what each one does | `swift-mutation-testing operators` lists them; `swift-mutation-testing operators <identifier>` describes one. Reads nothing from the project |
 | One test target | `--target MyPackageTests` |
 
 Test files (`Tests/`, `Mocks/`, `Stubs/`, `Fakes/`, `TestHelpers/`, `TestSupport/`, `*Tests.swift`, `*Mock.swift`, `*Spec.swift`), build output (`.build/`, `DerivedData/`), package manifests (`Package.swift`, `Package@swift-*.swift`) and `Snippets/` are never mutated, and neither are the branches of an `#if` the macOS build leaves out (`#if os(Windows)`, `#if canImport(Glibc)`).

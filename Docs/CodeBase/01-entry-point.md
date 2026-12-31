@@ -33,7 +33,7 @@ The program entry point. `main()` installs signal handlers for sandbox cleanup (
 - `UsageError` — writes `message`
 - Any other `Error` — writes `Error: ` followed by `localizedDescription` (errors conforming to `LocalizedError`, such as `SimulatorError` and `BuildError`, provide structured descriptions)
 
-`command(for:launcher:)` is the dispatch table: one `Command` per `ParsedArguments.Command` case. `help`, `version` and `init` are built without a configuration, so they never read `.swift-mutation-testing.yml`; every other command first resolves one with `configuration(for:)` (`ConfigurationFileParser.parse` then `ConfigurationResolver.resolve`).
+`command(for:launcher:)` is the dispatch table: one `Command` per `ParsedArguments.Command` case. `help`, `version`, `init` and `operators` are built without a configuration, so they never read `.swift-mutation-testing.yml`; every other command first resolves one with `configuration(for:)` (`ConfigurationFileParser.parse` then `ConfigurationResolver.resolve`).
 
 ```mermaid
 flowchart TD
@@ -41,12 +41,13 @@ flowchart TD
     B -- .help --> HELP[HelpCommand]
     B -- .version --> VER[VersionCommand]
     B -- .initialize --> INIT[InitCommand]
+    B -- .operators --> OPS[OperatorsCommand]
     B -- other --> CFG["configuration(for:)\nConfigurationFileParser.parse\nConfigurationResolver.resolve"]
     CFG -- .plan --> PLAN[PlanCommand]
     CFG -- .merge --> MERGE[MergeCommand]
     CFG -- .reproduce --> REPRO[ReproduceCommand]
     CFG -- .run --> RUN[RunCommand]
-    HELP & VER & INIT & PLAN & MERGE & REPRO & RUN --> EX[execute → ExitCode]
+    HELP & VER & INIT & OPS & PLAN & MERGE & REPRO & RUN --> EX[execute → ExitCode]
 ```
 
 ---
@@ -65,6 +66,7 @@ One thing the tool was asked to do, with everything it needs to do it. Each comm
 |---|---|---|
 | `HelpCommand` | — | Writes `HelpText.usage`; `.success` |
 | `VersionCommand` | — | Writes `Version.current`; `.success` |
+| `OperatorsCommand` | `name: String?` | Without a name, writes `table(_:)` over `OperatorRegistry.descriptions`: one line per operator, identifier, tier and summary in padded columns, registry order. With a name, writes `describe(_:)` of `OperatorRegistry.description(named:)` — tier, summary, explanation and loop risk — or throws `UsageError("unknown operator '<name>'; run 'swift-mutation-testing operators' to list them")`. `.success`; reads nothing from the project |
 | `InitCommand` | `projectPath`, `launcher` | `ProjectDetector.detect` then `ConfigurationFileWriter.write`; `.success`, or a `UsageError` when the file already exists. The launcher defaults to `XcodeProcessLauncher()` |
 | `PlanCommand` | `configuration`, `path` | `Planner().plan(for:)`, throws `FileDiscoveryError.noMutants(for:)` for an empty plan, writes it with `PlanStore`, announces discovery; `.success`. `path` defaults to `plan.json` |
 | `MergeCommand` | `options: PlanOptions`, `configuration` | Requires `--plan`, applies it, loads the baseline, joins the result files with `ResultMerger` and hands the summary to `RunConclusion.conclude` |
