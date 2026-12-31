@@ -63,4 +63,22 @@ struct SuppressionAnnotationExtractorTests {
         let ranges = extractor.extractSuppressedRanges(from: source.syntax)
         #expect(ranges.count == 1)
     }
+
+    @Test("Given directives with and without names, when extracted, then each range carries its operators")
+    func eachRangeCarriesItsOperators() {
+        let code = """
+            // swift-mutation-testing:disable NegateConditional, SwapTernary
+            func f() {
+                // swift-mutation-testing:disable-next-line RemoveSideEffects
+                log()
+            }
+            // swift-mutation-testing:disable
+            func g() { }
+            """
+        let source = makeParsedSource(code)
+
+        let ranges = extractor.extractSuppressedRanges(from: source.syntax)
+
+        #expect(ranges.map(\.operators) == [["NegateConditional", "SwapTernary"], ["RemoveSideEffects"], nil])
+    }
 }
