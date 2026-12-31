@@ -42,26 +42,26 @@ brew untap ericodx/homebrew-tools  # optional
 
 ## mise
 
-[mise](https://mise.jdx.dev) installs the binary of a published release through its `github` backend, and pins the version in a `mise.toml` that the project commits, so everyone on the team and the CI run the same version.
+[mise](https://mise.jdx.dev) installs the binary of a published release through its `github` backend. `latest` follows the newest release; an exact version pins it in a `mise.toml` that the project commits, so everyone on the team and the CI run the same version.
 
 ```bash
-mise use --global github:ericodx/swift-mutation-testing@1.8.0
+mise use --global github:ericodx/swift-mutation-testing@latest
 swift-mutation-testing --version
-# swift-mutation-testing 1.8.0 [arm64-macos26]
+# swift-mutation-testing 1.8.1 [arm64-macos26]
 ```
 
-To pin the version to one project instead, run the command without `--global` at the project root. It writes the pin to `mise.toml`:
+To pin a version to one project instead, run the command at the project root with the version in place of `latest` and without `--global`. It writes the pin to `mise.toml`:
 
 ```toml
 [tools]
-"github:ericodx/swift-mutation-testing" = "1.8.0"
+"github:ericodx/swift-mutation-testing" = "1.8.1"
 ```
 
-Pin an exact version. `latest` is accepted, but it moves with every release, and when mise's `minimum_release_age` setting is on it skips any release younger than that age; an exact version is installed either way. mise downloads the same `swift-mutation-testing-v<version>-macos.tar.gz` that the [next section](#download-a-pre-built-binary) describes, so it serves Apple silicon only; on an Intel Mac, [build from source](#build-from-source).
+`latest` is resolved when the tool is installed or upgraded, and when mise's `minimum_release_age` setting is on it skips any release younger than that age; an exact version is installed either way. mise downloads the same `swift-mutation-testing-v<version>-macos.tar.gz` that the [next section](#download-a-pre-built-binary) describes, so it serves Apple silicon only; on an Intel Mac, [build from source](#build-from-source).
 
 ### Updating
 
-Run `mise use` again with the new version, or change the version in `mise.toml` and run `mise install`.
+With `latest`, run `mise upgrade github:ericodx/swift-mutation-testing`. With a pinned version, run `mise use` again with the new version, or change the version in `mise.toml` and run `mise install`.
 
 ### Uninstalling
 
