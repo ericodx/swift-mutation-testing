@@ -95,6 +95,29 @@ xcodebuild-args:
 - A package is refused too: SwiftPM builds take no `xcodebuild` argument.
 - The arguments are part of what a cached verdict was made against: a run with other arguments tests every mutant again.
 
+### Test plans
+
+A scheme with a test plan (`.xctestplan`) runs as any other: `build-for-testing` writes one `.xctestrun` per plan of the scheme, and the tool runs the plan's **every configuration** on each mutant, so a plan with two configurations runs the tests twice per mutant and takes about twice as long. A mutant one configuration kills is killed once, and each killing test is named once.
+
+With several plans the tool runs the **default** one, as `xcodebuild test` does. To run another, name it with `-testPlan`, which the build takes and selects the plan's `.xctestrun`:
+
+```bash
+swift-mutation-testing --scheme App --destination "platform=macOS" \
+  --xcodebuild-arg -testPlan --xcodebuild-arg UnitTests
+```
+
+```yaml
+xcodebuild-args:
+  - -testPlan
+  - UnitTests
+```
+
+`-testPlan` goes to every `xcodebuild` call that takes a scheme — the builds, and the test runs of incompatible mutants — and is left out of the `test-without-building -xctestrun` runs, which `xcodebuild` would refuse with it. When the build leaves several `.xctestrun` files and none is the default plan, the run stops and names them:
+
+```
+The build left several .xctestrun files and none is the default test plan: App_Full_macosx26.0-arm64.xctestrun, App_Smoke_macosx26.0-arm64.xctestrun. Pass --xcodebuild-arg -testPlan --xcodebuild-arg <name> to choose one.
+```
+
 ### Run on iOS Simulator
 
 ```bash

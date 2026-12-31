@@ -51,6 +51,14 @@ struct XCTestRunPlist: Sendable, Equatable {
         return (try? serialize(dict)) ?? data
     }
 
+    var testPlanName: String? {
+        testPlan?["Name"] as? String
+    }
+
+    var isDefaultTestPlan: Bool {
+        testPlan?["IsDefault"] as? Bool ?? false
+    }
+
     func targetNames() -> [String: String] {
         guard let dict = dictionary() else { return [:] }
 
@@ -76,5 +84,9 @@ struct XCTestRunPlist: Sendable, Equatable {
 
     private func dictionary() -> [String: Any]? {
         (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any]
+    }
+
+    private var testPlan: [String: Any]? {
+        dictionary()?["TestPlan"] as? [String: Any]
     }
 }

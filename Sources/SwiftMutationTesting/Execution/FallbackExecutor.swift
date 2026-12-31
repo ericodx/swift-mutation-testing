@@ -101,7 +101,7 @@ struct FallbackExecutor: Sendable {
     private static func isVerdict(_ error: BuildError) -> Bool {
         switch error {
         case .compilationFailed: true
-        case .timedOut, .xctestrunNotFound: false
+        case .timedOut, .xctestrunNotFound, .severalXctestruns: false
         }
     }
 

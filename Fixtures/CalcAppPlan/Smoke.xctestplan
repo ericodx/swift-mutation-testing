@@ -1,0 +1,31 @@
+{
+  "configurations" : [
+    {
+      "id" : "9A8B7C6D-5E4F-4A3B-2C1D-0E9F8A7B6C5D",
+      "name" : "Smoke",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:CalcApp.xcodeproj",
+      "identifier" : "AAAA0006000000000000AAAA",
+      "name" : "CalcApp"
+    }
+  },
+  "testTargets" : [
+    {
+      "skippedTests" : [
+        "CalcAppTests/testIsInRange()"
+      ],
+      "target" : {
+        "containerPath" : "container:CalcApp.xcodeproj",
+        "identifier" : "AAAA0007000000000000AAAA",
+        "name" : "CalcAppTests"
+      }
+    }
+  ],
+  "version" : 1
+}

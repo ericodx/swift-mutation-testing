@@ -1,0 +1,36 @@
+{
+  "configurations" : [
+    {
+      "id" : "5B2D4E9A-1C3F-4A6B-9D8E-0F1A2B3C4D5E",
+      "name" : "Default",
+      "options" : {
+
+      }
+    },
+    {
+      "id" : "7C1E2F3A-4B5C-4D6E-8F90-A1B2C3D4E5F6",
+      "name" : "French",
+      "options" : {
+        "language" : "fr",
+        "region" : "FR"
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "targetForVariableExpansion" : {
+      "containerPath" : "container:CalcApp.xcodeproj",
+      "identifier" : "AAAA0006000000000000AAAA",
+      "name" : "CalcApp"
+    }
+  },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:CalcApp.xcodeproj",
+        "identifier" : "AAAA0007000000000000AAAA",
+        "name" : "CalcAppTests"
+      }
+    }
+  ],
+  "version" : 1
+}

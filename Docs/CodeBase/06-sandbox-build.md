@@ -338,15 +338,15 @@ flowchart TD
     R --> B
     B -- "SPMResultParser.timedOutExitCode" --> TO["throw BuildError.timedOut"]
     B -- "other non-zero" --> FAIL["throw BuildError.compilationFailed"]
-    B -- 0 --> C["first .xctestrun in Build/Products"]
-    C -- "not found" --> NFE["throw BuildError.xctestrunNotFound"]
-    C -- found --> D["Data(contentsOf: xctestrunURL)"]
-    D --> E["XCTestRunPlist(data)"]
-    E -- nil --> NFE2["throw BuildError.xctestrunNotFound"]
-    E -- plist --> F["BuildArtifact"]
+    B -- 0 --> C["every .xctestrun in Build/Products, by name,<br>each read into an XCTestRunPlist"]
+    C -- "none parses" --> NFE["throw BuildError.xctestrunNotFound"]
+    C -- "the -testPlan plan's, else the only one,<br>else the one default test plan's" --> F["BuildArtifact"]
+    C -- "several, none the default" --> SEV["throw BuildError.severalXctestruns(names:)"]
 ```
 
 Passes the resolved container as `-workspace <path>` or `-project <path>`, relative to the sandbox root; with none, `xcodebuild` is given no container. It no longer scans the sandbox for one: the first `.xcworkspace` of a directory listing is not a decision.
+
+Nor is the first `.xctestrun`. A scheme with test plans gets one `.xctestrun` per plan from `build-for-testing` (`<Scheme>_<Plan>_<platform>.xctestrun`, with a `TestPlan` block naming the plan and whether it is the scheme's default), and a kept sandbox may hold files of earlier builds. `xctestrun(in:testPlan:)` reads every one, sorted by name, and takes the one whose plan `-testPlan` names among the arguments (`ToolRequests.testPlan(in:)`), else the only one, else the one marked default; several with no single default end the run with `BuildError.severalXctestruns(names:)`, whose message lists them and says to pass `-testPlan`.
 
 **SPM path (`buildSPM`):** Runs `swift build --build-tests --disable-index-store` in the sandbox directory, through `run` like the Xcode build. Returns a `BuildArtifact` whose `derivedDataPath` is `<sandbox>/.build`, with no `.xctestrun` and no plist.
 
@@ -374,6 +374,8 @@ enum ToolRequests {
         _ arguments: [String], in sandbox: Sandbox, environment: [String: String] = [:], timeout: Double
     ) -> ProcessRequest
     static func derivedDataPath(in sandbox: Sandbox) -> String
+    static func testPlan(in arguments: [String]) -> String?
+    static func withoutTestPlan(_ arguments: [String]) -> [String]
 }
 ```
 
@@ -386,6 +388,8 @@ Every `swift` and `xcodebuild` invocation a run builds and tests a sandbox with,
 | `buildForTesting` | `xcodebuild build-for-testing -scheme -destination -derivedDataPath -skipPackagePluginValidation -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO`, then the given arguments — `BuildOptions.xcodeArguments`, the container's and the user's `--xcodebuild-arg` ones, so a user's repeated setting wins (`xcodebuild` takes the last) | `BuildStage.build` (the schematized build, `FallbackExecutor`'s, `UnmutatedBuildCheck`'s and `UnmutatedSuiteCheck`'s), `IncompatibleMutantExecutor` (the Xcode workers' warm builds, each mutant's incremental build, and a reproduction's cold ones) |
 | `xcodebuild` | `xcodebuild` with the given arguments | `TestExecutionStage` (`test-without-building`), `IncompatibleMutantExecutor.testXcode` |
 | `derivedDataPath` | `<sandbox>/.xmr-derived-data` | every Xcode build and test |
+| `testPlan(in:)` | the value after `-testPlan` in the given arguments, if any | `BuildStage.build`, to choose that plan's `.xctestrun` |
+| `withoutTestPlan` | the given arguments minus `-testPlan` and its value | `TestExecutionStage` (`test-without-building -xctestrun`, which `xcodebuild` refuses with `-testPlan`; the builds and `IncompatibleMutantExecutor.testXcode` keep it, since they pass `-scheme`) |
 | `skipPackageValidation` | `-skipPackagePluginValidation -skipMacroValidation` | appended to every `build-for-testing`: a package's build tool plugins (SwiftLint's, `swift-openapi-generator`'s) and macros need a trust prompt that a headless build cannot answer, so without them every build of such a project fails at `Validate plug-in` |
 | `noIndexStore` | `COMPILER_INDEX_STORE_ENABLE=NO` | appended to every `build-for-testing` after `skipPackageValidation` and before the given arguments, so a user's own `COMPILER_INDEX_STORE_ENABLE` wins; `swiftBuildTests` passes `--disable-index-store` for the same reason: nothing reads a sandbox's index store, and skipping it took 1.1 s off a 15 s cold build of swift-cpd |
 | `noTestDiagnostics` | `-collect-test-diagnostics never` | appended to every `test-without-building`, in `TestExecutionStage` and `IncompatibleMutantExecutor.testXcode`; see [Execution](07-execution.md#executionincompatiblemutantexecutorxcodeswift) for why |
@@ -407,7 +411,7 @@ struct BuildArtifact: Sendable {
 | Field | Description |
 |---|---|
 | `derivedDataPath` | Xcode: the path passed to `-derivedDataPath`, reused by `test-without-building`. SPM: `<sandbox>/.build` |
-| `xctestrunURL` | URL of the `.xctestrun` file in `Build/Products`; `nil` for SPM |
+| `xctestrunURL` | URL of the chosen `.xctestrun` file in `Build/Products`; `nil` for SPM |
 | `plist` | Parsed representation of the `.xctestrun` plist; `nil` for SPM, which is how `TestExecutionStage` tells the two paths apart |
 
 ---
@@ -419,18 +423,20 @@ enum BuildError: Error, Equatable, LocalizedError {
     case compilationFailed(output: String)
     case timedOut(seconds: Double, output: String)
     case xctestrunNotFound
+    case severalXctestruns(names: [String])
 
     var errorDescription: String? { get }
 }
 ```
 
-Conforms to `LocalizedError` to provide structured error descriptions that propagate through generic `catch` blocks; the build output, when there is any, comes before the message. `==` compares the cases only, not their payloads.
+Conforms to `LocalizedError` to provide structured error descriptions that propagate through generic `catch` blocks; the build output, when there is any, comes before the message. `==` compares the cases only, not their payloads, except `severalXctestruns`, whose names must match.
 
 | Case | Condition | Handling |
 |---|---|---|
 | `compilationFailed(output:)` | Build exits with non-zero code | Caught by `MutantExecutor`: on SPM it starts `SchemaNarrower`; on Xcode — or when narrowing blames no mutant — `UnmutatedBuildCheck` builds the unmutated project, which turns a second failure into `BaselineError.buildFailed`, and otherwise `FallbackExecutor` takes over. In `FallbackExecutor` it marks the file's mutants `.unviable` |
 | `timedOut(seconds:output:)` | Build did not finish within `--build-timeout` | Ends the run when any build times out, rather than reporting the mutants unviable or timed out — a build that ran out of time says nothing about them. This holds for the schematized build, the per-file builds of `FallbackExecutor` and the warm and per-mutant builds of `IncompatibleMutantExecutor` |
 | `xctestrunNotFound` | No `.xctestrun` in `Build/Products`, or plist parse failure | Propagates; fatal |
+| `severalXctestruns(names:)` | Several `.xctestrun` files in `Build/Products` and none, or more than one, marked the default test plan | Propagates; fatal. The message lists the files and says to pass `--xcodebuild-arg -testPlan --xcodebuild-arg <name>` |
 
 ---
 

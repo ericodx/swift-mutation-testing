@@ -4,6 +4,7 @@ enum BuildError: Error, Equatable, LocalizedError {
     case compilationFailed(output: String)
     case timedOut(seconds: Double, output: String)
     case xctestrunNotFound
+    case severalXctestruns(names: [String])
 
     var errorDescription: String? {
         switch self {
@@ -19,6 +20,11 @@ enum BuildError: Error, Equatable, LocalizedError {
 
         case .xctestrunNotFound:
             return "xctestrun file not found after build."
+
+        case .severalXctestruns(let names):
+            return "The build left several .xctestrun files and none is the default test plan: "
+                + names.joined(separator: ", ")
+                + ". Pass --xcodebuild-arg -testPlan --xcodebuild-arg <name> to choose one."
         }
     }
 
@@ -27,6 +33,7 @@ enum BuildError: Error, Equatable, LocalizedError {
         case (.compilationFailed, .compilationFailed): return true
         case (.timedOut, .timedOut): return true
         case (.xctestrunNotFound, .xctestrunNotFound): return true
+        case (.severalXctestruns(let lhs), .severalXctestruns(let rhs)): return lhs == rhs
         default: return false
         }
     }

@@ -42,7 +42,23 @@ enum ToolRequests {
         sandbox.rootURL.appendingPathComponent(".xmr-derived-data").path
     }
 
+    static func testPlan(in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: testPlanFlag), arguments.indices.contains(index + 1) else {
+            return nil
+        }
+        return arguments[index + 1]
+    }
+
+    static func withoutTestPlan(_ arguments: [String]) -> [String] {
+        guard let index = arguments.firstIndex(of: testPlanFlag) else { return arguments }
+        var kept = arguments
+        kept.removeSubrange(index ..< min(index + 2, kept.endIndex))
+        return kept
+    }
+
     // MARK: - Private
+
+    private static let testPlanFlag = "-testPlan"
 
     private static func request(
         _ executable: String, _ arguments: [String], in sandbox: Sandbox, environment: [String: String] = [:],

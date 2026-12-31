@@ -68,4 +68,20 @@ struct ToolRequestsTests {
 
         #expect(request.arguments.suffix(2) == ["COMPILER_INDEX_STORE_ENABLE=NO", "COMPILER_INDEX_STORE_ENABLE=YES"])
     }
+
+    @Test("Given -testPlan and its value among the arguments, when read, then the plan is named and dropped as a pair")
+    func readsAndDropsTheTestPlan() {
+        let arguments = ["-allowProvisioningUpdates", "-testPlan", "Smoke", "FLAG=1"]
+
+        #expect(ToolRequests.testPlan(in: arguments) == "Smoke")
+        #expect(ToolRequests.withoutTestPlan(arguments) == ["-allowProvisioningUpdates", "FLAG=1"])
+    }
+
+    @Test("Given no -testPlan, or one with no value, when read, then there is no plan and nothing else is dropped")
+    func toleratesAMissingOrBareTestPlan() {
+        #expect(ToolRequests.testPlan(in: ["FLAG=1"]) == nil)
+        #expect(ToolRequests.withoutTestPlan(["FLAG=1"]) == ["FLAG=1"])
+        #expect(ToolRequests.testPlan(in: ["FLAG=1", "-testPlan"]) == nil)
+        #expect(ToolRequests.withoutTestPlan(["FLAG=1", "-testPlan"]) == ["FLAG=1"])
+    }
 }
