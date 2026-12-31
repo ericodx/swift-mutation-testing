@@ -17,10 +17,10 @@ struct PhaseTimingsTests {
     }
 
     @Test("Given work that returns, when measured, then its value comes back and the phase is recorded")
-    func measureReturnsTheValueAndRecords() async throws {
+    func measureReturnsTheValueAndRecords() async {
         let timings = PhaseTimings()
 
-        let value = try await PhaseTimings.measure(.workers, in: timings) { 42 }
+        let value = await PhaseTimings.measure(.workers, in: timings) { 42 }
 
         let entries = await timings.entries
         #expect(value == 42)
@@ -41,8 +41,8 @@ struct PhaseTimingsTests {
     }
 
     @Test("Given no timings, when measured, then the work still runs")
-    func measureWithoutTimingsRunsTheWork() async throws {
-        let value = try await PhaseTimings.measure(.sandbox, in: nil) { "done" }
+    func measureWithoutTimingsRunsTheWork() async {
+        let value = await PhaseTimings.measure(.sandbox, in: nil) { "done" }
 
         #expect(value == "done")
     }
