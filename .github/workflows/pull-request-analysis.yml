@@ -6,6 +6,8 @@ on:
     types: [ opened, synchronize, reopened ]
     paths-ignore:
       - '**/*.md'
+      - '**/*.MD'
+      - 'Docs/Assets/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
