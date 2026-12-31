@@ -942,7 +942,7 @@ func clamp(_ value: Int) -> Int {
 ```
 
 - The names follow the directive, separated by commas, spaces or both: `A, B`, `A B` and `A,B` are the same list. They are the identifiers of the [operators](#operator-identifiers), written exactly as `--operator` takes them, case included: `RelationalOperatorReplacement`, `BooleanLiteralReplacement`, `LogicalOperatorReplacement`, `ArithmeticOperatorReplacement`, `NegateConditional`, `SwapTernary`, `RemoveSideEffects`.
-- The list ends at the first word that is not an operator identifier; that word and the rest of the comment are the reason. A colon right after a name ends the list too, so Muter's `disable RemoveSideEffects: reason` reads as intended.
+- The list ends at the first word that is not an operator identifier; that word and the rest of the comment are the reason. A colon right after a name ends the list too: `disable RemoveSideEffects: reason` names one operator.
 - A directive with no name, or whose first word is not an identifier, applies to every operator, as before: `// swift-mutation-testing:disable flaky under load` suppresses everything.
 - Two directives over the same code add up: `disable NegateConditional` on a function and `disable-next-line SwapTernary` inside it suppress both operators on that line.
 - A first word that is capitalised and within two edits of an identifier — `SwapTernery`, `NegateConditionl` — is most likely a typo. The directive still applies to every operator, and the run prints one warning, the first time only:
