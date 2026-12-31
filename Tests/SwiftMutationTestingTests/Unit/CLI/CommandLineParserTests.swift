@@ -24,6 +24,21 @@ struct CommandLineParserTests {
         #expect(result.projectPath == ".")
     }
 
+    @Test("Given the operators command, when parsed, then it carries the optional identifier and nothing else")
+    func parsesOperators() throws {
+        #expect(try parser.parse(["operators"]).command == .operators(name: nil))
+        #expect(try parser.parse(["operators", "SwapTernary"]).command == .operators(name: "SwapTernary"))
+        #expect(try parser.parse(["operators", "--help"]).command == .help)
+        #expect(throws: UsageError(message: "unexpected argument 'B'")) { try parser.parse(["operators", "A", "B"]) }
+        #expect(
+            throws: UsageError(
+                message: "operators takes no options; run 'swift-mutation-testing operators [<identifier>]'")
+        ) {
+            try parser.parse(["operators", "SwapTernary", "--quiet"])
+        }
+        #expect(throws: UsageError.self) { try parser.parse(["operators", "--quiet"]) }
+    }
+
     @Test("Given no command, when parsed, then the command is run")
     func noCommandIsRun() throws {
         #expect(try parser.parse(["--quiet"]).command == .run)
