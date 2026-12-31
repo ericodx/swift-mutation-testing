@@ -6,6 +6,8 @@ protocol MutationExclusion: Sendable {
     func ranges(in source: ParsedSource) -> [Range<AbsolutePosition>]
 
     func applies(to point: MutationPoint) -> Bool
+
+    func filter(_ mutationPoints: [MutationPoint], in source: ParsedSource) -> [MutationPoint]
 }
 
 extension MutationExclusion {
