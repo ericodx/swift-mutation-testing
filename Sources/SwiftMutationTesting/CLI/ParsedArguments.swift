@@ -5,6 +5,7 @@ struct ParsedArguments: Sendable {
         case merge
         case reproduce
         case initialize
+        case operators(name: String?)
         case help
         case version
     }

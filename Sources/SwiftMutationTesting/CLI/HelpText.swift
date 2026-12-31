@@ -6,6 +6,7 @@ enum HelpText {
                swift-mutation-testing run [<project-path>] --plan <plan.json> [--shard <i/n>] [options]
                swift-mutation-testing merge <result.json>... --plan <plan.json> [--project-path <path>] [options]
                swift-mutation-testing reproduce <mutant> [<project-path>] [--plan <plan.json>] [options]
+               swift-mutation-testing operators [<identifier>]
 
         COMMANDS:
           run                           Discover and test every mutant (the default when no command is given)
@@ -13,6 +14,7 @@ enum HelpText {
           plan                          Discover the mutants and write them to a plan, without building
           merge                         Join the results of a plan's shards into one report
           reproduce                     Run one mutant, by fingerprint or id, keep its sandbox and show everything
+          operators                     List the operators with their tier and summary, or describe one
 
         PLANS:
           --plan <plan.json>            Run (or merge, or reproduce) from this plan instead of discovering;

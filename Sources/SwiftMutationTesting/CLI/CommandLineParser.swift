@@ -27,6 +27,10 @@ struct CommandLineParser: Sendable {
             return ParsedArguments(command: .initialize, projectPath: projectPath)
         }
 
+        if remaining[0] == "operators" {
+            return try parseOperators(Array(remaining.dropFirst()))
+        }
+
         let command = Self.command(named: remaining[0])
         if command != .run || remaining[0] == "run" {
             remaining.removeFirst()
@@ -60,6 +64,26 @@ struct CommandLineParser: Sendable {
         return flags
     }
 
+    private func parseOperators(_ arguments: [String]) throws -> ParsedArguments {
+        if arguments == ["--help"] {
+            return ParsedArguments(command: .help)
+        }
+        var remaining = arguments
+        var name: String?
+        if let first = remaining.first, !first.hasPrefix("-") {
+            name = first
+            remaining.removeFirst()
+        }
+        if let extra = remaining.first {
+            throw UsageError(
+                message: extra.hasPrefix("-")
+                    ? "operators takes no options; run 'swift-mutation-testing operators [<identifier>]'"
+                    : "unexpected argument '\(extra)'"
+            )
+        }
+        return ParsedArguments(command: .operators(name: name))
+    }
+
     private static func command(named word: String) -> ParsedArguments.Command {
         switch word {
         case "plan": .plan
@@ -73,7 +97,7 @@ struct CommandLineParser: Sendable {
         _ positionals: [String], of command: ParsedArguments.Command, to flags: inout ParsedArguments
     ) throws -> String {
         switch command {
-        case .run, .plan, .initialize, .help, .version:
+        case .run, .plan, .initialize, .operators, .help, .version:
             guard positionals.count <= 1 else {
                 throw UsageError(message: "unexpected argument '\(positionals[1])'")
             }

@@ -30,6 +30,9 @@ public struct SwiftMutationTesting {
         case .initialize:
             return InitCommand(projectPath: parsed.projectPath, launcher: launcher ?? XcodeProcessLauncher())
 
+        case .operators(let name):
+            return OperatorsCommand(name: name)
+
         case .plan:
             return PlanCommand(configuration: try configuration(for: parsed), path: parsed.plan.path ?? "plan.json")
 
