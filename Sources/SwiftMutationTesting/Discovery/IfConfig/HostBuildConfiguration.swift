@@ -53,17 +53,17 @@ struct HostBuildConfiguration: BuildConfiguration {
         #endif
     }()
 
-    func isCustomConditionSet(name: String) throws -> Bool { try base.isCustomConditionSet(name: name) }
-    func hasFeature(name: String) throws -> Bool { try base.hasFeature(name: name) }
-    func hasAttribute(name: String) throws -> Bool { try base.hasAttribute(name: name) }
-    func isActiveTargetOS(name: String) throws -> Bool { try base.isActiveTargetOS(name: name) }
-    func isActiveTargetArchitecture(name: String) throws -> Bool { try base.isActiveTargetArchitecture(name: name) }
-    func isActiveTargetEnvironment(name: String) throws -> Bool { try base.isActiveTargetEnvironment(name: name) }
-    func isActiveTargetRuntime(name: String) throws -> Bool { try base.isActiveTargetRuntime(name: name) }
-    func isActiveTargetPointerAuthentication(name: String) throws -> Bool {
-        try base.isActiveTargetPointerAuthentication(name: name)
+    func isCustomConditionSet(name: String) -> Bool { base.isCustomConditionSet(name: name) }
+    func hasFeature(name: String) -> Bool { base.hasFeature(name: name) }
+    func hasAttribute(name: String) -> Bool { base.hasAttribute(name: name) }
+    func isActiveTargetOS(name: String) -> Bool { base.isActiveTargetOS(name: name) }
+    func isActiveTargetArchitecture(name: String) -> Bool { base.isActiveTargetArchitecture(name: name) }
+    func isActiveTargetEnvironment(name: String) -> Bool { base.isActiveTargetEnvironment(name: name) }
+    func isActiveTargetRuntime(name: String) -> Bool { base.isActiveTargetRuntime(name: name) }
+    func isActiveTargetPointerAuthentication(name: String) -> Bool {
+        base.isActiveTargetPointerAuthentication(name: name)
     }
-    func isActiveTargetObjectFormat(name: String) throws -> Bool { try base.isActiveTargetObjectFormat(name: name) }
+    func isActiveTargetObjectFormat(name: String) -> Bool { base.isActiveTargetObjectFormat(name: name) }
     var targetPointerBitWidth: Int { base.targetPointerBitWidth }
     var targetAtomicBitWidths: [Int] { base.targetAtomicBitWidths }
     var endianness: Endianness { base.endianness }
