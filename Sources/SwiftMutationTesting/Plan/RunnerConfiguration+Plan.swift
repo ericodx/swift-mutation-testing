@@ -10,6 +10,7 @@ extension RunnerConfiguration {
         configuration.build.xcodeContainer = plan.project.xcodeContainer
         configuration.filter.sourcesPath = PlanMaterializer.absolute(plan.scope.sourcesPath, in: projectPath)
         configuration.filter.excludePatterns = plan.scope.excludePatterns
+        configuration.filter.excludeCalls = plan.scope.excludeCalls
         configuration.filter.operators = plan.scope.operators
         return configuration
     }

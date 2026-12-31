@@ -251,6 +251,9 @@ struct CommandLineParser: Sendable {
         case "--exclude":
             values.filter.excludePatterns.append(try nextValue(for: flag, at: &index, in: arguments))
 
+        case "--exclude-call":
+            values.filter.excludeCalls.append(try nextValue(for: flag, at: &index, in: arguments))
+
         case "--operator":
             values.filter.operators.append(try nextValue(for: flag, at: &index, in: arguments))
 

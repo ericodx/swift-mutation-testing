@@ -53,6 +53,7 @@ struct Plan: Sendable, Codable, Equatable {
         let sourcesPath: String
         let excludePatterns: [String]
         let operators: [String]
+        var excludeCalls: [String] = []
     }
 
     struct File: Sendable, Codable, Equatable {
@@ -81,5 +82,15 @@ extension Plan.Mutant {
         case fingerprint, file, utf8Start, utf8End, line, column
         case operatorIdentifier = "operator"
         case replacementKind, original, replacement, description, schematizable
+    }
+}
+
+extension Plan.Scope {
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sourcesPath = try container.decode(String.self, forKey: .sourcesPath)
+        excludePatterns = try container.decode([String].self, forKey: .excludePatterns)
+        operators = try container.decode([String].self, forKey: .operators)
+        excludeCalls = try container.decodeIfPresent([String].self, forKey: .excludeCalls) ?? []
     }
 }

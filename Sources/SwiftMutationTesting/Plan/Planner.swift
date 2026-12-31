@@ -11,7 +11,9 @@ struct Planner: Sendable {
     ) async throws -> Planned {
         let sourceFiles = try FileDiscoveryStage().run(input: input)
         let parsedSources = await ParsingStage().run(sourceFiles: sourceFiles)
-        let operators = OperatorRegistry.operators(named: input.operators)
+        let operators = OperatorRegistry.operators(
+            named: input.operators, options: OperatorOptions(excludedCalls: Set(input.excludeCalls))
+        )
         let mutationPoints = await MutantDiscoveryStage(operators: operators).run(sources: parsedSources)
         let indexed = MutantIndexingStage().run(
             mutationPoints: mutationPoints, sources: parsedSources, projectPath: input.projectPath
@@ -49,7 +51,8 @@ struct Planner: Sendable {
             scope: Plan.Scope(
                 sourcesPath: Self.relative(input.sourcesPath, to: input.projectPath),
                 excludePatterns: input.excludePatterns,
-                operators: input.operators.isEmpty ? OperatorRegistry.allOperatorNames : input.operators
+                operators: input.operators.isEmpty ? OperatorRegistry.allOperatorNames : input.operators,
+                excludeCalls: input.excludeCalls
             ),
             files: files,
             mutants: mutants

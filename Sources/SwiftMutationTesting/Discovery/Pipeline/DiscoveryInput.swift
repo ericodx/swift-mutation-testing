@@ -7,4 +7,5 @@ struct DiscoveryInput: Sendable {
     let sourcesPath: String
     let excludePatterns: [String]
     let operators: [String]
+    var excludeCalls: [String] = []
 }

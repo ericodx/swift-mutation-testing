@@ -13,6 +13,8 @@ final class RemoveSideEffectsVisitor: MutationSyntaxVisitor, OperatorVisitor {
         "super.init", "self.init",
     ]
 
+    var excludedCalls: Set<String> = []
+
     override func visit(_ node: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind {
         guard case .expr(let expr) = node.item,
             let callExpr = expr.as(FunctionCallExprSyntax.self)
@@ -22,7 +24,7 @@ final class RemoveSideEffectsVisitor: MutationSyntaxVisitor, OperatorVisitor {
 
         let callee = callExpr.calledExpression.trimmedDescription
 
-        guard !Self.deniedCallee.contains(callee) else {
+        guard !isExcluded(callee) else {
             return .visitChildren
         }
 
@@ -47,6 +49,10 @@ final class RemoveSideEffectsVisitor: MutationSyntaxVisitor, OperatorVisitor {
         )
 
         return .visitChildren
+    }
+
+    private func isExcluded(_ callee: String) -> Bool {
+        Self.deniedCallee.contains(callee) || excludedCalls.contains { callee == $0 || callee.hasSuffix("." + $0) }
     }
 
     private func isSoleStatementOfBody(_ node: CodeBlockItemSyntax) -> Bool {
