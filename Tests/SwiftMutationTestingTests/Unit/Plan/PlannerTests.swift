@@ -100,6 +100,23 @@ struct PlannerTests {
         #expect(applied.filter.excludeCalls == ["log"])
     }
 
+    @Test("Given include patterns, when planned, then only the matching files are planned and the scope records them")
+    func includePatternsReachDiscoveryAndTheScope() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        try writeProject(in: dir)
+        let input = makeDiscoveryInput(
+            projectPath: dir.path, projectType: .spm, sourcesPath: dir.path, includePatterns: ["Sources/A.swift"]
+        )
+
+        let plan = try await Planner().plan(input: input).plan
+
+        #expect(plan.files.map(\.path) == ["Sources/A.swift"])
+        #expect(plan.scope.includePatterns == ["Sources/A.swift"])
+        let applied = try makeRunnerConfiguration(projectPath: dir.path).applying(plan)
+        #expect(applied.filter.includePatterns == ["Sources/A.swift"])
+    }
+
     static let fileA = "func a() -> Bool { true }\n"
     static let fileB = "func b(_ x: Bool, _ y: Bool) -> Bool { x && y }\nlet flag = false\n"
 

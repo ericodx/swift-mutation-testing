@@ -51,6 +51,20 @@ struct DiscoveryPipelineIntegrationTests {
         #expect(logicMutants.isEmpty)
     }
 
+    @Test("Given a project with several files, when only one is included, then its mutants equal a full run's")
+    func includedFileKeepsTheMutantsOfAFullRun() async throws {
+        let full = try await pipeline.run(input: makeInput())
+        let one = try await pipeline.run(input: makeInput(includePatterns: ["Sources/Calculator.swift"]))
+
+        let expected = Set(
+            full.mutants.filter { URL(fileURLWithPath: $0.filePath).lastPathComponent == "Calculator.swift" }
+                .map(\.fingerprint)
+        )
+        #expect(!expected.isEmpty)
+        #expect(Set(one.mutants.map(\.fingerprint)) == expected)
+        #expect(one.mutants.count == expected.count)
+    }
+
     @Test("Given CalcApp fixture with specific operators, when run, then only those operators produce mutants")
     func specificOperatorsAreRespected() async throws {
         let input = makeInput(operators: ["RelationalOperatorReplacement"])
@@ -156,7 +170,8 @@ extension DiscoveryPipelineIntegrationTests {
 
     private func makeInput(
         excludePatterns: [String] = [],
-        operators: [String] = []
+        operators: [String] = [],
+        includePatterns: [String] = []
     ) -> DiscoveryInput {
         let root = calcAppURL()
         return DiscoveryInput(
@@ -167,7 +182,8 @@ extension DiscoveryPipelineIntegrationTests {
             noCache: false,
             sourcesPath: root.appending(path: "Sources").path,
             excludePatterns: excludePatterns,
-            operators: operators
+            operators: operators,
+            includePatterns: includePatterns
         )
     }
 }

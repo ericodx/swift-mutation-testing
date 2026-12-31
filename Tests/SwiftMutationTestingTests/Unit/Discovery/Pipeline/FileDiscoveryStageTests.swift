@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 
 @testable import SwiftMutationTesting
@@ -357,6 +358,110 @@ struct FileDiscoveryStageTests {
         }
     }
 
+    @Test("Given an include pattern, when files are discovered, then only the matching files remain")
+    func includeKeepsOnlyTheMatchingFiles() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+
+        let result = try stage.run(
+            input: makeDiscoveryInput(projectPath: dir.path, sourcesPath: dir.path, includePatterns: ["/Billing/"])
+        )
+
+        #expect(names(of: result) == ["Invoice.swift"])
+    }
+
+    @Test("Given an include glob that crosses directories, when discovered, then nested files match")
+    func includeGlobsCrossDirectories() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+
+        let result = try stage.run(
+            input: makeDiscoveryInput(projectPath: dir.path, sourcesPath: dir.path, includePatterns: ["Sources/App/**"])
+        )
+
+        #expect(names(of: result) == ["Invoice.swift", "Main.swift"])
+    }
+
+    @Test("Given a file that matches include and exclude, when discovered, then it is excluded")
+    func excludeWinsOverInclude() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+
+        let result = try stage.run(
+            input: makeDiscoveryInput(
+                projectPath: dir.path, sourcesPath: dir.path, excludePatterns: ["/Billing/"],
+                includePatterns: ["Sources/App/**"]
+            )
+        )
+
+        #expect(names(of: result) == ["Main.swift"])
+    }
+
+    @Test("Given an include of a built-in exclusion such as a Tests directory, when discovered, then it stays excluded")
+    func includeDoesNotOverrideTheFixedExclusions() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+        let input = makeDiscoveryInput(projectPath: dir.path, sourcesPath: dir.path, includePatterns: ["/Tests/"])
+        var result: [SourceFile]?
+
+        let stderr = captureErrorsSync { result = try? stage.run(input: input) }
+
+        #expect(result?.isEmpty == true)
+        #expect(stderr == "Warning: --include '/Tests/' matched no files\n")
+    }
+
+    @Test("Given an include that matches nothing, when discovered, then a warning names the pattern")
+    func anIncludeThatMatchesNothingWarns() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+        let warnings = Mutex<[String]>([])
+        let stage = FileDiscoveryStage(warn: { message in warnings.withLock { $0.append(message) } })
+
+        let result = try stage.run(
+            input: makeDiscoveryInput(
+                projectPath: dir.path, sourcesPath: dir.path, includePatterns: ["/Billing/", "Sources/Missing/**"]
+            )
+        )
+
+        #expect(names(of: result) == ["Invoice.swift"])
+        #expect(warnings.withLock { $0 } == ["Warning: --include 'Sources/Missing/**' matched no files"])
+    }
+
+    @Test("Given include together with sources-path, when discovered, then include applies inside the root")
+    func includeAppliesInsideTheSourcesPath() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+
+        let result = try stage.run(
+            input: makeDiscoveryInput(
+                projectPath: dir.path, sourcesPath: dir.appendingPathComponent("Sources/Core").path,
+                includePatterns: ["*.swift"]
+            )
+        )
+        let single = try FileDiscoveryStage(warn: { _ in }).run(
+            input: makeDiscoveryInput(
+                projectPath: dir.path, sourcesPath: dir.appendingPathComponent("Sources/App/Main.swift").path,
+                includePatterns: ["/Billing/"]
+            )
+        )
+
+        #expect(names(of: result) == ["Engine.swift"])
+        #expect(single.isEmpty)
+    }
+
+    @Test("Given no include pattern, when discovered, then nothing is warned and every file remains")
+    func noIncludeMeansEverything() throws {
+        let dir = try makeProject()
+        defer { FileHelpers.cleanup(dir) }
+        let warnings = Mutex<[String]>([])
+        let stage = FileDiscoveryStage(warn: { message in warnings.withLock { $0.append(message) } })
+
+        let result = try stage.run(input: makeDiscoveryInput(projectPath: dir.path, sourcesPath: dir.path))
+
+        #expect(names(of: result) == ["Engine.swift", "Invoice.swift", "Main.swift"])
+        #expect(warnings.withLock { $0.isEmpty })
+    }
+
     @Test("Given the glob the docs and init suggest, when discovered, then the generated files are left out")
     func theDocumentedGlobExcludes() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
@@ -372,5 +477,25 @@ struct FileDiscoveryStageTests {
         )
 
         #expect(result.map { URL(fileURLWithPath: $0.path).lastPathComponent } == ["Main.swift"])
+    }
+
+    // MARK: - Fixture
+
+    private func makeProject() throws -> URL {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        for folder in ["Sources/App/Billing", "Sources/Core", "Tests/AppTests"] {
+            try FileManager.default.createDirectory(
+                at: dir.appendingPathComponent(folder), withIntermediateDirectories: true
+            )
+        }
+        try FileHelpers.write("let a = 1", named: "Sources/App/Main.swift", in: dir)
+        try FileHelpers.write("let b = 2", named: "Sources/App/Billing/Invoice.swift", in: dir)
+        try FileHelpers.write("let c = 3", named: "Sources/Core/Engine.swift", in: dir)
+        try FileHelpers.write("let t = 4", named: "Tests/AppTests/MainTests.swift", in: dir)
+        return dir
+    }
+
+    private func names(of files: [SourceFile]) -> [String] {
+        files.map { URL(fileURLWithPath: $0.path).lastPathComponent }.sorted()
     }
 }
