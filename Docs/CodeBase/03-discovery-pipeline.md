@@ -18,7 +18,7 @@ The discovery phase in one call, kept in the test target's support files rather 
 flowchart TD
     subgraph PLANNER["Planner.plan"]
         FD[FileDiscoveryStage] --> PA[ParsingStage]
-        PA --> MD["MutantDiscoveryStage\nOperatorRegistry.operators(named:)"]
+        PA --> MD["MutantDiscoveryStage\nOperatorRegistry.operators(named:options:)"]
         MD --> MI[MutantIndexingStage]
         MI --> PL[Plan]
     end
@@ -41,14 +41,14 @@ enum OperatorRegistry {
     static let allOperatorNames: [String]
     static let loopRiskyNames: Set<String>
     static func operatorNames(upTo tier: OperatorTier) -> [String]
-    static func operators(named identifiers: [String]) -> [any MutationOperator]
+    static func operators(named identifiers: [String], options: OperatorOptions = OperatorOptions()) -> [any MutationOperator]
     static func mutationOperator(named identifier: String) -> (any MutationOperator)?
 }
 ```
 
 Every mutation operator, in the order discovery runs them, with the tier it belongs to. The names are the operators' own `identifier`s, so the registry holds no second copy of them.
 
-`allOperatorNames` is the ordered list of all registered operator identifiers. `ConfigurationFileWriter` uses it to populate the operators section of the generated YAML, and `Planner` and `BaselineScope` record it when the operator list is empty. `operatorNames(upTo:)` is the same list cut at a tier: the identifiers whose `OperatorTier` is at most the given one, in registry order. `loopRiskyNames` is the set of operators whose `isLoopRisky` is `true`, the default `InfiniteLoopFilter` leaves out of loop bodies. `operators(named:)` returns the operators to run, in registry order — every one for an empty list — and `mutationOperator(named:)` the one with an identifier — `SarifRuleCatalog` reads each rule's name and description from it.
+`allOperatorNames` is the ordered list of all registered operator identifiers. `ConfigurationFileWriter` uses it to populate the operators section of the generated YAML, and `Planner` and `BaselineScope` record it when the operator list is empty. `operatorNames(upTo:)` is the same list cut at a tier: the identifiers whose `OperatorTier` is at most the given one, in registry order. `loopRiskyNames` is the set of operators whose `isLoopRisky` is `true`, the default `InfiniteLoopFilter` leaves out of loop bodies. `operators(named:options:)` returns the operators to run, in registry order — every one for an empty list — each passed through `configured(with:)` so the ones that take options (`RemoveSideEffects` and its excluded calls) get them, and `mutationOperator(named:)` the one with an identifier — `SarifRuleCatalog` reads each rule's name and description from it.
 
 **Operator registry** (registration order is fixed; the tier comes from the campaign in `Docs/OPERATORS.md`):
 
@@ -94,6 +94,7 @@ struct DiscoveryInput: Sendable {
     let sourcesPath: String
     let excludePatterns: [String]
     let operators: [String]
+    var excludeCalls: [String] = []
 }
 ```
 
@@ -107,6 +108,7 @@ struct DiscoveryInput: Sendable {
 | `sourcesPath` | Root directory for Swift source file collection |
 | `excludePatterns` | Globs or path fragments of files to skip (`ExcludePattern`) |
 | `operators` | Active operator identifiers (empty = all) |
+| `excludeCalls` | Calls `RemoveSideEffects` never removes; `Planner` turns them into `OperatorOptions` and records them in the plan's scope |
 
 ---
 

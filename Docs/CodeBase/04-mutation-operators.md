@@ -13,6 +13,11 @@ protocol MutationOperator: Sendable {
     var explanation: String { get }
     var isLoopRisky: Bool { get }
     func mutations(in source: ParsedSource) -> [MutationPoint]
+    func configured(with options: OperatorOptions) -> any MutationOperator  // default: self
+}
+
+struct OperatorOptions: Sendable, Equatable {
+    var excludedCalls: Set<String> = []
 }
 
 protocol OperatorVisitor: MutationSyntaxVisitor {
@@ -32,10 +37,15 @@ typealias LogicalOperatorReplacement = VisitorOperator<LogicalOperatorVisitor>
 typealias ArithmeticOperatorReplacement = VisitorOperator<ArithmeticOperatorVisitor>
 typealias NegateConditional = VisitorOperator<NegateConditionalVisitor>
 typealias SwapTernary = VisitorOperator<SwapTernaryVisitor>
-typealias RemoveSideEffects = VisitorOperator<RemoveSideEffectsVisitor>
+
+struct RemoveSideEffects: MutationOperator {
+    var excludedCalls: Set<String> = []
+}
 ```
 
-All seven mutation operators conform to `MutationOperator`, and all seven are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each operator name is a typealias over it, so there is no file per operator; the sections below are named after the typealiases and describe their visitors.
+All seven mutation operators conform to `MutationOperator`, and six are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
+
+`OperatorOptions` is what a run can configure on its operators — today only the calls `RemoveSideEffects` leaves alone. `OperatorRegistry.operators(named:options:)` passes it to every selected operator through `configured(with:)`, which returns the operator itself unless it overrides the default; `RemoveSideEffects` returns a copy carrying the set. The registry's entries themselves are built without options, so the identifiers, tiers and loop-risk flags do not depend on a run.
 
 What an operator is comes from its visitor's statics, read through the operator:
 
@@ -242,20 +252,27 @@ Visitor: `SwapTernaryVisitor` — visits `UnresolvedTernaryExprSyntax` inside an
 ## RemoveSideEffects
 
 ```swift
-typealias RemoveSideEffects = VisitorOperator<RemoveSideEffectsVisitor>
+struct RemoveSideEffects: MutationOperator {
+    var excludedCalls: Set<String> = []
+    func mutations(in source: ParsedSource) -> [MutationPoint]
+    func configured(with options: OperatorOptions) -> any MutationOperator
+}
 
 final class RemoveSideEffectsVisitor: MutationSyntaxVisitor, OperatorVisitor {
     static let operatorIdentifier: String
     static let summary: String
     static let explanation: String
     static let isLoopRisky: Bool
+    var excludedCalls: Set<String>
     override func visit(_ node: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind
 }
 ```
 
-Removes standalone function call statements. Three things are never removed, each because removing them produces a mutant that cannot compile rather than one the tests could catch:
+Removes standalone function call statements. Three things are never removed, each because removing them produces a mutant that cannot compile rather than one the tests could catch, and a fourth because the project asked:
 
 **Deny-list:** `print`, `debugPrint`, `assert`, `assertionFailure`, `precondition`, `preconditionFailure`, `fatalError` — plus `super.init` and `self.init`, since an initializer that does not delegate does not compile.
+
+**Excluded calls.** The names of `excludedCalls` (`--exclude-call`, `exclude-calls`) add to the deny-list and never replace it. A name matches when the callee's text equals it or ends with `.` followed by it: `log` matches `log`, `logger.log` and `self.log` but not `catalog` or `logger.logAll`; `Logger.log` matches `Logger.log` and `App.Logger.log` but not `Analytics.log`. One rule serves both the plain name and the dotted callee. The match is textual, on `calledExpression`, like the deny-list's.
 
 **Sole statement of a body.** A call that is the only statement of a closure, an accessor block, a `switch` case, or the body of a function, initializer, deinitializer or accessor is left alone: removing it empties the body, and an empty `case` is a compile error for the whole file, not just for that mutant. `if`, `for`, `while`, `do` and `defer` bodies may be emptied and are still mutated.
 

@@ -34,6 +34,7 @@ struct Plan: Sendable, Codable, Equatable {
         let sourcesPath: String
         let excludePatterns: [String]
         let operators: [String]
+        var excludeCalls: [String] = []
     }
 
     struct File: Sendable, Codable, Equatable {
@@ -58,7 +59,7 @@ struct Plan: Sendable, Codable, Equatable {
 }
 ```
 
-`Project.type` is `spm` or `xcode`; `scheme` and `destination` are set for Xcode only, and `workspace` or `xcodeProject` names the Xcode container when one was given, read back as `xcodeContainer`. `Scope` holds paths relative to the project — no absolute path anywhere in the plan. `files` is every source file in scope, in path order, with the hash of its content; `mutants` holds every mutant's position as UTF-8 offsets as well as line and column.
+`Project.type` is `spm` or `xcode`; `scheme` and `destination` are set for Xcode only, and `workspace` or `xcodeProject` names the Xcode container when one was given, read back as `xcodeContainer`. `Scope` holds paths relative to the project — no absolute path anywhere in the plan — and `excludeCalls`, the calls `RemoveSideEffects` left alone, decoded as an empty list when a plan written before the field existed lacks it, so the plan format stays at 1; `RunnerConfiguration.applying(_:)` copies it into the configuration with the rest of the scope. `files` is every source file in scope, in path order, with the hash of its content; `mutants` holds every mutant's position as UTF-8 offsets as well as line and column.
 
 In Swift the mutant's operator is `Mutant.operatorIdentifier`, encoded under the key `operator` (`Plan.Mutant.CodingKeys`, in an extension) so the plan's bytes, and its hash, stay the same. `Project.projectType` turns the strings back into a `ProjectType`, `nil` for a type this version does not know or an `xcode` plan without a scheme and destination. The mutant at index `i` of `mutants` has the report id `MutantID.make(index: i)` (`swift-mutation-testing_<i>`), the same id a plain run gives it, since both order mutants by file and offset. `MutantID` (`Discovery/Pipeline/MutantID.swift`) owns the format; `MutantID.index(of:)` reads it back and `MutantID.ordered(_:by:)` sorts by it.
 
