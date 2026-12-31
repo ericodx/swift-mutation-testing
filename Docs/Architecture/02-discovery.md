@@ -41,10 +41,10 @@ Collects Swift source files under the configured sources path.
 
 | | |
 |---|---|
-| Input | `DiscoveryInput` — project path, sources path, exclude patterns |
+| Input | `DiscoveryInput` — project path, sources path, exclude and include patterns |
 | Output | `[SourceFile]` — path + raw text content |
 
-Traverses the directory tree recursively, skipping hidden files. The sources path may also be a single `.swift` file; a path that does not exist, or a file that is not Swift, is a `FileDiscoveryError`. Excludes files matching any `--exclude` pattern (`ExcludePattern`) — a glob against the path relative to the project root, or a fragment of the path — and a fixed list of test-only and build locations: paths containing `/Tests/`, `/Mocks/`, `/Stubs/`, `/Fakes/`, `/TestHelpers/`, `/TestSupport/`, `/Snippets/`, `/.build/`, `/.swift-mutation-testing-derived-data/`, `/DerivedData/` or the cache directory, file names ending in `Tests.swift`, `Mock.swift` or `Spec.swift`, and package manifests. Each discovered file is read into a `SourceFile` value.
+Traverses the directory tree recursively, skipping hidden files. The sources path may also be a single `.swift` file; a path that does not exist, or a file that is not Swift, is a `FileDiscoveryError`. Excludes files matching any `--exclude` pattern (`PathPattern`) — a glob against the path relative to the project root, or a fragment of the path — and a fixed list of test-only and build locations: paths containing `/Tests/`, `/Mocks/`, `/Stubs/`, `/Fakes/`, `/TestHelpers/`, `/TestSupport/`, `/Snippets/`, `/.build/`, `/.swift-mutation-testing-derived-data/`, `/DerivedData/` or the cache directory, file names ending in `Tests.swift`, `Mock.swift` or `Spec.swift`, and package manifests. When `--include` names any pattern, only the files left that match one of them are kept, and a pattern no file matched is reported as a warning. Each discovered file is read into a `SourceFile` value.
 
 ### ParsingStage
 

@@ -59,6 +59,7 @@ struct ParsedArguments: Sendable {
     struct FilterOptions: Sendable {
         var sourcesPath: String?
         var excludePatterns: [String] = []
+        var includePatterns: [String] = []
         var excludeCalls: [String] = []
         var operators: [String] = []
         var disabledMutators: [String] = []
@@ -114,6 +115,7 @@ struct ParsedArguments: Sendable {
 | `reporting.timing` | `false` | `--timing` |
 | `filter.sourcesPath` | `nil` | `--sources-path <path>` |
 | `filter.excludePatterns` | `[]` | `--exclude <pattern>`, repeatable |
+| `filter.includePatterns` | `[]` | `--include <pattern>`, repeatable |
 | `filter.excludeCalls` | `[]` | `--exclude-call <name>`, repeatable |
 | `filter.operators` | `[]` | `--operator <id>`, repeatable |
 | `filter.disabledMutators` | `[]` | `--disable-mutator <id>`, repeatable |
@@ -175,6 +177,7 @@ struct RunnerConfiguration: Sendable {
     struct FilterOptions: Sendable {
         var sourcesPath: String?
         var excludePatterns: [String]
+        var includePatterns: [String] = []
         var excludeCalls: [String] = []
         var operators: [String]
     }
@@ -275,7 +278,7 @@ Merges `ParsedArguments` (CLI, higher priority) with `[String: String]` from the
 
 The project is SPM when neither `scheme` nor `destination` is given, no container is named (`--workspace`/`--project`, else `workspace`/`project`; a CLI pair replaces the file's) and a `Package.swift` exists at the root. Otherwise it is Xcode, and `UsageError` is thrown if `scheme` or `destination` is absent in both sources; the container is then resolved with `XcodeContainerLocator.locate`.
 
-`timeout` defaults to `defaultXcodeTimeout` or `defaultSPMTimeout` by project type, `build-timeout` to `defaultBuildTimeout`, `concurrency` to `defaultConcurrency`; `--concurrency` below 1 is a `UsageError` too (so is `concurrency` below 1 in the file), and `--testing-framework` must be `xctest` or `swift-testing`. `effectiveConcurrency` then decides the workers: SPM keeps the requested count, and Xcode keeps it only for a destination that needs a simulator pool (`SimulatorManager.requiresSimulatorPool`) and a framework other than `.xctest` — one worker otherwise. Exclusions come from `--exclude`, else `exclude`, else `exclude-patterns`; the calls `RemoveSideEffects` leaves alone from `--exclude-call`, else `exclude-calls`, the command line winning whenever it names any.
+`timeout` defaults to `defaultXcodeTimeout` or `defaultSPMTimeout` by project type, `build-timeout` to `defaultBuildTimeout`, `concurrency` to `defaultConcurrency`; `--concurrency` below 1 is a `UsageError` too (so is `concurrency` below 1 in the file), and `--testing-framework` must be `xctest` or `swift-testing`. `effectiveConcurrency` then decides the workers: SPM keeps the requested count, and Xcode keeps it only for a destination that needs a simulator pool (`SimulatorManager.requiresSimulatorPool`) and a framework other than `.xctest` — one worker otherwise. `resolvedFilter` builds the `FilterOptions`: exclusions come from `--exclude`, else `exclude`, else `exclude-patterns`; inclusions from `--include`, else `include`; the calls `RemoveSideEffects` leaves alone from `--exclude-call`, else `exclude-calls`, the command line winning whenever it names any.
 
 `--timeout-factor` overrides `timeout-factor` in YAML and defaults to 4. Both sources accept finite numbers of at least zero. Zero disables SwiftPM baseline timing while retaining coverage collection. The value stays in `BuildOptions` when applying a plan. It affects only the first attempt described in [Execution](07-execution.md#executiontestexecutionstageswift).
 
@@ -329,6 +332,7 @@ Generates YAML content using `DetectedProject` values where available, falling b
 - `concurrency` — Xcode only: `concurrency: 1` for XCTest, `concurrency: 4` otherwise; the code default (`max(1, CPU count - 1)`) applies when absent
 - `no-cache` and `no-warm-sandbox` commented; one line per `ReportFormat`, `fileKey: exampleFile`, only `output` active
 - `exclude` — the detected test target as a fragment (`"/<target>/"`), else a commented glob example (`**/Generated/**` for Xcode, `**/Tests/**` for SPM)
+- `include` — always commented, with `Sources/App/**` as the example
 - `exclude-calls` — always commented, with `log` as the example
 - quality gate keys — `min-score`, `baseline`, `max-score-drop`, `max-new-survivors`, `max-integrity-warnings` and `max-inconclusive`, all commented
 - `operator-tier: default`, commented, with a link to `Docs/OPERATORS.md`

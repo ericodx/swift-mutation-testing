@@ -47,6 +47,7 @@ Narrowing the scope:
 |---|---|
 | One module, folder or file | `--sources-path Sources/MyModule`, or a single `.swift` file to re-check it after adding a test |
 | Skip generated or vendored code | `--exclude "**/Generated/**"` (a glob, relative to the project root) or `--exclude /Generated/` (a fragment of the path); repeatable |
+| Only the files a change touched | `--include Sources/App/Invoice.swift` (a path, glob or fragment; repeatable) or `include:` in the config file; exclusions still apply, and a pattern that matches nothing warns. In CI: `git diff --name-only origin/main...HEAD -- '*.swift' \| sed 's/^/--include /' \| xargs swift-mutation-testing` |
 | Keep `RemoveSideEffects` off logging and metrics calls | `--exclude-call log --exclude-call Analytics.track`, or `exclude-calls:` in the config file; a plain name matches the call on any receiver, a dotted one the callee that ends with it |
 | A few operators | `--operator RelationalOperatorReplacement --operator NegateConditional` |
 | Every operator, including the experimental ones | `--operator-tier experimental`; the default tier is `default` — `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` — see `Docs/OPERATORS.md` |
@@ -152,8 +153,8 @@ To keep code out of the run, use `--exclude` (or `exclude:` in the config file) 
 
 ## 8. Pitfalls
 
-- **Do not compare scores across scopes.** A run with `--operator`, `--sources-path` or `--exclude` scores a different set of mutants than a full run.
-- **A baseline only compares with the same scope.** A run whose operators, `--sources-path` or `--exclude` differ from the baseline's stops with exit code `1` and lists the differences. Run with the baseline's scope, or write a new baseline on purpose.
+- **Do not compare scores across scopes.** A run with `--operator`, `--sources-path`, `--include` or `--exclude` scores a different set of mutants than a full run.
+- **A baseline only compares with the same scope.** A run whose operators, `--sources-path`, `--include` or `--exclude` differ from the baseline's stops with exit code `1` and lists the differences. A gate on the changed files needs a baseline written with the same `--include`. Run with the baseline's scope, or write a new baseline on purpose.
 - **One run per project at a time.** Two runs on the same project write the same cache.
 - **Xcode needs a destination that exists.** An iOS simulator destination must name an installed simulator; for code that runs on macOS, `platform=macOS` is faster and needs no simulator.
 - **Simulator runs start slowly.** The destination's simulator is cloned once per worker while the schema builds, one clone at a time, each copying the simulator's data. A clone that takes longer than a minute plus half a minute per GB of that data stops the run with `Failed to clone simulator <udid>.` and the data size; suggest `xcrun simctl erase <udid>` or a device created for mutation testing. The clones' first boot keeps the machine busy for a few minutes, and the first mutants take longer while it lasts.
