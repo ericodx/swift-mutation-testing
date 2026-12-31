@@ -1,15 +1,15 @@
 import SwiftSyntax
 
 final class SuppressionVisitor: SyntaxVisitor {
-    static let disableDirective = "swift-mutation-testing:disable"
-    static let disableNextLineDirective = "swift-mutation-testing:disable-next-line"
     static let attributeName = "SwiftMutationTestingDisabled"
 
     private let converter: SourceLocationConverter
-    private(set) var suppressedRanges: [Range<AbsolutePosition>] = []
+    private let warning: OnceWarning
+    private(set) var suppressedRanges: [SuppressedRange] = []
 
-    init(converter: SourceLocationConverter) {
+    init(converter: SourceLocationConverter, warning: OnceWarning = SuppressionDirective.unknownOperatorWarning) {
         self.converter = converter
+        self.warning = warning
         super.init(viewMode: .sourceAccurate)
     }
 
@@ -54,8 +54,9 @@ final class SuppressionVisitor: SyntaxVisitor {
     }
 
     override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
-        for (piece, position) in comments(of: token) where Self.directive(in: piece) == Self.disableNextLineDirective {
-            suppressLine(after: position)
+        for (piece, position) in comments(of: token) {
+            guard let directive = directive(in: piece), directive.kind == .disableNextLine else { continue }
+            suppressLine(after: position, operators: directive.operators)
         }
         return .visitChildren
     }
@@ -64,11 +65,19 @@ final class SuppressionVisitor: SyntaxVisitor {
 
     private func declaration(_ node: some SyntaxProtocol, attributes: AttributeListSyntax) -> SyntaxVisitorContinueKind
     {
-        let commented = node.leadingTrivia.contains { Self.directive(in: $0) == Self.disableDirective }
-        guard commented || hasDisablingAttribute(attributes) else { return .visitChildren }
-
-        suppressedRanges.append(node.positionAfterSkippingLeadingTrivia ..< node.endPositionBeforeTrailingTrivia)
+        let range = node.positionAfterSkippingLeadingTrivia ..< node.endPositionBeforeTrailingTrivia
+        for piece in node.leadingTrivia {
+            guard let directive = directive(in: piece), directive.kind == .disable else { continue }
+            suppressedRanges.append(SuppressedRange(range: range, operators: directive.operators))
+        }
+        if hasDisablingAttribute(attributes) {
+            suppressedRanges.append(SuppressedRange(range: range, operators: nil))
+        }
         return .visitChildren
+    }
+
+    private func directive(in piece: TriviaPiece) -> SuppressionDirective? {
+        SuppressionDirective.parse(piece, warning: warning)
     }
 
     private func hasDisablingAttribute(_ attributes: AttributeListSyntax) -> Bool {
@@ -95,19 +104,12 @@ final class SuppressionVisitor: SyntaxVisitor {
         return found
     }
 
-    private func suppressLine(after position: AbsolutePosition) {
+    private func suppressLine(after position: AbsolutePosition, operators: Set<String>?) {
         let line = converter.location(for: position).line + 1
         let start = converter.position(ofLine: line, column: 1)
         let end = converter.position(ofLine: line + 1, column: 1)
         if start < end {
-            suppressedRanges.append(start ..< end)
+            suppressedRanges.append(SuppressedRange(range: start ..< end, operators: operators))
         }
-    }
-
-    static func directive(in piece: TriviaPiece) -> String? {
-        guard case .lineComment(let text) = piece else { return nil }
-        let body = text.dropFirst(2).drop { $0 == " " || $0 == "\t" }
-        let word = body.prefix { !$0.isWhitespace }
-        return word.hasPrefix("swift-mutation-testing:") ? String(word) : nil
     }
 }

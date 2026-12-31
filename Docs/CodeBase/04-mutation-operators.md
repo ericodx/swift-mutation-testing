@@ -267,15 +267,49 @@ Visitor: `RemoveSideEffectsVisitor` — visits `CodeBlockItemSyntax` whose expre
 
 ## Suppression
 
+### Discovery/Suppression/SuppressedRange.swift
+
+```swift
+struct SuppressedRange: Equatable, Sendable {
+    let range: Range<AbsolutePosition>
+    let operators: Set<String>?
+    func suppresses(_ point: MutationPoint) -> Bool
+}
+```
+
+A stretch of a file where some operators may not mutate: `operators` names them, and `nil` means all of them. `suppresses(_:)` is true for a point whose `utf8Offset` lies in the range and whose `operatorIdentifier` is in the set, or in any set when there is none.
+
+---
+
+### Discovery/Suppression/SuppressionDirective.swift
+
+```swift
+struct SuppressionDirective: Equatable {
+    enum Kind: String { case disable, disableNextLine }   // "swift-mutation-testing:disable", "…:disable-next-line"
+    static let knownOperators: Set<String>                // OperatorRegistry.allOperatorNames
+    static let unknownOperatorWarning: OnceWarning
+    let kind: Kind
+    let operators: Set<String>?
+    static func parse(_ piece: TriviaPiece, warning: OnceWarning = unknownOperatorWarning) -> SuppressionDirective?
+}
+```
+
+Reads one trivia piece. Only a `//` comment counts; its first word after `//` must be exactly one of the two directives, so a lookalike (`disabled`, a block comment, the word mid-sentence) parses to `nil`. The words after it, split on whitespace and commas, are consumed while each is a known operator identifier; the first word that is not ends the list, and it and the rest are the free reason. A name followed by a colon ends the list too, so `disable RemoveSideEffects: reason` names one operator. No name gives `operators == nil`: the directive applies to every operator, which is what every directive did before names were read.
+
+The word that ends the list is checked for a typo: when it starts with a capital letter and lies within an edit distance of two (`EditDistance`) of a known identifier, `warning` is told `Warning: unknown operator 'X' in a suppression directive; did you mean 'Y'?`. The default is a process-wide `OnceWarning`, so a run prints it once however many files or directives trip it; `SuppressionFilter`, `SuppressionAnnotationExtractor` and `SuppressionVisitor` take another one for tests. A lowercase word, or one far from every identifier, is a reason and nothing is said.
+
+---
+
 ### Discovery/Suppression/SuppressionAnnotationExtractor.swift
 
 ```swift
 struct SuppressionAnnotationExtractor: Sendable {
-    func extractSuppressedRanges(from syntax: SourceFileSyntax, converter: SourceLocationConverter? = nil) -> [Range<AbsolutePosition>]
+    init(warning: OnceWarning = SuppressionDirective.unknownOperatorWarning)
+    func extractSuppressedRanges(from syntax: SourceFileSyntax, converter: SourceLocationConverter? = nil) -> [SuppressedRange]
 }
 ```
 
-Delegates to `SuppressionVisitor` and returns the collected suppressed byte ranges. The visitor needs a `SourceLocationConverter` to find lines; without one given, the extractor builds one over the syntax.
+Delegates to `SuppressionVisitor` and returns the collected suppressed ranges, each with the operators it covers. The visitor needs a `SourceLocationConverter` to find lines; without one given, the extractor builds one over the syntax.
 
 ---
 
@@ -283,12 +317,15 @@ Delegates to `SuppressionVisitor` and returns the collected suppressed byte rang
 
 ```swift
 struct SuppressionFilter: MutationExclusion {
+    init(warning: OnceWarning = SuppressionDirective.unknownOperatorWarning)
     func ranges(in syntax: SourceFileSyntax) -> [Range<AbsolutePosition>]
     func ranges(in source: ParsedSource) -> [Range<AbsolutePosition>]
+    func filter(_ mutationPoints: [MutationPoint], in source: ParsedSource) -> [MutationPoint]
+    func filter(_ mutationPoints: [MutationPoint], excluding ranges: [SuppressedRange]) -> [MutationPoint]
 }
 ```
 
-A `MutationExclusion` whose ranges are the suppressed ones `SuppressionAnnotationExtractor` finds. Its `ranges(in:)` for a `ParsedSource` hands the extractor the file's `locationConverter`; given only the syntax, the extractor builds one. `MutationExclusion` declares both forms, the `ParsedSource` one defaulting to the syntax one. It keeps the default `applies(to:)`, so the shared `filter` removes any `MutationPoint` whose `utf8Offset` (as `AbsolutePosition`) falls within a suppressed range.
+A `MutationExclusion` whose ranges are the suppressed ones `SuppressionAnnotationExtractor` finds. It replaces the protocol's `filter(_:in:)`: the extractor is given the file's `locationConverter`, and every `MutationPoint` that some `SuppressedRange.suppresses` is removed — a point inside a range named for other operators stays. The two `ranges(in:)` forms still answer the bare ranges, operators dropped, for callers that only ask where suppression applies. `filter(_:excluding:)` with `[SuppressedRange]` returns the points untouched when there are none.
 
 ---
 
@@ -296,21 +333,16 @@ A `MutationExclusion` whose ranges are the suppressed ones `SuppressionAnnotatio
 
 ```swift
 final class SuppressionVisitor: SyntaxVisitor {
-    static let disableDirective: String            // "swift-mutation-testing:disable"
-    static let disableNextLineDirective: String    // "swift-mutation-testing:disable-next-line"
     static let attributeName: String
-    init(converter: SourceLocationConverter)
-    private(set) var suppressedRanges: [Range<AbsolutePosition>]
-    static func directive(in piece: TriviaPiece) -> String?
+    init(converter: SourceLocationConverter, warning: OnceWarning = SuppressionDirective.unknownOperatorWarning)
+    private(set) var suppressedRanges: [SuppressedRange]
 }
 ```
 
-Records two kinds of range:
+Records two kinds of range, each parsed by `SuppressionDirective.parse`:
 
-- **A declaration** whose leading trivia holds a `//` comment starting with `swift-mutation-testing:disable`, or which carries the `@SwiftMutationTestingDisabled` attribute (`attributeName`; honoured for projects that declare it, Swift rejects it otherwise): the declaration from its first token to its last, trivia excluded. Its children are still visited, so a nested declaration or line adds its own range.
-- **A line**: for every `//` comment starting with `swift-mutation-testing:disable-next-line`, in any token's leading or trailing trivia, the whole line after the comment's — from its first column to the start of the next — located with the `SourceLocationConverter`.
-
-`directive(in:)` takes the comment's first word after `//`, so text after it is a free reason and a lookalike (`disabled`, a block comment, the word mid-sentence) does nothing.
+- **A declaration** whose leading trivia holds a `disable` directive, or which carries the `@SwiftMutationTestingDisabled` attribute (`attributeName`; honoured for projects that declare it, Swift rejects it otherwise): the declaration from its first token to its last, trivia excluded, with the directive's operators — all of them for the attribute. Several directives over one declaration each add a range, so their operators add up. Its children are still visited, so a nested declaration or line adds its own range.
+- **A line**: for every `disable-next-line` directive, in any token's leading or trailing trivia, the whole line after the comment's — from its first column to the start of the next — located with the `SourceLocationConverter`, with the directive's operators.
 
 **Supported declaration kinds:**
 

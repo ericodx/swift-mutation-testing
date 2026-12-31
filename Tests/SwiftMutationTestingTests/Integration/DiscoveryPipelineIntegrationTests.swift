@@ -92,6 +92,34 @@ struct DiscoveryPipelineIntegrationTests {
         #expect(result.mutants[0].originalText == "+")
     }
 
+    @Test("Given a directive naming one operator, when run, then only that operator is missing from the declaration")
+    func aDirectiveNamingOneOperatorKeepsTheOthers() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+
+        let source = """
+            // swift-mutation-testing:disable ArithmeticOperatorReplacement
+            func f(_ a: Int, _ b: Int) -> Int { a < b ? a + b : 0 }
+            """
+        try source.write(to: dir.appendingPathComponent("Named.swift"), atomically: true, encoding: .utf8)
+
+        let input = DiscoveryInput(
+            projectPath: dir.path,
+            projectType: .xcode(scheme: "Scheme", destination: "platform=macOS"),
+            timeout: 60,
+            concurrency: 1,
+            noCache: false,
+            sourcesPath: dir.path,
+            excludePatterns: [],
+            operators: ["ArithmeticOperatorReplacement", "SwapTernary", "RelationalOperatorReplacement"]
+        )
+        let result = try await pipeline.run(input: input)
+
+        let operators = Set(result.mutants.map(\.operatorIdentifier))
+        #expect(operators == ["SwapTernary", "RelationalOperatorReplacement"])
+    }
+
     @Test("Given CalcApp fixture, when run, then mutant IDs use correct sequential format")
     func mutantIDsAreSequentiallyIndexed() async throws {
         let input = makeInput()

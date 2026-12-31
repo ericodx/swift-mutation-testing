@@ -1053,7 +1053,19 @@ final class OnceWarning: Sendable {
 }
 ```
 
-Writes its first message through `warn` and ignores every later one, with an `Atomic<Bool>` so concurrent callers agree on which was first; the message is an autoclosure, so a later call does not even build it. Used for a warning that would otherwise repeat once per mutant: each `CacheStore` and `PlanJournal` takes one for its journal, and `ProcessRunner` keeps one for the process-group check.
+Writes its first message through `warn` and ignores every later one, with an `Atomic<Bool>` so concurrent callers agree on which was first; the message is an autoclosure, so a later call does not even build it. Used for a warning that would otherwise repeat once per mutant or per file: each `CacheStore` and `PlanJournal` takes one for its journal, `ProcessRunner` keeps one for the process-group check, and `SuppressionDirective` one for a misspelled operator name in a suppression comment.
+
+---
+
+## Infrastructure/EditDistance.swift
+
+```swift
+enum EditDistance {
+    static func between(_ lhs: String, _ rhs: String) -> Int
+}
+```
+
+The Levenshtein distance between two strings — the fewest single-character insertions, deletions and substitutions that turn one into the other — over `Character`s, with the usual two-row table. `SuppressionDirective` uses it to tell a misspelled operator identifier (`SwapTernery`, two edits or fewer from `SwapTernary`) from a reason that merely starts with a capital letter.
 
 ---
 
