@@ -60,4 +60,21 @@ struct OperatorRegistryTests {
         #expect(OperatorRegistry.operators(named: names).map(\.identifier) == ["NegateConditional", "SwapTernary"])
         #expect(OperatorRegistry.operators(named: []).map(\.identifier) == OperatorRegistry.allOperatorNames)
     }
+
+    @Test(
+        "Given operator options, when the operators are built, then RemoveSideEffects carries them and the others ignore them"
+    )
+    func optionsReachTheOperatorThatTakesThem() throws {
+        let options = OperatorOptions(excludedCalls: ["log", "Logger.log"])
+
+        let operators = OperatorRegistry.operators(named: ["RemoveSideEffects", "SwapTernary"], options: options)
+
+        let removeSideEffects = try #require(
+            operators.first { $0.identifier == "RemoveSideEffects" } as? RemoveSideEffects)
+        #expect(removeSideEffects.excludedCalls == ["log", "Logger.log"])
+        #expect(operators.first { $0.identifier == "SwapTernary" } is SwapTernary)
+        #expect(
+            OperatorRegistry.operators(named: [], options: options).map(\.identifier)
+                == OperatorRegistry.allOperatorNames)
+    }
 }

@@ -19,6 +19,18 @@ struct BaselineStoreTests {
         #expect(try store.read(from: path) == baseline)
     }
 
+    @Test("Given a baseline whose scope excludes calls, when read back, then the scope keeps them")
+    func roundTripsTheExcludedCalls() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("baseline.json").path
+        let scope = BaselineScope(operators: ["A"], sourcesPath: ".", excludePatterns: [], excludeCalls: ["log"])
+
+        try store.write(makeBaseline(scope: scope), to: path)
+
+        #expect(try store.read(from: path).scope == scope)
+    }
+
     @Test("Given a baseline without a score, when read back, then it still has none")
     func roundTripsWithoutAScore() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

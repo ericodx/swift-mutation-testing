@@ -45,6 +45,40 @@ struct PlanStoreTests {
         #expect(throws: PlanError.unreadable(path: path)) { try PlanStore().read(from: path) }
     }
 
+    @Test("Given a plan with excluded calls, when written and read back, then the scope keeps them")
+    func excludedCallsRoundTrip() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("plan.json").path
+        var scope = Self.plan.scope
+        scope.excludeCalls = ["log", "Logger.log"]
+        let plan = Plan(
+            formatVersion: Plan.formatVersion, toolVersion: Self.plan.toolVersion, project: Self.plan.project,
+            scope: scope, files: Self.plan.files, mutants: Self.plan.mutants
+        )
+
+        try PlanStore().write(plan, to: path)
+
+        #expect(try PlanStore().read(from: path).scope.excludeCalls == ["log", "Logger.log"])
+    }
+
+    @Test("Given a plan written before excluded calls existed, when read, then its scope has none")
+    func aPlanWithoutExcludedCallsStillReads() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("plan.json").path
+        var json = try #require(JSONSerialization.jsonObject(with: PlanStore.encode(Self.plan)) as? [String: Any])
+        var scope = try #require(json["scope"] as? [String: Any])
+        scope.removeValue(forKey: "excludeCalls")
+        json["scope"] = scope
+        try JSONSerialization.data(withJSONObject: json).write(to: URL(fileURLWithPath: path))
+
+        let plan = try PlanStore().read(from: path)
+
+        #expect(plan.scope.excludeCalls.isEmpty)
+        #expect(plan == Self.plan)
+    }
+
     @Test("Given a plan of another format version, when read, then the version is named")
     func anotherVersionIsRefused() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

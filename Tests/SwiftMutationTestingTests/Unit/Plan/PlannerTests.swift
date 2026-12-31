@@ -79,6 +79,27 @@ struct PlannerTests {
 
     // MARK: - Fixture
 
+    @Test("Given excluded calls, when planned, then RemoveSideEffects leaves them and the scope records them")
+    func excludedCallsReachTheOperatorAndTheScope() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let sources = dir.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        try "func run() { logger.log(1); catalog(); save() }\n"
+            .write(to: sources.appendingPathComponent("Run.swift"), atomically: true, encoding: .utf8)
+        let input = makeDiscoveryInput(
+            projectPath: dir.path, projectType: .spm, sourcesPath: sources.path, operators: ["RemoveSideEffects"],
+            excludeCalls: ["log"]
+        )
+
+        let plan = try await Planner().plan(input: input).plan
+
+        #expect(plan.mutants.map(\.description) == ["remove catalog()", "remove save()"])
+        #expect(plan.scope.excludeCalls == ["log"])
+        let applied = try makeRunnerConfiguration(projectPath: dir.path).applying(plan)
+        #expect(applied.filter.excludeCalls == ["log"])
+    }
+
     static let fileA = "func a() -> Bool { true }\n"
     static let fileB = "func b(_ x: Bool, _ y: Bool) -> Bool { x && y }\nlet flag = false\n"
 

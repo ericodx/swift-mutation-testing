@@ -203,6 +203,18 @@ struct ConfigurationFileWriterTests {
         #expect(!content.contains("\nexclude:"))
     }
 
+    @Test("Given any project, when write called, then the exclude-calls example is commented")
+    func excludeCallsExampleIsCommented() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+
+        try writer.write(to: dir.path, project: .empty)
+
+        let content = try String(contentsOf: dir.appendingPathComponent(".swift-mutation-testing.yml"), encoding: .utf8)
+        #expect(content.contains("# exclude-calls:\n#   - log"))
+        #expect(!content.contains("\nexclude-calls:"))
+    }
+
     @Test("Given any project, when write called, then noCache option is commented")
     func noCacheOptionIsCommented() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

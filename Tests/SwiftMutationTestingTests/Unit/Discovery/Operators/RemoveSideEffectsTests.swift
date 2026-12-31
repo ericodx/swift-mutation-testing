@@ -135,4 +135,66 @@ struct RemoveSideEffectsTests {
 
         #expect(offset == code.range(of: "notify()")?.lowerBound)
     }
+
+    @Test("Given an excluded name, when discovered, then calls to it are not removed")
+    func anExcludedNameKeepsItsCalls() {
+        let source = makeParsedSource("func f() { track(1); analytics.track(2); other() }")
+
+        let removed = RemoveSideEffects(excludedCalls: ["track"]).mutations(in: source).map(\.description)
+
+        #expect(removed == ["remove other()"])
+    }
+
+    @Test("Given the name log, when the call is logger.log, then it is excluded, and catalog is not")
+    func aNameMatchesTheLastComponentOfTheCallee() {
+        let code = """
+            func f() {
+                log("a")
+                logger.log("b")
+                self.log("c")
+                catalog()
+                logger.logAll()
+            }
+            """
+
+        let removed = RemoveSideEffects(excludedCalls: ["log"]).mutations(in: makeParsedSource(code)).map(\.description)
+
+        #expect(removed == ["remove catalog()", "remove logger.logAll()"])
+    }
+
+    @Test("Given a dotted name, when the callee has another prefix, then it is not excluded")
+    func aDottedNameMatchesTheWholeCallee() {
+        let code = """
+            func f() {
+                Logger.log("a")
+                Analytics.log("b")
+                App.Logger.log("c")
+                log("d")
+            }
+            """
+
+        let removed = RemoveSideEffects(excludedCalls: ["Logger.log"]).mutations(in: makeParsedSource(code))
+            .map(\.description)
+
+        #expect(removed == ["remove Analytics.log()", "remove log()"])
+    }
+
+    @Test("Given user names, when discovered, then print stays excluded by the built-in list")
+    func theBuiltInListIsKept() {
+        let source = makeParsedSource(#"func f() { print("x"); fatalError("y"); log("z"); other() }"#)
+
+        let removed = RemoveSideEffects(excludedCalls: ["log"]).mutations(in: source).map(\.description)
+
+        #expect(removed == ["remove other()"])
+    }
+
+    @Test("Given no names, when discovered, then the mutants equal those of the operator with no options")
+    func noNamesChangeNothing() {
+        let source = makeParsedSource("func f() { log(1); logger.log(2); catalog(); print(3) }")
+
+        let configured = OperatorRegistry.operators(named: ["RemoveSideEffects"]).flatMap { $0.mutations(in: source) }
+
+        #expect(configured.map(\.description) == ["remove log()", "remove logger.log()", "remove catalog()"])
+        #expect(configured.map(\.description) == RemoveSideEffects().mutations(in: source).map(\.description))
+    }
 }
