@@ -19,6 +19,7 @@ func makeRunnerConfiguration(
     quiet: Bool = true,
     timing: Bool = false,
     excludePatterns: [String] = [],
+    excludeCalls: [String] = [],
     operators: [String] = []
 ) -> RunnerConfiguration {
     RunnerConfiguration(
@@ -41,6 +42,6 @@ func makeRunnerConfiguration(
             quiet: quiet,
             timing: timing
         ),
-        filter: .init(excludePatterns: excludePatterns, operators: operators)
+        filter: .init(excludePatterns: excludePatterns, excludeCalls: excludeCalls, operators: operators)
     )
 }

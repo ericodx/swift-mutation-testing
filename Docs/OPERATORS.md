@@ -58,6 +58,8 @@ Run on 2026-10-04 and 05 (this repository last), with `swift-mutation-testing 0.
 | `RemoveSideEffects` | experimental | 5 of 5 | 69.3% | 1.9% | 28.0% (82) | 19619 ms |
 | `SwapTernary` | conservative | 4 of 5 | 94.9% | 0.0% | 7.1% (14) | 6006 ms |
 
+`RemoveSideEffects` survivors on logging and metrics calls are what `exclude-calls` is for (see [Excluding calls](USAGE.MD#excluding-calls)): a project that names them trades those equivalents for a smaller, meaningful set. The numbers above were measured without the option.
+
 The tier column is what the criteria give for the numbers in the row; the tiers in force are in [Current tiers](#current-tiers) above, with the decisions that led there.
 
 ### Projects

@@ -8,7 +8,8 @@ struct ConfigurationResolver: Sendable {
             "scheme", "destination", "workspace", "project", "test-target", "timeout", "timeout-factor",
             "build-timeout", "concurrency", "no-cache", "no-warm-sandbox", "testing-framework", "keep-logs",
             "quiet", "timing", "sources-path", "exclude",
-            "exclude-patterns", "operators", "disabled-mutators", "operator-tier", "min-score", "max-score-drop",
+            "exclude-patterns", "exclude-calls", "operators", "disabled-mutators", "operator-tier", "min-score",
+            "max-score-drop",
             "max-new-survivors", "max-integrity-warnings", "max-inconclusive", "baseline", "xcodebuild-args",
             "test-launcher",
         ] + ReportFormat.allCases.map(\.fileKey)
@@ -88,6 +89,8 @@ struct ConfigurationResolver: Sendable {
                     keys: ["exclude", "exclude-patterns"],
                     from: fileValues
                 ),
+                excludeCalls: resolveList(
+                    cli: cliArguments.filter.excludeCalls, keys: ["exclude-calls"], from: fileValues),
                 operators: try resolveOperators(cli: cliArguments, fileValues: fileValues)
             ),
             gate: try resolveGate(cli: cliArguments.gate, fileValues: fileValues, projectPath: projectPath)

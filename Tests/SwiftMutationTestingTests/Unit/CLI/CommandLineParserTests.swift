@@ -279,6 +279,18 @@ struct CommandLineParserTests {
         #expect(result.filter.excludePatterns == ["/Generated/", "/Pods/"])
     }
 
+    @Test(
+        "Given repeated --exclude-call flags, when parsed, then every name is collected, and a missing value is refused"
+    )
+    func parsesExcludedCalls() throws {
+        let result = try parser.parse([
+            "run", "--scheme", "App", "--destination", "d", "--exclude-call", "log", "--exclude-call", "Logger.log",
+        ])
+
+        #expect(result.filter.excludeCalls == ["log", "Logger.log"])
+        #expect(throws: UsageError.self) { try parser.parse(["run", "--exclude-call"]) }
+    }
+
     @Test("Given repeated --operator flags, when parsed, then all operators are collected")
     func parsesMultipleOperators() throws {
         let result = try parser.parse([

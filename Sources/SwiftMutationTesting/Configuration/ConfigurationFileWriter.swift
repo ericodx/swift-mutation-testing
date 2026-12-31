@@ -161,6 +161,10 @@ struct ConfigurationFileWriter: Sendable {
             lines.append("# exclude:")
             lines.append("#   - \"\(excludeExample)\"")
         }
+        lines.append("")
+        lines.append("# Calls RemoveSideEffects never removes: a function name (log) or a dotted callee (Logger.log)")
+        lines.append("# exclude-calls:")
+        lines.append("#   - log")
         return lines
     }
 

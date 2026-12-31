@@ -294,6 +294,47 @@ struct ConfigurationResolverTests {
         #expect(result.filter.excludePatterns == ["/Generated/", "/Pods/"])
     }
 
+    @Test("Given exclude-calls in the file as a comma-separated value, when resolved, then the list is split")
+    func excludeCallsFromFile() throws {
+        let result = try resolver.resolve(
+            cliArguments: ParsedArguments(build: .init(scheme: "App", destination: "d")),
+            fileValues: ["exclude-calls": "log, Logger.log"]
+        )
+
+        #expect(result.filter.excludeCalls == ["log", "Logger.log"])
+    }
+
+    @Test("Given --exclude-call on the CLI and a list in the file, when resolved, then the CLI wins")
+    func excludeCallsFromTheCLIWin() throws {
+        let result = try resolver.resolve(
+            cliArguments: ParsedArguments(
+                build: .init(scheme: "App", destination: "d"), filter: .init(excludeCalls: ["track"])
+            ),
+            fileValues: ["exclude-calls": "log"]
+        )
+
+        #expect(result.filter.excludeCalls == ["track"])
+    }
+
+    @Test("Given no exclude-calls anywhere, when resolved, then the list is empty")
+    func excludeCallsDefaultToNone() throws {
+        let result = try resolver.resolve(
+            cliArguments: ParsedArguments(build: .init(scheme: "App", destination: "d")), fileValues: [:]
+        )
+
+        #expect(result.filter.excludeCalls.isEmpty)
+    }
+
+    @Test("Given an empty exclude-calls in the file, when resolved, then it is refused like the other keys")
+    func anEmptyExcludeCallsIsRefused() {
+        #expect(throws: UsageError(message: "exclude-calls in .swift-mutation-testing.yml must have a value")) {
+            try resolver.resolve(
+                cliArguments: ParsedArguments(build: .init(scheme: "App", destination: "d")),
+                fileValues: ["exclude-calls": ""]
+            )
+        }
+    }
+
     @Test("Given --operator via CLI, when resolved, then operators are set")
     func operatorsFromCLI() throws {
         let result = try resolver.resolve(

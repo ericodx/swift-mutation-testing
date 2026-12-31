@@ -17,12 +17,12 @@ enum OperatorRegistry {
         entries.filter { $0.tier <= tier }.map(\.operator.identifier)
     }
 
-    static func operators(named identifiers: [String]) -> [any MutationOperator] {
-        if identifiers.isEmpty {
-            return entries.map(\.operator)
-        }
-
-        return entries.map(\.operator).filter { identifiers.contains($0.identifier) }
+    static func operators(
+        named identifiers: [String], options: OperatorOptions = OperatorOptions()
+    ) -> [any MutationOperator] {
+        entries.map(\.operator)
+            .filter { identifiers.isEmpty || identifiers.contains($0.identifier) }
+            .map { $0.configured(with: options) }
     }
 
     static func mutationOperator(named identifier: String) -> (any MutationOperator)? {

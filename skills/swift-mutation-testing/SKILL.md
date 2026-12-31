@@ -47,6 +47,7 @@ Narrowing the scope:
 |---|---|
 | One module, folder or file | `--sources-path Sources/MyModule`, or a single `.swift` file to re-check it after adding a test |
 | Skip generated or vendored code | `--exclude "**/Generated/**"` (a glob, relative to the project root) or `--exclude /Generated/` (a fragment of the path); repeatable |
+| Keep `RemoveSideEffects` off logging and metrics calls | `--exclude-call log --exclude-call Analytics.track`, or `exclude-calls:` in the config file; a plain name matches the call on any receiver, a dotted one the callee that ends with it |
 | A few operators | `--operator RelationalOperatorReplacement --operator NegateConditional` |
 | Every operator, including the experimental ones | `--operator-tier experimental`; the default tier is `default` — `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` — see `Docs/OPERATORS.md` |
 | One test target | `--target MyPackageTests` |
@@ -106,7 +107,7 @@ What each operator's survivor usually means:
 | `ArithmeticOperatorReplacement` | The computed value is not asserted exactly |
 | `NegateConditional` | Only one side of the branch is tested |
 | `SwapTernary` | Both results of the ternary are never compared |
-| `RemoveSideEffects` | The call's effect (state change, callback, write) is not verified |
+| `RemoveSideEffects` | The call's effect (state change, callback, write) is not verified; a logging or metrics call nobody will test belongs in `exclude-calls` instead |
 
 ## 5. Killing a survivor
 

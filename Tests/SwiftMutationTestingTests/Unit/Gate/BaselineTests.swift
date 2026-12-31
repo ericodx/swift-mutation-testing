@@ -45,10 +45,33 @@ struct BaselineTests {
 
     @Test("Given operators and patterns in any order, when a scope is made, then both lists are sorted")
     func scopeSortsItsLists() {
-        let scope = BaselineScope(operators: ["b", "a"], sourcesPath: ".", excludePatterns: ["/Z/", "/A/"])
+        let scope = BaselineScope(
+            operators: ["b", "a"], sourcesPath: ".", excludePatterns: ["/Z/", "/A/"], excludeCalls: ["track", "log"]
+        )
 
         #expect(scope.operators == ["a", "b"])
         #expect(scope.excludePatterns == ["/A/", "/Z/"])
+        #expect(scope.excludeCalls == ["log", "track"])
+    }
+
+    @Test("Given a configuration with excluded calls, when a scope is read, then it carries them sorted")
+    func scopeCarriesTheExcludedCalls() {
+        let configuration = makeRunnerConfiguration(projectPath: "/tmp", excludeCalls: ["track", "log"])
+
+        let scope = BaselineScope(configuration: configuration)
+
+        #expect(scope.excludeCalls == ["log", "track"])
+        #expect(BaselineScope(configuration: makeRunnerConfiguration(projectPath: "/tmp")).excludeCalls.isEmpty)
+    }
+
+    @Test("Given a scope written before excluded calls existed, when decoded, then it has none")
+    func aScopeWithoutExcludedCallsStillDecodes() throws {
+        let json = Data(#"{"operators": ["A"], "sourcesPath": ".", "excludePatterns": []}"#.utf8)
+
+        let scope = try JSONDecoder().decode(BaselineScope.self, from: json)
+
+        #expect(scope == BaselineScope(operators: ["A"], sourcesPath: ".", excludePatterns: []))
+        #expect(scope.excludeCalls.isEmpty)
     }
 
     @Test("Given no operator filter and no sources path, when a scope is read, then it is every operator at the root")
@@ -90,7 +113,9 @@ struct BaselineTests {
     @Test("Given scopes that differ in every field, when compared, then each difference is named")
     func namesEachDifference() {
         let recorded = BaselineScope(operators: ["A", "B"], sourcesPath: ".", excludePatterns: [])
-        let current = BaselineScope(operators: ["A"], sourcesPath: "Sources", excludePatterns: ["/Gen/"])
+        let current = BaselineScope(
+            operators: ["A"], sourcesPath: "Sources", excludePatterns: ["/Gen/"], excludeCalls: ["log"]
+        )
 
         let differences = current.differences(from: recorded)
 
@@ -99,6 +124,7 @@ struct BaselineTests {
                 "operators: A, B → A",
                 "sources path: . → Sources",
                 "exclude patterns: none → /Gen/",
+                "excluded calls: none → log",
             ]
         )
     }

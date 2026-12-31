@@ -122,8 +122,10 @@ struct BaselineScope: Sendable, Codable, Equatable {
     let operators: [String]
     let sourcesPath: String
     let excludePatterns: [String]
+    let excludeCalls: [String]
 
-    init(operators: [String], sourcesPath: String, excludePatterns: [String])
+    init(operators: [String], sourcesPath: String, excludePatterns: [String], excludeCalls: [String] = [])
+    init(from decoder: any Decoder) throws
     init(configuration: RunnerConfiguration)
     func differences(from other: BaselineScope) -> [String]
 }
@@ -145,7 +147,7 @@ struct BaselineEntry: Sendable, Codable, Equatable {
 
 A baseline is the undetected mutants of one run, meant to be committed. `init(summary:scope:projectPath:toolVersion:createdAt:)` builds one from `RunnerSummary.undetected` and its score, each entry's file relative to the project through a `ProjectRelativePath.Resolver`. Entries are sorted by file, line and fingerprint — the memberwise `init` sorts them, whatever builds it — and `BaselineStore` writes sorted keys, so its diff in a pull request is stable and readable. The gate reads only `fingerprint`; `file`, `line`, `operator`, `original` and `replacement` are there for the people reviewing the diff.
 
-`BaselineScope(configuration:)` records what the run covered: the operators (all of them, `OperatorRegistry.allOperatorNames`, when none is selected), the sources path relative to the project with both resolved through `CanonicalPath` (`.` for the project itself), and the `exclude` patterns; `init(operators:sourcesPath:excludePatterns:)` sorts both lists. `differences(from:)` names every field that differs as `<field>: <baseline's> → <this run's>`, and a non-empty result stops the run: a different scope turns out-of-scope mutants into "new survivors", or hides real ones.
+`BaselineScope(configuration:)` records what the run covered: the operators (all of them, `OperatorRegistry.allOperatorNames`, when none is selected), the sources path relative to the project with both resolved through `CanonicalPath` (`.` for the project itself), the `exclude` patterns and the `exclude-calls`; `init(operators:sourcesPath:excludePatterns:excludeCalls:)` sorts the three lists. `excludeCalls` is decoded with `decodeIfPresent`, an empty list when absent, so a baseline written before the field existed still reads and equals a run with no excluded calls; the format version stays 1. `differences(from:)` names every field that differs as `<field>: <baseline's> → <this run's>`, and a non-empty result stops the run: a different scope turns out-of-scope mutants into "new survivors", or hides real ones.
 
 ---
 

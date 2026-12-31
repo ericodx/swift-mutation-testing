@@ -7,6 +7,14 @@ protocol MutationOperator: Sendable {
     var isLoopRisky: Bool { get }
 
     func mutations(in source: ParsedSource) -> [MutationPoint]
+
+    func configured(with options: OperatorOptions) -> any MutationOperator
+}
+
+extension MutationOperator {
+    func configured(with _: OperatorOptions) -> any MutationOperator {
+        self
+    }
 }
 
 protocol OperatorVisitor: MutationSyntaxVisitor {
@@ -41,4 +49,3 @@ typealias LogicalOperatorReplacement = VisitorOperator<LogicalOperatorVisitor>
 typealias ArithmeticOperatorReplacement = VisitorOperator<ArithmeticOperatorVisitor>
 typealias NegateConditional = VisitorOperator<NegateConditionalVisitor>
 typealias SwapTernary = VisitorOperator<SwapTernaryVisitor>
-typealias RemoveSideEffects = VisitorOperator<RemoveSideEffectsVisitor>

@@ -19,7 +19,8 @@ extension DiscoveryInput {
             noCache: configuration.build.noCache,
             sourcesPath: configuration.filter.sourcesPath ?? configuration.projectPath,
             excludePatterns: configuration.filter.excludePatterns,
-            operators: configuration.filter.operators
+            operators: configuration.filter.operators,
+            excludeCalls: configuration.filter.excludeCalls
         )
     }
 }
