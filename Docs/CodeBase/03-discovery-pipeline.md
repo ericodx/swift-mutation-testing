@@ -190,7 +190,7 @@ struct MutantDiscoveryStage: Sendable {
 Applies all active operators concurrently across sources via `withTaskGroup`, one child task per source. For each source:
 
 1. Collects mutation points from every operator, `mutations(in:)`
-2. Hands them to each exclusion in turn — through `filter(_:in:)` with the whole `ParsedSource`, so `SuppressionFilter` reuses the file's converter — which drops the points inside its ranges: by default the suppressed declarations (`SuppressionFilter`), then the `while`/`repeat` bodies for loop-risky operators (`InfiniteLoopFilter`), then the `#if` clauses the host build leaves out (`InactiveRegionFilter`)
+2. Hands them to each exclusion in turn — through `filter(_:in:)` with the whole `ParsedSource`, so `SuppressionFilter` reuses the file's converter — which drops the points inside its ranges: by default the suppressed declarations and lines, for the operators each directive names or for all (`SuppressionFilter`), then the `while`/`repeat` bodies for loop-risky operators (`InfiniteLoopFilter`), then the `#if` clauses the host build leaves out (`InactiveRegionFilter`)
 
 A test can give the stage exclusions of its own.
 
@@ -234,15 +234,15 @@ protocol MutationExclusion: Sendable {
     func ranges(in syntax: SourceFileSyntax) -> [Range<AbsolutePosition>]
     func ranges(in source: ParsedSource) -> [Range<AbsolutePosition>]
     func applies(to point: MutationPoint) -> Bool  // default: true
+    func filter(_ mutationPoints: [MutationPoint], in source: ParsedSource) -> [MutationPoint]
 }
 
 extension MutationExclusion {
     func filter(_ mutationPoints: [MutationPoint], excluding ranges: [Range<AbsolutePosition>]) -> [MutationPoint]
-    func filter(_ mutationPoints: [MutationPoint], in source: ParsedSource) -> [MutationPoint]
 }
 ```
 
-A part of the source where some mutations must not be made. `ranges(in:)` finds the ranges — from the syntax alone, or from the whole `ParsedSource` when the exclusion can use what it carries, a form that defaults to the first; both are requirements, so an exclusion that overrides the `ParsedSource` form is dispatched to it. `filter(_:in:)` reads the `ParsedSource` form, which `SuppressionFilter` overrides to pass the file's `locationConverter` on; `applies(to:)` says whether a point inside them is left out — every one is, unless the exclusion narrows it. The shared `filter` keeps a point when the exclusion does not apply to it or its `utf8Offset` lies in no range, and returns the points untouched when there are no ranges. `SuppressionFilter`, `InfiniteLoopFilter` and `InactiveRegionFilter` conform — see [04 — Mutation Operators](04-mutation-operators.md).
+A part of the source where some mutations must not be made. `ranges(in:)` finds the ranges — from the syntax alone, or from the whole `ParsedSource` when the exclusion can use what it carries, a form that defaults to the first; both are requirements, so an exclusion that overrides the `ParsedSource` form is dispatched to it. `filter(_:in:)` is the entry point `MutantDiscoveryStage` calls; by default it reads the `ParsedSource` form of `ranges(in:)` and hands the result to the shared `filter(_:excluding:)`, where `applies(to:)` says whether a point inside them is left out — every one is, unless the exclusion narrows it. The shared `filter` keeps a point when the exclusion does not apply to it or its `utf8Offset` lies in no range, and returns the points untouched when there are no ranges. `filter(_:in:)` is a requirement so that `SuppressionFilter`, whose ranges each carry the operators they suppress, can replace it: a range-per-operator decision does not fit `applies(to:)`, which sees the point but not the range. `SuppressionFilter`, `InfiniteLoopFilter` and `InactiveRegionFilter` conform — see [04 — Mutation Operators](04-mutation-operators.md).
 
 ---
 

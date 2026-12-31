@@ -919,6 +919,40 @@ func checksum(_ data: Data) -> UInt32 {
 
 Suppressed mutations never appear in the report — they are filtered out before execution.
 
+### Suppressing one operator
+
+Either directive may name the operators it applies to. The other operators keep mutating the declaration or the line, so a function that only trips one operator keeps its signal for the rest:
+
+```swift
+// swift-mutation-testing:disable RemoveSideEffects — the calls are logging
+func track(_ event: Event) {
+    logger.log(event)                 // no RemoveSideEffects mutant here
+    if event.isCritical { alert() }   // NegateConditional still mutates the condition
+}
+
+func clamp(_ value: Int) -> Int {
+    // swift-mutation-testing:disable-next-line RelationalOperatorReplacement, NegateConditional
+    if value > 100 { return 100 }     // no relational or negation mutant on this line
+    return value
+}
+```
+
+```
+// swift-mutation-testing:disable[-next-line] [Operator[, Operator…]] [reason]
+```
+
+- The names follow the directive, separated by commas, spaces or both: `A, B`, `A B` and `A,B` are the same list. They are the identifiers of the [operators](#operator-identifiers), written exactly as `--operator` takes them, case included: `RelationalOperatorReplacement`, `BooleanLiteralReplacement`, `LogicalOperatorReplacement`, `ArithmeticOperatorReplacement`, `NegateConditional`, `SwapTernary`, `RemoveSideEffects`.
+- The list ends at the first word that is not an operator identifier; that word and the rest of the comment are the reason. A colon right after a name ends the list too, so Muter's `disable RemoveSideEffects: reason` reads as intended.
+- A directive with no name, or whose first word is not an identifier, applies to every operator, as before: `// swift-mutation-testing:disable flaky under load` suppresses everything.
+- Two directives over the same code add up: `disable NegateConditional` on a function and `disable-next-line SwapTernary` inside it suppress both operators on that line.
+- A first word that is capitalised and within two edits of an identifier — `SwapTernery`, `NegateConditionl` — is most likely a typo. The directive still applies to every operator, and the run prints one warning, the first time only:
+
+```
+Warning: unknown operator 'SwapTernery' in a suppression directive; did you mean 'SwapTernary'?
+```
+
+Before 1.9.0 every word after the directive was part of the reason. A comment whose reason happened to start with an operator identifier — `// swift-mutation-testing:disable NegateConditional causes a loop` — now applies to that operator only, and the mutants of the other operators come back. Start the reason with another word — `// swift-mutation-testing:disable all: NegateConditional causes a loop` — to keep the old meaning.
+
 Earlier versions documented a `@SwiftMutationTestingDisabled` attribute. Swift rejects an attribute nothing declares, so it broke the build of any project that used it; the tool still honours it for projects that declared it themselves, but the comments are the way to suppress.
 
 For whole files or directories — generated or vendored code — use `--exclude` instead.
