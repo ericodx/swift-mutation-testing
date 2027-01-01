@@ -15,6 +15,8 @@ struct CommandDispatchTests {
             (["plan", "/tmp"], "PlanCommand"),
             (["merge", "r.json", "--plan", "p.json", "--project-path", "/tmp"], "MergeCommand"),
             (["reproduce", "swift-mutation-testing_0", "/tmp"], "ReproduceCommand"),
+            (["operators"], "OperatorsCommand"),
+            (["operators", "SwapTernary"], "OperatorsCommand"),
             (["/tmp"], "RunCommand"),
         ]
     )

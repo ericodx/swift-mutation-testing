@@ -39,7 +39,7 @@ struct OperatorRegistryTests {
 
             #expect(rule.shortDescription.text != name)
             #expect(rule.fullDescription.text != "Mutates the code.")
-            #expect(OperatorRegistry.mutationOperator(named: name)?.summary == rule.shortDescription.text)
+            #expect(OperatorRegistry.description(named: name)?.summary == rule.shortDescription.text)
         }
     }
 
@@ -48,9 +48,32 @@ struct OperatorRegistryTests {
         #expect(OperatorRegistry.loopRiskyNames == ["ArithmeticOperatorReplacement", "RemoveSideEffects"])
     }
 
-    @Test("Given a name no operator has, when looked up, then there is none")
+    @Test("Given a name no operator has, when looked up, then it has no description")
     func anUnknownNameNamesNoOperator() {
-        #expect(OperatorRegistry.mutationOperator(named: "FutureOperator") == nil)
+        #expect(OperatorRegistry.description(named: "FutureOperator") == nil)
+    }
+
+    @Test("Given each registered operator, when its description is asked by name, then its tier is the one listing it")
+    func theTierOfEachOperator() throws {
+        for name in OperatorRegistry.allOperatorNames {
+            let tier = try #require(OperatorRegistry.description(named: name)?.tier)
+
+            #expect(OperatorRegistry.operatorNames(upTo: tier).contains(name))
+            #expect(tier == .conservative || !OperatorRegistry.operatorNames(upTo: .conservative).contains(name))
+        }
+        #expect(OperatorRegistry.description(named: "SwapTernary")?.tier == .conservative)
+        #expect(OperatorRegistry.description(named: "RemoveSideEffects")?.tier == .experimental)
+    }
+
+    @Test("Given the registry, when the descriptions are built, then they follow the registry's order and its metadata")
+    func descriptionsFollowTheRegistry() {
+        let descriptions = OperatorRegistry.descriptions
+
+        #expect(descriptions.map(\.identifier) == OperatorRegistry.allOperatorNames)
+        #expect(Set(descriptions.filter(\.isLoopRisky).map(\.identifier)) == OperatorRegistry.loopRiskyNames)
+        for description in descriptions {
+            #expect(!description.summary.isEmpty && !description.explanation.isEmpty)
+        }
     }
 
     @Test("Given operator names, when the operators are built, then each one reports the name it was asked by")

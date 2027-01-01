@@ -27,6 +27,14 @@ struct HelpTextTests {
         #expect(line.contains("SwiftPM only"))
     }
 
+    @Test("Given the help, when the commands are listed, then operators is among them, with a usage line")
+    func operatorsIsACommand() throws {
+        let lines = HelpText.usage.split(separator: "\n")
+
+        #expect(lines.contains { $0.hasPrefix("  operators ") && $0.contains("tier") })
+        #expect(lines.contains { $0.contains("swift-mutation-testing operators [<identifier>]") })
+    }
+
     @Test("Given the help, when the timing option is described, then it says the time is split by phase")
     func timingIsDescribed() throws {
         let line = try #require(HelpText.usage.split(separator: "\n").first { $0.contains("--timing") })

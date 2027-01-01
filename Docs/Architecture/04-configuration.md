@@ -210,7 +210,7 @@ enum TestingFramework: String, Sendable, Codable {
 
 ## CLI Arguments
 
-All options correspond directly to `RunnerConfiguration` fields. CLI values override file values. The flags are parsed by `CommandLineParser`, which reads a leading `plan`, `merge`, `reproduce`, `init` or `run` as the command; anything else is a `run`. `--help` (or `-h`) and `--version` count only as the first argument; after it they are unknown options. `init` reads its project path and ignores everything after it. The block below is `--help`'s output:
+All options correspond directly to `RunnerConfiguration` fields. CLI values override file values. The flags are parsed by `CommandLineParser`, which reads a leading `plan`, `merge`, `reproduce`, `init`, `operators` or `run` as the command; anything else is a `run`. `operators` takes at most one word, an operator identifier, and no option. `--help` (or `-h`) and `--version` count only as the first argument; after it they are unknown options. `init` reads its project path and ignores everything after it. The block below is `--help`'s output:
 
 ```
 USAGE: swift-mutation-testing [run] [<project-path>] [options]
@@ -219,6 +219,7 @@ USAGE: swift-mutation-testing [run] [<project-path>] [options]
        swift-mutation-testing run [<project-path>] --plan <plan.json> [--shard <i/n>] [options]
        swift-mutation-testing merge <result.json>... --plan <plan.json> [--project-path <path>] [options]
        swift-mutation-testing reproduce <mutant> [<project-path>] [--plan <plan.json>] [options]
+       swift-mutation-testing operators [<identifier>]
 
 COMMANDS:
   run                           Discover and test every mutant (the default when no command is given)
@@ -226,6 +227,7 @@ COMMANDS:
   plan                          Discover the mutants and write them to a plan, without building
   merge                         Join the results of a plan's shards into one report
   reproduce                     Run one mutant, by fingerprint or id, keep its sandbox and show everything
+  operators                     List the operators with their tier and summary, or describe one
 
 PLANS:
   --plan <plan.json>            Run (or merge, or reproduce) from this plan instead of discovering;

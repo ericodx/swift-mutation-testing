@@ -25,7 +25,19 @@ enum OperatorRegistry {
             .map { $0.configured(with: options) }
     }
 
-    static func mutationOperator(named identifier: String) -> (any MutationOperator)? {
-        entries.first { $0.operator.identifier == identifier }?.operator
+    static var descriptions: [OperatorDescription] {
+        entries.map { entry in
+            OperatorDescription(
+                identifier: entry.operator.identifier,
+                tier: entry.tier,
+                summary: entry.operator.summary,
+                explanation: entry.operator.explanation,
+                isLoopRisky: entry.operator.isLoopRisky
+            )
+        }
+    }
+
+    static func description(named identifier: String) -> OperatorDescription? {
+        descriptions.first { $0.identifier == identifier }
     }
 }

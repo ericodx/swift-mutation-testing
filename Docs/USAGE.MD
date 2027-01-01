@@ -343,7 +343,7 @@ The file is read line by line, not by a full YAML parser:
 
 ### Operator tiers
 
-Every operator has a tier — `conservative`, `default` or `experimental` — assigned from measured data in [OPERATORS.md](OPERATORS.md). A run takes the operators up to a tier: `conservative` is the smallest set (`LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary`); `default` is, since the second run of the campaign, that same set; and `experimental` adds `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects` and `ArithmeticOperatorReplacement` — high kill rates, but between a quarter and a third of their survivors are equivalent mutants. The default is `default`. Before tiers existed every operator ran, so a score from an older version and one from this one are not comparable; `--operator-tier experimental` gives the old set.
+Every operator has a tier — `conservative`, `default` or `experimental` — assigned from measured data in [OPERATORS.md](OPERATORS.md); `swift-mutation-testing operators` prints each operator with its tier (see [Listing the operators](#listing-the-operators)). A run takes the operators up to a tier: `conservative` is the smallest set (`LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary`); `default` is, since the second run of the campaign, that same set; and `experimental` adds `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects` and `ArithmeticOperatorReplacement` — high kill rates, but between a quarter and a third of their survivors are equivalent mutants. The default is `default`. Before tiers existed every operator ran, so a score from an older version and one from this one are not comparable; `--operator-tier experimental` gives the old set.
 
 ```yaml
 operator-tier: experimental
@@ -393,11 +393,41 @@ swift-mutation-testing plan [project-path] [--output plan.json]  # write the pla
 swift-mutation-testing run [project-path] --plan plan.json [--shard i/n]
 swift-mutation-testing merge result.json... --plan plan.json [--project-path path] --output merged.json
 swift-mutation-testing reproduce <fingerprint|id> [project-path] [--plan plan.json]
+swift-mutation-testing operators [<identifier>]            # list the operators, or describe one
 swift-mutation-testing --version
 swift-mutation-testing --help
 ```
 
-`plan`, `run --plan`, `--shard`, `merge` and `reproduce` are described under [Plans](#plans).
+`plan`, `run --plan`, `--shard`, `merge` and `reproduce` are described under [Plans](#plans); `operators` under [Listing the operators](#listing-the-operators).
+
+A directory named like a command — `plan`, `merge`, `reproduce`, `operators` — is read as the command when it is the first word. Name such a project as `./operators`.
+
+### Listing the operators
+
+`swift-mutation-testing operators` prints one line per operator, in the order discovery runs them: identifier, tier and a one-line summary. It reads no configuration and no project file, prints nothing else, and exits with `0`:
+
+```
+RelationalOperatorReplacement  experimental  Relational operator replacement
+BooleanLiteralReplacement      experimental  Boolean literal replacement
+LogicalOperatorReplacement     conservative  Logical operator replacement
+ArithmeticOperatorReplacement  experimental  Arithmetic operator replacement
+NegateConditional              conservative  Negate conditional
+SwapTernary                    conservative  Swap ternary
+RemoveSideEffects              experimental  Remove side effects
+```
+
+With an identifier, it describes that operator: tier, summary, what it changes and what a survivor usually means, and whether it is left out of `while` and `repeat` bodies because it could keep a loop from ending:
+
+```
+$ swift-mutation-testing operators SwapTernary
+SwapTernary
+  Tier:         conservative
+  Summary:      Swap ternary
+  Explanation:  Swaps the two results of a ternary expression. A survivor usually means they are never told apart.
+  Loop-risky:   no
+```
+
+An identifier no operator has is a usage error (`unknown operator 'Foo'; run 'swift-mutation-testing operators' to list them`, exit code `1`), and so is a second argument or any option. The output comes from the operator registry itself, so it always matches what a run would do; the kill rates and equivalent-mutant rates measured per operator stay in [OPERATORS.md](OPERATORS.md).
 
 ### Options
 

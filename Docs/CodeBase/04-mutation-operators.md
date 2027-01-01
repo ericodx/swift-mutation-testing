@@ -56,7 +56,7 @@ What an operator is comes from its visitor's statics, read through the operator:
 | `explanation` | What the operator changes and what a survivor usually means — the SARIF rule's `fullDescription` |
 | `isLoopRisky` | Whether a mutation inside a loop body could keep the loop from ending; `true` only for `ArithmeticOperatorReplacement` and `RemoveSideEffects` |
 
-`OperatorRegistry` ([03 — Discovery Pipeline](03-discovery-pipeline.md)) holds the instances, and `SarifRuleCatalog` reads the names and descriptions from them.
+`OperatorRegistry` ([03 — Discovery Pipeline](03-discovery-pipeline.md)) holds the instances and exposes them as `OperatorDescription` values (`descriptions`, `description(named:)`), each carrying its tier; `SarifRuleCatalog` and the `operators` command read the names and descriptions from there, so adding an operator to the registry is all it takes for both to know it.
 
 ---
 
