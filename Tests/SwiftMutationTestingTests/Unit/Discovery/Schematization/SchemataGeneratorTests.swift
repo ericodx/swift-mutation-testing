@@ -26,6 +26,22 @@ struct SchemataGeneratorTests {
         #expect(result.contains("false"))
     }
 
+    @Test("Given a range mutation, when generated, then the case holds the swapped range inside the activation marker")
+    func aRangeMutationIsSchematizedWithItsMarker() {
+        let source = makeParsedSource(
+            "func f(_ n: Int) -> Int {\n    var t = 0\n    for i in 0..<n { t += i }\n    return t\n}"
+        )
+        let mutations = mutationsWithIndices(source, op: SwapRangeOperator())
+
+        let result = generator.generate(source: source, mutations: mutations).content
+
+        #expect(mutations.count == 1)
+        #expect(result.contains("case \"swift-mutation-testing_0\""))
+        #expect(result.contains("0...n"))
+        #expect(result.contains("0..<n"))
+        #expect(result.contains(".activated()"))
+    }
+
     @Test("Given mutation, when generated, then original text appears in default body")
     func originalTextAppearsInDefaultBody() {
         let source = makeParsedSource("func f() { let x = true }")

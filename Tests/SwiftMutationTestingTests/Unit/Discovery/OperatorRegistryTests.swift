@@ -19,7 +19,8 @@ struct OperatorRegistryTests {
         #expect(
             OperatorRegistry.operatorNames(upTo: .standard) == OperatorRegistry.operatorNames(upTo: .conservative)
         )
-        #expect(OperatorRegistry.operatorNames(upTo: .experimental).count == 7)
+        #expect(OperatorRegistry.operatorNames(upTo: .experimental).count == 8)
+        #expect(OperatorRegistry.allOperatorNames.last == "SwapRangeOperator")
     }
 
     @Test("Given each tier, when its operators are listed, then the lower tier's set is inside the higher one's")
@@ -63,6 +64,7 @@ struct OperatorRegistryTests {
         }
         #expect(OperatorRegistry.description(named: "SwapTernary")?.tier == .conservative)
         #expect(OperatorRegistry.description(named: "RemoveSideEffects")?.tier == .experimental)
+        #expect(OperatorRegistry.description(named: "SwapRangeOperator")?.tier == .experimental)
     }
 
     @Test("Given the registry, when the descriptions are built, then they follow the registry's order and its metadata")
