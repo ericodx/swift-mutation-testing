@@ -381,6 +381,8 @@ struct MutantExecutor: Sendable {
         }
         let known = await deps.cacheStore.coverage
         let collecting = collects && !configuration.build.noCache && !(known?.covers(instrumented) ?? false)
+        FileHandle.standardError.write(
+            Data("SMT_TRACE collects=\(collects) noCache=\(configuration.build.noCache) known=\(known != nil) instrumented=\(instrumented.count) collecting=\(collecting)\n".utf8))
         let probed = try await BaselineProbe(configuration: configuration, launcher: deps.launcher)
             .probeTestBundles(in: sandbox, collectingCoverage: collecting, reaching: collecting ? nil : reaching)
         if var coverage = probed.coverage, !coverage.isEmpty {
