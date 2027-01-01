@@ -965,7 +965,7 @@ This is what makes a killed mutant cheap. A mutant is killed by its *first* fail
 
 ```swift
 struct SPMProcessLauncher: Sendable, RunnerLaunching {
-    static func terminate(pid: pid_t, escalation: TimeoutEscalation, kill: SystemCalls.Kill = Darwin.kill)
+    static func terminate(pid: pid_t, escalation: TimeoutEscalation, kill: SystemCalls.Kill = SystemCalls.kill)
     func makeRunner() -> ProcessRunner
 }
 ```
@@ -989,7 +989,7 @@ struct XcodeProcessLauncher: Sendable, RunnerLaunching {
     static func terminate(
         pid: pid_t,
         escalation: TimeoutEscalation,
-        kill: SystemCalls.Kill = Darwin.kill,
+        kill: SystemCalls.Kill = SystemCalls.kill,
         detachedDescendants: (pid_t) -> [Int32] = { ProcessTree.detachedDescendants(of: $0) }
     )
     func makeRunner() -> ProcessRunner
@@ -1007,9 +1007,15 @@ enum SleepInhibitor {
     static let reason: String
     static func preventingIdleSleep<T>(reason: String = reason, _ body: () async throws -> T) async rethrows -> T
 }
+
+extension SleepInhibitor {
+    typealias Assertion
+    static func acquire(reason: String) -> Assertion
+    static func release(_ assertion: Assertion)
+}
 ```
 
-Holds an IOKit `PreventSystemSleep` assertion for as long as `body` runs, the same one `caffeinate -s` takes. `RunCommand` and `ReproduceCommand` wrap their whole run — discovery and execution — in it, so a run left unattended keeps going instead of pausing whenever the machine sleeps: with 15 test processes suspended mid-run, every one of them comes back past its timeout and the wall-clock time of the run grows by the length of the nap. `PreventUserIdleSystemSleep` (`caffeinate -i`) is not enough, because it only counts while the machine is fully awake; a machine that wakes briefly for maintenance goes straight back to sleep under it, and a mutation run can spend most of its life in exactly that state. Like `caffeinate -s`, the assertion only applies on AC power. The tests' `SleepInhibitor.isHeld(by:reason:table:)`, in the test target's support files, reads IOKit's assertion table back so they can observe the assertion being taken and released. Both take the assertion's `reason`, because the table is per process: while one test checks that nothing is held, another may be running the whole pipeline in the same process and holding the default one. Tests pass a reason of their own.
+Holds a sleep assertion for as long as `body` runs. `RunCommand` and `ReproduceCommand` wrap their whole run — discovery and execution — in it, so a run left unattended keeps going instead of pausing whenever the machine sleeps: with 15 test processes suspended mid-run, every one of them comes back past its timeout and the wall-clock time of the run grows by the length of the nap. `acquire` and `release` come from one of two files. `SleepInhibitor+Darwin.swift`, compiled where IOKit can be imported, takes the `PreventSystemSleep` assertion `caffeinate -s` takes: `PreventUserIdleSystemSleep` (`caffeinate -i`) is not enough, because it only counts while the machine is fully awake; a machine that wakes briefly for maintenance goes straight back to sleep under it, and a mutation run can spend most of its life in exactly that state; like `caffeinate -s`, the assertion only applies on AC power. `SleepInhibitor+Linux.swift`, compiled everywhere else, does nothing: a Linux machine running a mutation test is a server or a container, and keeping it awake is the job of whoever runs it. The tests' `SleepInhibitor.isHeld(by:reason:table:)`, in the test target's support files, reads IOKit's assertion table back so they can observe the assertion being taken and released. Both take the assertion's `reason`, because the table is per process: while one test checks that nothing is held, another may be running the whole pipeline in the same process and holding the default one. Tests pass a reason of their own.
 
 ---
 
@@ -1162,19 +1168,95 @@ Reads the capture file incrementally: each call starts where the last one stoppe
 
 ---
 
-## Infrastructure/SystemCalls.swift
+## Platform/SystemCalls.swift
 
 ```swift
 enum SystemCalls {
     typealias Kill = @Sendable (pid_t, Int32) -> Int32
-    typealias Sysctl = (
-        UnsafeMutablePointer<Int32>?, UInt32, UnsafeMutableRawPointer?,
-        UnsafeMutablePointer<Int>?, UnsafeMutableRawPointer?, Int
-    ) -> Int32
+    static let kill: Kill
+
+    #if canImport(Darwin)
+        typealias Sysctl = (
+            UnsafeMutablePointer<Int32>?, UInt32, UnsafeMutableRawPointer?,
+            UnsafeMutablePointer<Int>?, UnsafeMutableRawPointer?, Int
+        ) -> Int32
+    #endif
 }
 ```
 
-The function types for the system calls this package injects, so a test can hand in one that fails. See **Regions the suite deliberately does not cover** in the [CodeBase index](README.md) for which calls take a parameter and why.
+The function types for the system calls this package injects, so a test can hand in one that fails, and the one place that imports the C library by name — `Darwin`, `Glibc` or `Musl`, whichever the host has. `kill` is the real one, module-qualified here so that no other file needs to spell the module; the launchers, `TimeoutEscalation`, `ProcessGroupRegistry` and `OrphanedProcessReaper` take it as their default. `Sysctl` exists only where `sysctl` does. See **Regions the suite deliberately does not cover** in the [CodeBase index](README.md) for which calls take a parameter and why.
+
+---
+
+## Platform/HostPlatform.swift
+
+```swift
+enum HostPlatform {
+    static let supportsXcode: Bool
+    static let xcodeUnsupported: String
+}
+```
+
+What the host can do, decided when the tool is compiled: `supportsXcode` is `true` on macOS and `false` elsewhere, and `xcodeUnsupported` is the message — `Xcode projects are only supported on macOS` — `ConfigurationResolver` throws when a scheme, a destination, a workspace or a project is named on a host without Xcode. `ProjectDetector` reads the same flag to pass over the Xcode containers it would otherwise offer.
+
+---
+
+## Platform/ProcessInspecting.swift
+
+```swift
+struct ProcessEntry: Sendable, Equatable {
+    let pid: pid_t
+    let parentPID: pid_t
+    let groupID: pid_t
+}
+
+protocol ProcessInspecting: Sendable {
+    func snapshot() -> [ProcessEntry]
+    func arguments(of pid: pid_t) -> [String]?
+}
+
+extension ProcessInspecting {
+    func descendants(of pid: pid_t) -> [pid_t]
+    func detachedDescendants(of pid: pid_t) -> [pid_t]
+    func all() -> [pid_t]
+}
+```
+
+What the tool needs to know about other processes, in the two primitives each platform implements — the table of every process with its parent and group, and one process's `argv` — and the three questions the extension answers from the table: every descendant of a pid at any depth (a pid of 1 or below has none, and a table whose parent links form a cycle is walked once), the descendants whose process group is not the pid's — the ones a signal to the group misses, for `XcodeProcessLauncher.terminate` — and every pid above 1, for `OrphanedProcessReaper`.
+
+### Platform/DarwinProcessInspector.swift
+
+```swift
+struct DarwinProcessInspector: ProcessInspecting {
+    init(sysctl: @escaping SystemCalls.Sysctl = Darwin.sysctl)
+    static func parse(_ buffer: [UInt8]) -> [String]?
+}
+```
+
+Compiled only where `Darwin` can be imported. The table comes from `sysctl(KERN_PROC_ALL)`. Sizing it and reading it are two calls, and processes started in between make the read fail with `ENOMEM`; the buffer therefore gets an eighth more room plus 16 entries, and a read that still fails with `ENOMEM` is retried from the sizing, up to three times, before the snapshot comes back empty. The arguments come from `sysctl(KERN_PROCARGS2)`, whose buffer holds `argc` as an `Int32`, the executable path, NUL padding, the `argc` arguments and then the environment; `parse` returns only the arguments, and `arguments(of:)` returns `nil` when the kernel refuses, which is the case for other users' processes.
+
+### Platform/LinuxProcessInspector.swift
+
+```swift
+struct LinuxProcessInspector: ProcessInspecting {
+    var root: URL
+    static func entry(of pid: pid_t, stat: String) -> ProcessEntry?
+}
+```
+
+Reads `/proc`: every numeric directory is a process, its `stat` file gives the parent and the group — the second and third fields after the closing parenthesis of the command name, which may itself hold spaces and parentheses — and its `cmdline` file gives the arguments, NUL-separated. `root` defaults to `/proc` and exists so the tests can point it at a directory they built; the type compiles on every platform for the same reason, and is what `ProcessTree` uses where `Darwin` is absent.
+
+---
+
+## Platform/SHA256.swift
+
+```swift
+enum SHA256 {
+    static func hash(data: Data) -> [UInt8]
+}
+```
+
+FIPS 180-4 SHA-256, written out so the tool depends neither on CryptoKit, which Linux does not have, nor on another package. The digest must be byte for byte the one CryptoKit gave, because it is in every fingerprint a plan or a cache has stored, every support-declaration suffix a schema carries and every warm sandbox's name on disk; `SHA256Tests` pins each of those values as the tool produced them before the change, checks the published test vectors, and on macOS compares the digest with CryptoKit's for every length up to three blocks.
 
 ---
 
@@ -1196,27 +1278,16 @@ Resolves symlinks with `realpath`, returning the input unchanged when it cannot.
 
 ```swift
 enum ProcessTree {
-    static func descendants(of pid: Int32, sysctl: SystemCalls.Sysctl = Darwin.sysctl) -> [Int32]
-    static func detachedDescendants(of pid: Int32, sysctl: SystemCalls.Sysctl = Darwin.sysctl) -> [Int32]
+    static let inspector: any ProcessInspecting
+    static func descendants(of pid: pid_t) -> [pid_t]
+    static func detachedDescendants(of pid: pid_t) -> [pid_t]
+    static func all() -> [pid_t]
+    static func arguments(of pid: pid_t) -> [String]?
     static func isAlive(_ pid: pid_t) -> Bool
-    static func all(sysctl: SystemCalls.Sysctl = Darwin.sysctl) -> [Int32]
 }
 ```
 
-Walks the process table from `sysctl(KERN_PROC_ALL)` and returns every descendant of a pid, at any depth; a pid of 1 or below has none. Sizing the table and reading it are two calls, and processes started in between make the read fail with `ENOMEM`; the buffer therefore gets an eighth more room plus 16 entries, and a read that still fails with `ENOMEM` is retried from the sizing, up to three times, before the snapshot comes back empty. `SPMProcessLauncher.terminate` snapshots them while the group is frozen, so a test process that spawns children cannot leave one behind. `detachedDescendants(of:)` keeps only those whose process group is not the pid's, the ones a signal to the group misses, for `XcodeProcessLauncher.terminate`. `all()` returns every pid above 1, for `OrphanedProcessReaper` to inspect. `isAlive(_:)` is `kill(pid, 0)`, with `EPERM` counted as alive — the process exists, it is just not ours to signal; `SandboxName` and `CloneName` both decide ownership with it.
-
----
-
-## Infrastructure/ProcessArguments.swift
-
-```swift
-enum ProcessArguments {
-    static func read(pid: pid_t, sysctl: SystemCalls.Sysctl = Darwin.sysctl) -> [String]?
-    static func parse(_ buffer: [UInt8]) -> [String]?
-}
-```
-
-Reads another process's `argv` through `sysctl(KERN_PROCARGS2)`. The buffer holds `argc` as an `Int32`, the executable path, NUL padding, the `argc` arguments and then the environment. `parse` returns only the arguments. `read` returns `nil` when the kernel refuses, which is the case for other users' processes.
+The process table as the rest of the tool sees it: `inspector` is a `DarwinProcessInspector` where `Darwin` can be imported and a `LinuxProcessInspector` elsewhere, and the four static functions forward to it. `SPMProcessLauncher.terminate` snapshots the descendants while the group is frozen, so a test process that spawns children cannot leave one behind; `detachedDescendants(of:)` serves `XcodeProcessLauncher.terminate`, `all()` and `arguments(of:)` serve `OrphanedProcessReaper`. `isAlive(_:)` is `kill(pid, 0)`, with `EPERM` counted as alive — the process exists, it is just not ours to signal; `SandboxName` and `CloneName` both decide ownership with it.
 
 ---
 
@@ -1224,7 +1295,7 @@ Reads another process's `argv` through `sysctl(KERN_PROCARGS2)`. The buffer hold
 
 ```swift
 final class TimeoutEscalation: @unchecked Sendable {
-    init(gracePeriod: Double = 5, kill: @escaping SystemCalls.Kill = Darwin.kill)
+    init(gracePeriod: Double = 5, kill: @escaping SystemCalls.Kill = SystemCalls.kill)
 
     func arm(pid: Int32, descendants: [Int32])
     @discardableResult func processTerminated() -> Bool
@@ -1244,7 +1315,7 @@ final class ProcessGroupRegistry: @unchecked Sendable {
 
     func register(_ pid: pid_t)
     func deregister(_ pid: pid_t)
-    func killAll(kill: SystemCalls.Kill = Darwin.kill)
+    func killAll(kill: SystemCalls.Kill = SystemCalls.kill)
 }
 ```
 

@@ -504,7 +504,7 @@ A `MutationExclusion` whose ranges are the loop bodies `InfiniteLoopBodyExtracto
 
 ## Inactive `#if` branches
 
-A mutant inside an `#if os(Windows)` or `#if canImport(Glibc)` branch compiles to nothing on the macOS host: no test can reach it, it can only survive, and it would count against the operator for a flaw that is not the operator's. Those points are dropped at discovery. The decision of which clause is active is SwiftIfConfig's — the same module the compiler's tooling uses — given a description of the host build.
+A mutant inside an `#if os(Windows)` branch, or on a macOS host inside `#if canImport(Glibc)`, compiles to nothing: no test can reach it, it can only survive, and it would count against the operator for a flaw that is not the operator's. Those points are dropped at discovery. The decision of which clause is active is SwiftIfConfig's — the same module the compiler's tooling uses — given a description of the host build.
 
 ### Discovery/IfConfig/HostBuildConfiguration.swift
 
@@ -514,13 +514,16 @@ struct HostBuildConfiguration: BuildConfiguration {
 
     static let modulesPresent: Set<String>
     static let modulesAbsent: Set<String>
+    static let targetOSs: Set<String>
+    static let targetRuntimes: Set<String>
+    static let targetObjectFileFormats: Set<String>
     static var hostArchitecture: String
     static let hostCompilerVersion: VersionTuple
     init(compilerVersion: VersionTuple = Self.hostCompilerVersion)
 }
 ```
 
-The build the tool runs: macOS, the host architecture, `DEBUG` and `SWIFT_PACKAGE` set, the Objective-C runtime, Mach-O, 64-bit pointers, language version 6 and the compiler the tool was built with. Everything but `canImport` is delegated to SwiftIfConfig's `StaticBuildConfiguration`. `canImport` is answered from two curated lists — Apple's and the toolchain's modules present, the other platforms' C libraries and UI frameworks absent — and throws `ImportError.undecidable` for any other module, which is the signal the extractor below reads as *undecidable*. `hostCompilerVersion` is the newest of 6.1 to 6.4 the building compiler satisfies, `hostArchitecture` `arm64` or `x86_64`. The type is not `Sendable`, so the extractor builds one per file.
+The build the tool runs, chosen with `#if os(…)` when the tool itself is compiled: on macOS, `macOS`, the Objective-C runtime and Mach-O; on Linux, `Linux`, the native runtime and ELF; on both, the host architecture, `DEBUG` and `SWIFT_PACKAGE` set, `_multithreaded`, 64-bit pointers, language version 6 and the compiler the tool was built with. Everything but `canImport` is delegated to SwiftIfConfig's `StaticBuildConfiguration`. `canImport` is answered from two curated lists per platform — the host's C library, Foundation and the toolchain's modules present, the other platforms' C libraries and frameworks absent: `Darwin`, IOKit and the UI frameworks are present on macOS and absent on Linux, `Glibc` and the split Foundation modules the other way round — and throws `ImportError.undecidable` for any other module, which is the signal the extractor below reads as *undecidable*. `hostCompilerVersion` is the newest of 6.1 to 6.4 the building compiler satisfies, `hostArchitecture` `arm64` or `x86_64`. The type is not `Sendable`, so the extractor builds one per file.
 
 ### Discovery/IfConfig/InactiveRegionExtractor.swift
 

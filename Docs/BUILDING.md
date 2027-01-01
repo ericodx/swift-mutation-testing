@@ -6,8 +6,8 @@ are covered in [Installation](INSTALLATION.MD).
 
 ## Prerequisites
 
-- macOS 15 or later
-- Xcode 26 or later
+- macOS 15 or later with Xcode 26 or later, or Linux with a Swift toolchain
+  (see [Linux](#linux) for what runs there)
 - Swift 6.2 or later (`Package.swift` declares `swift-tools-version: 6.2`)
 - Git
 - pre-commit, for local repository hooks
@@ -59,6 +59,35 @@ script.
 The suite includes unit tests and fixture-backed integration coverage. If the
 toolchain is older than the version required by `Package.swift`, upgrade Swift
 before trusting the result.
+
+## Linux
+
+The package builds and its whole test suite passes on Linux (Ubuntu 24.04,
+Swift 6.3). Running the tool against a project on Linux is not supported yet:
+`--scheme`, `--destination`, `--workspace`, `--project` and a detected Xcode
+project stop with `Xcode projects are only supported on macOS`, and the
+SwiftPM runner still looks for the macOS product layout.
+
+Everything Apple-only lives in `Sources/SwiftMutationTesting/Platform/` and
+behind `#if canImport(Darwin)` / `#if canImport(IOKit)`: the process table
+comes from `sysctl` on macOS and `/proc` on Linux, SHA-256 is the package's
+own, the sleep assertion is a no-op off macOS. Tests that need Xcode, the
+simulator or a running `xcodebuild` carry the `.macOSOnly` trait and are
+skipped, not failed, on Linux; tests that need Linux carry `.linuxOnly`.
+
+The quickest way to try it without a Linux machine is a container with a
+clean clone mounted; the build of swift-syntax needs several gigabytes of
+memory, so give the container enough:
+
+```bash
+docker run --rm --memory 8g -v "$PWD":/work -w /work swift:6.3 \
+  swift test --no-parallel
+```
+
+Do not share a `.build` directory between the two systems: SwiftPM writes the
+macOS products under `.build/out/Products/Debug` and the Linux ones under
+`.build/<triple>/debug`, and the module caches of one break the build of the
+other. Mount a clean clone, or pass `--scratch-path` on one side.
 
 ## CLI Smoke Checks
 
