@@ -54,14 +54,20 @@ extension SHA256Tests {
                 "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
                 "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"
             ),
-            (
-                String(repeating: "a", count: 1_000_000),
-                "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
-            ),
         ]
     )
     func thePublishedVectorsMatch(message: String, digest: String) {
         #expect(hex(SHA256.hash(data: Data(message.utf8))) == digest)
+    }
+
+    @Test("Given a million repetitions of a, when hashed, then the digest is the published one")
+    func theMillionByteVectorMatches() {
+        let message = String(repeating: "a", count: 1_000_000)
+
+        #expect(
+            hex(SHA256.hash(data: Data(message.utf8)))
+                == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"
+        )
     }
 
     @Test("Given messages of every length around the block boundaries, when hashed, then each digest is 32 bytes")
