@@ -109,14 +109,14 @@ All operators implement the `MutationOperator` protocol and are registered in `O
 
 | Operator | Tier | What it mutates | Example |
 |---|---|---|---|
-| `RelationalOperatorReplacement` | experimental | Comparison operators, each to a boundary and an opposite variant; equality to its negation | `>` → `>=` and `<`, `>=` → `>` and `<=`, `<` → `<=` and `>`, `<=` → `<` and `>=`, `==` → `!=`, `!=` → `==` |
-| `BooleanLiteralReplacement` | experimental | Boolean literals, except in the patterns of an exhaustive `switch` over booleans | `true` → `false`, `false` → `true` |
+| `RelationalOperatorReplacement` | experimental | Comparison operators, each to a boundary and an opposite variant; equality to its negation; not the name of an operator declaration nor the `==` of a `where` requirement | `>` → `>=` and `<`, `>=` → `>` and `<=`, `<` → `<=` and `>`, `<=` → `<` and `>=`, `==` → `!=`, `!=` → `==` |
+| `BooleanLiteralReplacement` | experimental | Boolean literals, except in a `switch` case pattern no other case covers and the `true` of `while true` | `true` → `false`, `false` → `true` |
 | `LogicalOperatorReplacement` | default | Logical connectives | `&&` → `\|\|`, `\|\|` → `&&` |
 | `ArithmeticOperatorReplacement` | experimental | Arithmetic operators, except `+`/`-` next to a string literal and the `*` of an availability argument | `+` → `-`, `-` → `+`, `*` → `/`, `/` → `*`, `%` → `*` |
 | `NegateConditional` | default | Expression conditions of `if`, `guard` and `while` (not `if let`, `case` patterns, `#available` or the `true` of `while true`) | `condition` → `!(condition)` |
 | `SwapTernary` | default | Ternary branches, unless the two are identical | `a ? b : c` → `a ? c : b` |
-| `RemoveSideEffects` | experimental | Standalone function call statements, except a deny-list (`print`, `assert`, `fatalError`, `super.init`, …) and the sole statement of a body | `doSomething()` → *(removed)* |
-| `SwapRangeOperator` | experimental | Range operators between two operands, in loops, subscripts, `case` patterns, arguments and assignments; partial ranges (`...5`, `5...`, `..<5`) are left alone | `...` → `..<`, `..<` → `...` |
+| `RemoveSideEffects` | experimental | Standalone function call statements, except a deny-list (`print`, `assert`, `fatalError`, `super.init`, …), the sole statement of a body or of a `guard` `else`, and the sole or last statement of an `#if` clause, `if` arm or body that yields a value | `doSomething()` → *(removed)* |
+| `SwapRangeOperator` | experimental | Range operators between two operands, in loops, subscripts, `case` patterns, arguments and assignments; partial ranges (`...5`, `5...`, `..<5`) and the bare `...` of `xs[...]` are left alone | `...` → `..<`, `..<` → `...` |
 | `RemoveVoidFunctionBody` | experimental | The whole body of a function with no return value (or `-> Void`, `-> ()`), one statement included; not `init`, `deinit`, accessors, closures, `@discardableResult` or `rethrows` | `func save(_ x: Item) { db.persist(x) }` → `func save(_ x: Item) { }` |
 | `CompoundAssignmentReplacement` | experimental | Compound assignments, except `+=`/`-=` next to a string, array or dictionary literal, `*=`/`/=` by the literal `0`, and the `*` of an availability argument | `+=` → `-=`, `-=` → `+=`, `*=` → `/=`, `/=` → `*=` |
 | `SwapSwitchCaseBodies` | experimental | The bodies of two adjacent `switch` cases, each with one pattern that binds nothing, no `where`, no `fallthrough`, a non-empty body and a body different from the other's; `default` takes no part | `case .a: x()` / `case .b: y()` → `case .a: y()` / `case .b: x()` |
