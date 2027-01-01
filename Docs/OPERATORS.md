@@ -32,31 +32,35 @@ The tier then follows the [criteria](#tiers) in that order: fewer than 3 qualifi
 
 ## Current tiers
 
-Assigned on 2026-10-05 from the second run of the record campaign, by the criteria above:
+Assigned on 2026-10-05 from the second run of the record campaign, by the criteria above, and confirmed on 2027-01-01 by the third campaign, which measured the four operators added in December 2026:
 
 | Tier | Operators | What it buys |
 |---|---|---|
 | `conservative` | `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` | median kill rate ≥ 81%, no unviable mutant to speak of, fewer than one survivor in ten equivalent |
 | `default` | the same three | the everyday run and CI. `BooleanLiteralReplacement` qualified on the first run's 33 reviews (12% equivalent) and misses the 25% limit on the second run's 61 (27.9%): `atomically:`, `withIntermediateDirectories:` and `isDirectory:` flags whose other value nothing can observe. So the everyday run is the conservative set, until a campaign says otherwise |
-| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`, and `SwapRangeOperator`, `RemoveVoidFunctionBody`, `CompoundAssignmentReplacement` and `SwapSwitchCaseBodies`, which have no campaign data yet | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 69% to 89%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is half of all mutants |
+| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`; `SwapRangeOperator` and `CompoundAssignmentReplacement`, which fail the unviable limit (45% and 32% of their mutants do not compile); `RemoveVoidFunctionBody` and `SwapSwitchCaseBodies`, which meet every `conservative` criterion on the survivors that exist (11 and 22, all reviewed) and wait for the 30 reviews a promotion asks | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 73% to 92%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is a quarter of all mutants |
 
 A run with no `operator-tier` takes `default`. Before the campaign every operator ran by default; a score computed then and one computed now are not comparable, and `Docs/USAGE.MD` says so.
 
 ## Results of the record campaign
 
-Run on 2026-10-04 and 05 (this repository last), with `swift-mutation-testing 0.0.0-dev [arm64-macos26]` built from the commit of this document, swift-driver version: 1.168.6 Apple Swift version 6.4, on Apple M4 Max, Version 26.6.2 (Build 25G83). Every number below comes from [`operators/results.csv`](operators/results.csv) and [`operators/equivalence.csv`](operators/equivalence.csv), written by `aggregate` and `sample` over the reports of that run.
+Third campaign, run on 2027-01-01 (this repository last), with `swift-mutation-testing 0.0.0-dev [arm64-macos26]` built from `9684a61bae`, swift-driver version: 1.168.6 Apple Swift version 6.4.4, on Apple M4 Max, Version 26.7.3 (Build 25G342). The second run, of 2026-10-05, is kept under [Decisions](#decisions). Every number below comes from [`operators/results.csv`](operators/results.csv) and [`operators/equivalence.csv`](operators/equivalence.csv), written by `aggregate` and `sample` over the reports of that run.
 
 ### Operators
 
 | Operator | Tier by the criteria | Projects (≥ 10 mutants) | Median kill rate | Unviable | Equivalent (reviewed) | Cost per mutant |
 |---|---|---|---|---|---|---|
-| `ArithmeticOperatorReplacement` | experimental | 4 of 5 | 88.9% | 12.1% | 27.3% (33) | 2969 ms |
-| `BooleanLiteralReplacement` | experimental | 5 of 5 | 73.6% | 11.5% | 27.9% (61) | 11050 ms |
-| `LogicalOperatorReplacement` | conservative | 4 of 5 | 81.0% | 0.0% | 9.1% (33) | 9232 ms |
-| `NegateConditional` | conservative | 5 of 5 | 96.2% | 0.2% | 8.1% (37) | 2593 ms |
-| `RelationalOperatorReplacement` | experimental | 5 of 5 | 82.7% | 7.4% | 32.6% (86) | 5669 ms |
-| `RemoveSideEffects` | experimental | 5 of 5 | 69.3% | 1.9% | 28.0% (82) | 19619 ms |
-| `SwapTernary` | conservative | 4 of 5 | 94.9% | 0.0% | 7.1% (14) | 6006 ms |
+| `ArithmeticOperatorReplacement` | experimental | 4 of 5 | 91.8% | 17.3% | 27.3% (33) | 1442 ms |
+| `BooleanLiteralReplacement` | experimental | 5 of 5 | 77.4% | 8.3% | 27.9% (61) | 8447 ms |
+| `CompoundAssignmentReplacement` | experimental | 3 of 4 | 80.0% | 32.3% | 0.0% (6) | 2151 ms |
+| `LogicalOperatorReplacement` | conservative | 4 of 5 | 89.2% | 0.0% | 9.1% (33) | 2689 ms |
+| `NegateConditional` | conservative | 5 of 5 | 98.4% | 0.0% | 8.1% (37) | 1595 ms |
+| `RelationalOperatorReplacement` | experimental | 5 of 5 | 86.0% | 6.2% | 32.6% (86) | 3970 ms |
+| `RemoveSideEffects` | experimental | 5 of 5 | 73.2% | 1.7% | 28.0% (82) | 11188 ms |
+| `RemoveVoidFunctionBody` | conservative | 4 of 5 | 92.4% | 0.0% | 9.1% (11) | 4599 ms |
+| `SwapRangeOperator` | experimental | 4 of 5 | 91.7% | 45.3% | 12.5% (8) | 3297 ms |
+| `SwapSwitchCaseBodies` | conservative | 3 of 5 | 91.4% | 0.0% | 0.0% (22) | 7477 ms |
+| `SwapTernary` | conservative | 4 of 5 | 97.1% | 0.0% | 7.1% (14) | 1042 ms |
 
 `RemoveSideEffects` survivors on logging and metrics calls are what `exclude-calls` is for (see [Excluding calls](USAGE.MD#excluding-calls)): a project that names them trades those equivalents for a smaller, meaningful set. The numbers above were measured without the option.
 
@@ -66,26 +70,30 @@ The tier column is what the criteria give for the numbers in the row; the tiers 
 
 | Project | Commit | Mutants | Score | Killed / survived / timeouts / no coverage / unviable | Integrity warnings | Wall time |
 |---|---|---|---|---|---|---|
-| swift-algorithms | `87e50f483c` | 1112 | 87.4% | 857 / 121 / 30 / 7 / 97 | 0 | 16 min |
-| swift-argument-parser | `6a52f32511` | 822 | 65.3% | 474 / 221 / 3 / 33 / 91 | 0 | 18 min |
-| swift-log | `9c6fb14227` | 209 | 77.8% | 156 / 36 / 2 / 9 / 6 | 1 | 1 min |
-| swift-cpd | `7c4e7bb5e3` | 987 | 92.2% | 880 / 76 / 21 / 0 / 10 | 7 | 15 min |
-| swift-mutation-testing | `533a4be6e4` | 1275 | 80.9% | 1001 / 239 / 12 / 0 / 23 | 3 | 146 min |
+| swift-algorithms | `87e50f483c` | 1196 | 87.2% | 897 / 113 / 24 / 22 / 140 | 0 | 7 min |
+| swift-argument-parser | `6a52f32511` | 952 | 66.2% | 566 / 203 / 4 / 88 / 91 | 0 | 7 min |
+| swift-log | `9c6fb14227` | 283 | 80.9% | 223 / 37 / 2 / 16 / 5 | 0 | 2 min |
+| swift-cpd | `7c4e7bb5e3` | 1101 | 92.2% | 973 / 84 / 22 / 0 / 22 | 1 | 8 min |
+| swift-mutation-testing | `9684a61bae` | 2657 | 91.0% | 2323 / 229 / 14 / 1 / 90 | 23 | 66 min |
 
-`swift-cpd` runs at the `main` commit that fixed its test helper (ericodx/swift-cpd#39: the executable was looked up through `Bundle.allBundles`, which finds no `.xctest` under `swiftpm-testing-helper`, so the suite failed before any mutation); no release carries the fix yet. Its seven integrity warnings are crashes and failures of its own suite in runs where the mutant never ran — a suite that is not fully deterministic under fifteen parallel runs; they are listed in its report and count as kills in its score. This repository's run is the one that matters most to the tool itself: 1275 mutants at 80.9% over every operator, with 3 integrity warnings, measured after the fixes described under [Decisions](#decisions); over the `default` tier's three operators the same report scores 93.4%. The self-run was repeated on its own on 2026-10-08, 2026-10-13 and 2026-10-19, after the tests and code added since; those runs, and the score on the README badge, are under [Decisions](#decisions). There is no Xcode app in this campaign.
+`swift-cpd` runs at the `main` commit that fixed its test helper (ericodx/swift-cpd#39: the executable was looked up through `Bundle.allBundles`, which finds no `.xctest` under `swiftpm-testing-helper`, so the suite failed before any mutation); no release carries the fix yet. Its one integrity warning is a failure of its own suite in a run where the mutant never ran; it is listed in its report and counts as a kill in its score. This repository's run is the one that matters most to the tool itself: 2657 mutants at 91.0% over every operator, with 23 integrity warnings, all kills without activation under fifteen workers; over the `default` tier's three operators the same report scores 98.8% before the check for false kills described under [Decisions](#decisions), and the score on the README badge comes from that check. The wall times are a third of the record run's: the discovery and execution work of October to December 2026 (#209 to #230) sits between the two. There is no Xcode app in this campaign.
 
 ### Review of survivors
 
-Up to 20 survivors per (operator, project), drawn with seed 20261001, each read in its source and classified:
+Up to 20 survivors per (operator, project), drawn with seed 20261001, each read in its source and classified. The 2027-01-01 campaign reviewed the four new operators only: every survivor they left, 47 in all, since none of them reached the 20-per-cell cap; the seven older operators keep the reviews of the record run:
 
 | Operator | Sampled | Equivalent | Not equivalent | Not measurable | Equivalent share |
 |---|---|---|---|---|---|
 | `ArithmeticOperatorReplacement` | 33 | 9 | 24 | 0 | 27.3% |
 | `BooleanLiteralReplacement` | 61 | 17 | 44 | 0 | 27.9% |
+| `CompoundAssignmentReplacement` | 6 | 0 | 6 | 0 | 0.0% |
 | `LogicalOperatorReplacement` | 33 | 3 | 30 | 0 | 9.1% |
 | `NegateConditional` | 37 | 3 | 34 | 0 | 8.1% |
 | `RelationalOperatorReplacement` | 86 | 28 | 58 | 0 | 32.6% |
 | `RemoveSideEffects` | 82 | 23 | 59 | 0 | 28.0% |
+| `RemoveVoidFunctionBody` | 11 | 1 | 10 | 0 | 9.1% |
+| `SwapRangeOperator` | 8 | 1 | 7 | 0 | 12.5% |
+| `SwapSwitchCaseBodies` | 22 | 0 | 22 | 0 | 0.0% |
 | `SwapTernary` | 14 | 1 | 13 | 0 | 7.1% |
 
 Every verdict carries a one-line reason in the CSV. The first run of this campaign had 21 *not measurable* survivors — branches of an `#if` the macOS build leaves out, which no test on the machine can reach; discovery now skips those branches, and this run has none.
@@ -94,41 +102,60 @@ Every verdict carries a one-line reason in the CSV. The first run of this campai
 
 | Project | Operator | Generated | Detected | Survived | No coverage | Unviable | Kill rate | Cost per mutant |
 |---|---|---|---|---|---|---|---|---|
-| swift-algorithms | `ArithmeticOperatorReplacement` | 152 | 139 | 8 | 2 | 3 | 93.3% | 1426 ms |
-| swift-algorithms | `BooleanLiteralReplacement` | 64 | 24 | 7 | 0 | 33 | 77.4% | 4275 ms |
-| swift-algorithms | `LogicalOperatorReplacement` | 15 | 14 | 1 | 0 | 0 | 93.3% | 4587 ms |
-| swift-algorithms | `NegateConditional` | 188 | 184 | 2 | 1 | 1 | 98.4% | 1468 ms |
-| swift-algorithms | `RelationalOperatorReplacement` | 585 | 434 | 87 | 4 | 60 | 82.7% | 1359 ms |
-| swift-algorithms | `RemoveSideEffects` | 49 | 33 | 16 | 0 | 0 | 67.3% | 7110 ms |
-| swift-algorithms | `SwapTernary` | 59 | 59 | 0 | 0 | 0 | 100.0% | 847 ms |
-| swift-argument-parser | `ArithmeticOperatorReplacement` | 39 | 14 | 2 | 0 | 23 | 87.5% | 1509 ms |
-| swift-argument-parser | `BooleanLiteralReplacement` | 121 | 60 | 44 | 5 | 12 | 55.0% | 2160 ms |
-| swift-argument-parser | `LogicalOperatorReplacement` | 31 | 20 | 11 | 0 | 0 | 64.5% | 1948 ms |
-| swift-argument-parser | `NegateConditional` | 189 | 153 | 30 | 5 | 1 | 81.4% | 2060 ms |
-| swift-argument-parser | `RelationalOperatorReplacement` | 266 | 137 | 72 | 9 | 48 | 62.8% | 1992 ms |
-| swift-argument-parser | `RemoveSideEffects` | 120 | 46 | 54 | 13 | 7 | 40.7% | 2431 ms |
-| swift-argument-parser | `SwapTernary` | 56 | 47 | 8 | 1 | 0 | 83.9% | 1721 ms |
-| swift-cpd | `ArithmeticOperatorReplacement` | 138 | 120 | 13 | 0 | 5 | 90.2% | 1246 ms |
-| swift-cpd | `BooleanLiteralReplacement` | 70 | 62 | 8 | 0 | 0 | 88.6% | 3642 ms |
-| swift-cpd | `LogicalOperatorReplacement` | 47 | 39 | 8 | 0 | 0 | 83.0% | 3818 ms |
-| swift-cpd | `NegateConditional` | 284 | 282 | 2 | 0 | 0 | 99.3% | 1919 ms |
-| swift-cpd | `RelationalOperatorReplacement` | 300 | 265 | 35 | 0 | 0 | 88.3% | 3253 ms |
-| swift-cpd | `RemoveSideEffects` | 128 | 114 | 9 | 0 | 5 | 92.7% | 3070 ms |
-| swift-cpd | `SwapTernary` | 20 | 19 | 1 | 0 | 0 | 95.0% | 2919 ms |
+| swift-algorithms | `ArithmeticOperatorReplacement` | 152 | 139 | 7 | 3 | 3 | 93.3% | 1244 ms |
+| swift-algorithms | `BooleanLiteralReplacement` | 64 | 24 | 4 | 3 | 33 | 77.4% | 3087 ms |
+| swift-algorithms | `CompoundAssignmentReplacement` | 5 | 5 | 0 | 0 | 0 | 100.0% | 6197 ms |
+| swift-algorithms | `LogicalOperatorReplacement` | 15 | 14 | 1 | 0 | 0 | 93.3% | 4528 ms |
+| swift-algorithms | `NegateConditional` | 184 | 181 | 2 | 1 | 0 | 98.4% | 1366 ms |
+| swift-algorithms | `RelationalOperatorReplacement` | 585 | 434 | 87 | 4 | 60 | 82.7% | 1140 ms |
+| swift-algorithms | `RemoveSideEffects` | 49 | 33 | 10 | 6 | 0 | 67.3% | 3139 ms |
+| swift-algorithms | `RemoveVoidFunctionBody` | 9 | 4 | 0 | 5 | 0 | 44.4% | 4349 ms |
+| swift-algorithms | `SwapRangeOperator` | 69 | 24 | 1 | 0 | 44 | 96.0% | 1663 ms |
+| swift-algorithms | `SwapSwitchCaseBodies` | 5 | 4 | 1 | 0 | 0 | 80.0% | 443 ms |
+| swift-algorithms | `SwapTernary` | 59 | 59 | 0 | 0 | 0 | 100.0% | 741 ms |
+| swift-argument-parser | `ArithmeticOperatorReplacement` | 39 | 14 | 2 | 0 | 23 | 87.5% | 543 ms |
+| swift-argument-parser | `BooleanLiteralReplacement` | 113 | 60 | 38 | 11 | 4 | 55.0% | 1224 ms |
+| swift-argument-parser | `CompoundAssignmentReplacement` | 14 | 8 | 1 | 1 | 4 | 80.0% | 913 ms |
+| swift-argument-parser | `LogicalOperatorReplacement` | 31 | 20 | 9 | 2 | 0 | 64.5% | 1470 ms |
+| swift-argument-parser | `NegateConditional` | 186 | 151 | 23 | 12 | 0 | 81.2% | 772 ms |
+| swift-argument-parser | `RelationalOperatorReplacement` | 266 | 137 | 59 | 22 | 48 | 62.8% | 1223 ms |
+| swift-argument-parser | `RemoveSideEffects` | 120 | 46 | 45 | 22 | 7 | 40.7% | 997 ms |
+| swift-argument-parser | `RemoveVoidFunctionBody` | 45 | 25 | 6 | 14 | 0 | 55.6% | 1266 ms |
+| swift-argument-parser | `SwapRangeOperator` | 22 | 15 | 2 | 0 | 5 | 88.2% | 587 ms |
+| swift-argument-parser | `SwapSwitchCaseBodies` | 60 | 47 | 10 | 3 | 0 | 78.3% | 511 ms |
+| swift-argument-parser | `SwapTernary` | 56 | 47 | 8 | 1 | 0 | 83.9% | 678 ms |
+| swift-cpd | `ArithmeticOperatorReplacement` | 138 | 120 | 13 | 0 | 5 | 90.2% | 759 ms |
+| swift-cpd | `BooleanLiteralReplacement` | 70 | 62 | 8 | 0 | 0 | 88.6% | 2384 ms |
+| swift-cpd | `CompoundAssignmentReplacement` | 15 | 9 | 5 | 0 | 1 | 64.3% | 2736 ms |
+| swift-cpd | `LogicalOperatorReplacement` | 47 | 40 | 7 | 0 | 0 | 85.1% | 2035 ms |
+| swift-cpd | `NegateConditional` | 284 | 282 | 2 | 0 | 0 | 99.3% | 1692 ms |
+| swift-cpd | `RelationalOperatorReplacement` | 300 | 265 | 35 | 0 | 0 | 88.3% | 2035 ms |
+| swift-cpd | `RemoveSideEffects` | 128 | 114 | 9 | 0 | 5 | 92.7% | 2008 ms |
+| swift-cpd | `RemoveVoidFunctionBody` | 32 | 32 | 0 | 0 | 0 | 100.0% | 4223 ms |
+| swift-cpd | `SwapRangeOperator` | 32 | 20 | 1 | 0 | 11 | 95.2% | 495 ms |
+| swift-cpd | `SwapSwitchCaseBodies` | 35 | 32 | 3 | 0 | 0 | 91.4% | 1142 ms |
+| swift-cpd | `SwapTernary` | 20 | 19 | 1 | 0 | 0 | 95.0% | 1705 ms |
 | swift-log | `ArithmeticOperatorReplacement` | 5 | 2 | 3 | 0 | 0 | 40.0% | 306 ms |
-| swift-log | `BooleanLiteralReplacement` | 28 | 19 | 6 | 3 | 0 | 67.9% | 333 ms |
+| swift-log | `BooleanLiteralReplacement` | 28 | 19 | 6 | 3 | 0 | 67.9% | 355 ms |
 | swift-log | `LogicalOperatorReplacement` | 7 | 7 | 0 | 0 | 0 | 100.0% | 109 ms |
-| swift-log | `NegateConditional` | 27 | 25 | 2 | 0 | 0 | 92.6% | 155 ms |
-| swift-log | `RelationalOperatorReplacement` | 55 | 42 | 6 | 1 | 6 | 85.7% | 141 ms |
+| swift-log | `NegateConditional` | 27 | 25 | 2 | 0 | 0 | 92.6% | 156 ms |
+| swift-log | `RelationalOperatorReplacement` | 55 | 43 | 6 | 1 | 5 | 86.0% | 164 ms |
 | swift-log | `RemoveSideEffects` | 82 | 60 | 17 | 5 | 0 | 73.2% | 934 ms |
-| swift-log | `SwapTernary` | 5 | 3 | 2 | 0 | 0 | 60.0% | 253 ms |
-| swift-mutation-testing | `ArithmeticOperatorReplacement` | 70 | 45 | 7 | 0 | 18 | 86.5% | 12507 ms |
-| swift-mutation-testing | `BooleanLiteralReplacement` | 127 | 92 | 33 | 0 | 2 | 73.6% | 27031 ms |
-| swift-mutation-testing | `LogicalOperatorReplacement` | 62 | 49 | 13 | 0 | 0 | 79.0% | 19132 ms |
-| swift-mutation-testing | `NegateConditional` | 287 | 276 | 11 | 0 | 0 | 96.2% | 4571 ms |
-| swift-mutation-testing | `RelationalOperatorReplacement` | 361 | 282 | 77 | 0 | 2 | 78.6% | 16979 ms |
-| swift-mutation-testing | `RemoveSideEffects` | 310 | 214 | 95 | 0 | 1 | 69.3% | 39433 ms |
-| swift-mutation-testing | `SwapTernary` | 58 | 55 | 3 | 0 | 0 | 94.8% | 16951 ms |
+| swift-log | `RemoveVoidFunctionBody` | 67 | 59 | 1 | 7 | 0 | 88.1% | 161 ms |
+| swift-log | `SwapRangeOperator` | 1 | 1 | 0 | 0 | 0 | 100.0% | 184 ms |
+| swift-log | `SwapSwitchCaseBodies` | 6 | 6 | 0 | 0 | 0 | 100.0% | 150 ms |
+| swift-log | `SwapTernary` | 5 | 3 | 2 | 0 | 0 | 60.0% | 255 ms |
+| swift-mutation-testing | `ArithmeticOperatorReplacement` | 164 | 106 | 3 | 0 | 55 | 97.2% | 2728 ms |
+| swift-mutation-testing | `BooleanLiteralReplacement` | 220 | 180 | 35 | 1 | 4 | 83.3% | 15874 ms |
+| swift-mutation-testing | `CompoundAssignmentReplacement` | 28 | 13 | 0 | 0 | 15 | 100.0% | 915 ms |
+| swift-mutation-testing | `LogicalOperatorReplacement` | 119 | 116 | 3 | 0 | 0 | 97.5% | 3185 ms |
+| swift-mutation-testing | `NegateConditional` | 598 | 592 | 6 | 0 | 0 | 99.0% | 1941 ms |
+| swift-mutation-testing | `RelationalOperatorReplacement` | 649 | 579 | 68 | 0 | 2 | 89.5% | 8385 ms |
+| swift-mutation-testing | `RemoveSideEffects` | 459 | 360 | 97 | 0 | 2 | 78.8% | 18882 ms |
+| swift-mutation-testing | `RemoveVoidFunctionBody` | 122 | 118 | 4 | 0 | 0 | 96.7% | 8383 ms |
+| swift-mutation-testing | `SwapRangeOperator` | 35 | 19 | 4 | 0 | 12 | 82.6% | 9771 ms |
+| swift-mutation-testing | `SwapSwitchCaseBodies` | 140 | 132 | 8 | 0 | 0 | 94.3% | 12612 ms |
+| swift-mutation-testing | `SwapTernary` | 123 | 122 | 1 | 0 | 0 | 99.2% | 1276 ms |
 
 ## Reproducing the campaign
 
@@ -158,6 +185,17 @@ swift .github/scripts/operator-campaign/campaign.swift aggregate out/campaign \
 **What to expect between runs.** Discovery is deterministic: the same commit of a project and the same commit of the tool give the same mutants. Kills are stable — `swift-algorithms` reported the same 857 kills in six runs — and the survivors with them, so the sample, and the verdicts that carry over, barely move. What moves is the handful of mutants at the edge of the timeout, and the integrity warnings of a suite that is not deterministic under load (`swift-cpd` had 3 in one run and 7 in the next, on the same commits). A kill rate moving by more than a point between two runs on the same commits is a signal to look at the console output, not at the operator. A different machine changes the cost per mutant and the wall times, nothing else.
 
 ## Decisions
+
+**2027-01-01 — third campaign: the four operators added in December 2026 measured.** Five projects with reports, at the commits of the record run (this repository at `9684a61bae`), with the tool built from that commit, Swift 6.4.4 and the Apple M4 Max of the earlier runs; the tables under [Results of the record campaign](#results-of-the-record-campaign) now show this run. 47 survivors reviewed: every survivor the four new operators left, since none of them reached the 20-per-cell cap; the seven older operators keep the reviews of the record run, and their tiers do not move.
+
+- *`SwapRangeOperator` is `experimental` on 45.3% unviable.* 159 mutants, 4 projects qualified, median kill rate 91.7%, 1 of 8 survivors equivalent (`random(in: 0..<1)` against `0...1`). What fails is the unviable limit: a `..<` whose `Range` feeds an API typed `Range` (`Index(base.startIndex..<end)`, `tokens[start ..< end]` into a function that wants `Range`) does not compile as a `ClosedRange`, and that is most of the operator's output in `swift-algorithms` (44 of 69).
+- *`CompoundAssignmentReplacement` is `experimental` on 32.3% unviable.* 62 mutants, 3 projects qualified, median kill rate 80.0%, none of 6 survivors equivalent. The unviable mutants are `+=` on a `String`, an array or a set whose right operand is not a literal (`lines += other`), where `-=` does not exist; the literal rule cannot see them.
+- *`RemoveVoidFunctionBody` meets every `conservative` criterion and stays `experimental` for now.* 275 mutants, 4 projects qualified, median kill rate 92.4%, 0.0% unviable, 1 of 11 survivors equivalent (`hash(into:)` of a class hashed by identity; the other ten are real gaps: a lock left uninitialized, default values never set, completion scripts ignored). Eleven is every survivor the corpus has, not a sample, but the rule set before the campaign asks for 30 reviews before any promotion, because `BooleanLiteralReplacement` passed on 33 and failed on 61. The operator is promoted when a campaign has 30 reviewable survivors.
+- *`SwapSwitchCaseBodies` meets every `conservative` criterion and stays `experimental` for the same reason.* 246 mutants, 3 projects qualified (`swift-algorithms` and `swift-log` have 5 and 6), median kill rate 91.4%, 0.0% unviable, none of 22 survivors equivalent: swapped labels, swapped parsing strategies, swapped counters, all observable and none asserted. 22 reviews are short of 30.
+- *Mutants that compile but do nothing are the cost of the two operators that stay for unviability.* An unviable mutant costs a build, not a test run; `SwapRangeOperator` spent 3297 ms per viable mutant and `CompoundAssignmentReplacement` 2151 ms.
+- *The self-run: 2657 mutants, 91.0% over every operator, in 66 minutes.* 2323 killed, 229 survived, 14 timeouts, 1 mutant without coverage, 90 unviable; 23 integrity warnings, kills without activation under fifteen workers, counted as kills as in the earlier runs.
+- *98.3% on the `default` tier, after the check for false kills.* As reported, its three operators give 830 kills and 10 survivors, 98.8%. 34 of those kills were suspect: credited to a test that killed mutants across five or more files, or recorded without activation. Rerun alone, four workers, 30 were killed again by a test of their own file and with activation; 4 survived: `LogicalOperatorReplacement` in `CloneName.swift` (two) and `SandboxFactory.swift`, `NegateConditional` in `SandboxFactory.swift`. Corrected, the tier has 826 kills and 14 survivors, 98.3%, the number of the 2026-12-29 run; the README badge keeps it.
+- *No tier moved.* The release notes name the four operators as `experimental`; the `default` run is unchanged, so scores, `--min-score` thresholds and baselines keep their meaning and no timing comparison on `swift-cpd` applies.
 
 **2026-12-31 — `SwapRangeOperator`, `RemoveVoidFunctionBody`, `CompoundAssignmentReplacement` and `SwapSwitchCaseBodies` added as `experimental`.** The first swaps `...` and `..<` between two operands; the second empties the body of a function that returns nothing; the third swaps `+=` ↔ `-=` and `*=` ↔ `/=`; the fourth swaps the bodies of two adjacent `switch` cases. The compound forms are an operator of their own rather than rows in `ArithmeticOperatorReplacement`'s table: the arithmetic operator's numbers above describe the mutants it produces today, and widening its table would change that set and its fingerprints. They enter the registry with no campaign data, as [CONTRIBUTING.md](../CONTRIBUTING.md#mutation-operators) asks of every new operator; the next campaign over the corpus measures them with the other experimental operators and assigns their tiers by the criteria above.
 

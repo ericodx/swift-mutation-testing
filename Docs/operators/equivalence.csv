@@ -362,3 +362,432 @@ swift-mutation-testing,RemoveSideEffects,08d4f3a7c075be257166de51c2345b93,/Sourc
 swift-mutation-testing,SwapTernary,913fedcf98ba6372ff28d933d5038cd9,/Sources/SwiftMutationTesting/Execution/MutantExecutor.swift,568,"id.hasPrefix(""swift-mutation-testing_"") ? id : nil → id.hasPrefix(""swift-mutation-testing_"") ? nil : id",not-equivalent,"every id carries the prefix, so no case line ever matches and nothing is narrowed"
 swift-mutation-testing,SwapTernary,3b23fe336a0fb9a1b34ef767eb996e82,/Sources/SwiftMutationTesting/Configuration/ProjectDetector.swift,239,searchURL = FileManager.default.fileExists(atPath: targetURL.path) ? targetURL : projectURL → searchURL = FileManager.default.fileExists(atPath: targetURL.path) ? projectURL : targetURL,not-equivalent,"an existing target searches the whole project, a missing one searches nothing"
 swift-mutation-testing,SwapTernary,68313d2799c4c0df8af599e95a8938f4,/Sources/SwiftMutationTesting/Reporting/SarifReporter.swift,66,"canonical.hasSuffix(""/"") ? canonical : canonical + ""/"" → canonical.hasSuffix(""/"") ? canonical + ""/"" : canonical",not-equivalent,for a root not on disk the base uri loses its trailing slash
+swift-algorithms,SwapRangeOperator,7dcaa37f9359a27275214dd41ee46c96,/Sources/Algorithms/RandomSample.swift,116,..< → ...,equivalent,random(in: 0..<1) and 0...1 differ only in whether exactly 1.0 can be drawn
+swift-algorithms,SwapSwitchCaseBodies,c51f36dad87838a3fd2b12294885abe9,/Sources/Algorithms/EitherSequence.swift,46,"return true
+    case (.right, .left):
+      return false → return false
+    case (.right, .left):
+      return true",not-equivalent,the order of a .left and a .right flips; observable through <
+swift-argument-parser,CompoundAssignmentReplacement,e888785bc90bcb915fa82a37a5f4d759,/Sources/ArgumentParser/Parsing/SplitArguments.swift,710,+= → -=,not-equivalent,the input index of the remaining values goes backwards
+swift-argument-parser,RemoveVoidFunctionBody,cf4e1a16143f52e193e7b107b11cb166,/Sources/ArgumentParser/Utilities/Mutex.swift,47,"#if canImport(os)
+      platformLock.initialize(to: os_unfair_lock())
+      #elseif canImport(Bionic) || canImport(Glibc) || canImport(Musl)
+      pthread_mutex_init(platformLock, nil)
+      #elseif canImport(WinSDK)
+      InitializeSRWLock(platformLock)
+      #elseif os(WASI)
+      // no-op
+      #else
+      #error(""Lock._Lock.initialize is unimplemented on this platform"")
+      #endif → ",not-equivalent,the lock memory stays uninitialized; undefined behaviour on the first lock
+swift-argument-parser,RemoveVoidFunctionBody,e34c84ae1d1b3cde7d8391a05126460c,/Sources/ArgumentParser/Parsing/CommandParser.swift,448,"guard rootCommand.configuration._superCommandName == nil else {
+      return
+    }
+
+    // We don't have the ability to check for `--name [value]`-style args yet,
+    // so we need to try parsing two different commands.
+
+    // First look for `--generate-completion-script <shell>`
+    var completionsParser = CommandParser(GenerateCompletions.self)
+    if let result =
+      try? completionsParser.parseCurrent(&split) as? GenerateCompletions
+    {
+      throw CommandError(
+        commandStack: commandStack,
+        parserError: .completionScriptRequested(
+          shell: result.generateCompletionScript
+        )
+      )
+    }
+
+    // Check for for `--generate-completion-script` without a value
+    var autodetectedParser = CommandParser(AutodetectedGenerateCompletions.self)
+    if let result = try? autodetectedParser.parseCurrent(&split)
+      as? AutodetectedGenerateCompletions,
+      result.generateCompletionScript
+    {
+      throw CommandError(
+        commandStack: commandStack,
+        parserError: .completionScriptRequested(shell: nil)
+      )
+    } → ",not-equivalent,--generate-completion-script is no longer honoured
+swift-argument-parser,RemoveVoidFunctionBody,a8b496278ad71da72f8ea04ea83e571f,/Sources/ArgumentParser/Parsing/ArgumentSet.swift,212,"for arg in self {
+      try arg.initial(InputOrigin(), &parsed)
+    } → ",not-equivalent,default values are never set before parsing
+swift-argument-parser,RemoveVoidFunctionBody,9ca70bcf1a8262442b1bac47d7ee3e5d,/Sources/ArgumentParser/Utilities/Tree.swift,39,hasher.combine(ObjectIdentifier(self)) → ,equivalent,"every tree hashes alike; == is identity, so sets still behave, only slower"
+swift-argument-parser,RemoveVoidFunctionBody,f0fdee75c0b8ed1b7766d324dd3a908f,/Sources/ArgumentParser/Parsing/ArgumentDecoder.swift,220,"underlying.previouslyDecoded.append(
+      DecodedArguments(type: type, value: value)) → ",not-equivalent,previouslyDecoded stays empty and previousValue throws invalidState
+swift-argument-parser,RemoveVoidFunctionBody,0656d0aceb8886e03a5f91f39f1cd9ec,/Sources/ArgumentParser/Validators/ParsableArgumentsValidation.swift,14,"let validators: [ParsableArgumentsValidator.Type] = [
+      PositionalArgumentsValidator.self,
+      CodingKeyValidator.self,
+      UniqueNamesValidator.self,
+      NonsenseFlagsValidator.self,
+      {
+        if #available(macOS 10.15, macCatalyst 13, iOS 13, tvOS 13, watchOS 6,
+        *) {
+          AsyncCompletionsValidator.self
+        } else {
+          nil
+        }
+      }(),
+    ]
+    .compactMap { $0 }
+    let errors = validators.compactMap { validator in
+      validator.validate(self, parent: parent)
+    }
+    if errors.count > 0 {
+      throw ParsableArgumentsValidationError(
+        parsableArgumentsType: self, underlayingErrors: errors)
+    } → ",not-equivalent,the validators of a parsable type no longer run
+swift-argument-parser,SwapRangeOperator,79a7582598573a460d2a4e988d454eab,/Sources/ArgumentParser/Utilities/StringExtensions.swift,41,..< → ...,not-equivalent,the wrapped chunk keeps the space it breaks at
+swift-argument-parser,SwapRangeOperator,92470cd764d7902fb0462a641e0a313c,/Sources/ArgumentParser/Utilities/StringExtensions.swift,271,... → ..<,not-equivalent,the digit 9 stops being valid in a name
+swift-argument-parser,SwapSwitchCaseBodies,ec01640bf7952e13f7299701b1cb72a7,/Sources/ArgumentParser/Usage/UsageGenerator.swift,192,"return notImplementedMessage
+    case .invalidState:
+      return invalidState → return invalidState
+    case .invalidState:
+      return notImplementedMessage",not-equivalent,notImplemented and invalidState swap their messages
+swift-argument-parser,SwapSwitchCaseBodies,d608873a74c86fce6e11f9aac4260d1c,/Sources/ArgumentParser/Parsing/ArgumentSet.swift,331,"if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+      } else if let (origin2, value) = inputArguments.popNextValue(
+        after: originElement)
+      {
+        // Use `popNext(after:)` to handle cases where short option
+        // labels are combined
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else if let (_, element) = inputArguments.peekNext(),
+        !element.isTerminator,
+        case .option(let nextParsed) = element.value,
+        argumentSet.first(matching: nextParsed) == nil,
+        nextParsed.value != nil,
+        let (actualOrigin, value) = inputArguments.popNextElementAsValue(
+          after: originElement)
+      {
+        // For default-as-flag options with scanningForValue, try consuming option-like
+        // strings as values only if they are unrecognized options with explicit values (e.g., ""--somearg=value"")
+        let origins = origin.inserting(actualOrigin)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else {
+        throw errorForMissingValue(originElement, parsed)
+      }
+
+    case .unconditional:
+      // Use an attached value if it exists...
+      if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+      } else if let (origin2, value) = inputArguments.popNextElementAsValue(
+        after: originElement)
+      {
+        // Only consume if there's no terminator between option and value
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else {
+        throw errorForMissingValue(originElement, parsed)
+      } → if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+      } else if let (origin2, value) = inputArguments.popNextElementAsValue(
+        after: originElement)
+      {
+        // Only consume if there's no terminator between option and value
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else {
+        throw errorForMissingValue(originElement, parsed)
+      }
+
+    case .unconditional:
+      // Use an attached value if it exists...
+      if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+      } else if let (origin2, value) = inputArguments.popNextValue(
+        after: originElement)
+      {
+        // Use `popNext(after:)` to handle cases where short option
+        // labels are combined
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else if let (_, element) = inputArguments.peekNext(),
+        !element.isTerminator,
+        case .option(let nextParsed) = element.value,
+        argumentSet.first(matching: nextParsed) == nil,
+        nextParsed.value != nil,
+        let (actualOrigin, value) = inputArguments.popNextElementAsValue(
+          after: originElement)
+      {
+        // For default-as-flag options with scanningForValue, try consuming option-like
+        // strings as values only if they are unrecognized options with explicit values (e.g., ""--somearg=value"")
+        let origins = origin.inserting(actualOrigin)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else {
+        throw errorForMissingValue(originElement, parsed)
+      }",not-equivalent,scanningForValue parses with the unconditional strategy and the reverse
+swift-argument-parser,SwapSwitchCaseBodies,d9641675f7c44519b12a264a8a703e7b,/Sources/ArgumentParser/Usage/DumpHelpGenerator.swift,168,"self = .allRemainingInput
+    case .postTerminator:
+      self = .postTerminator → self = .postTerminator
+    case .postTerminator:
+      self = .allRemainingInput",not-equivalent,the dumped strategy names the wrong case
+swift-argument-parser,SwapSwitchCaseBodies,95716a9c55c229a7d1bab654105c2e61,/Sources/ArgumentParser/Parsing/SplitArguments.swift,615,"input = originalInput[element.index.inputIndex.rawValue]
+      case .sub:
+        if case .option(let option) = element.value {
+          input = String(describing: option)
+        } else {
+          // Odd case. Fall back to entire input at that index:
+          input = originalInput[element.index.inputIndex.rawValue]
+        } → if case .option(let option) = element.value {
+          input = String(describing: option)
+        } else {
+          // Odd case. Fall back to entire input at that index:
+          input = originalInput[element.index.inputIndex.rawValue]
+        }
+      case .sub:
+        input = originalInput[element.index.inputIndex.rawValue]",not-equivalent,a complete index reports the option text and a sub index the raw input
+swift-argument-parser,SwapSwitchCaseBodies,c6384bc46c7c412e6a76a5c6f24a67b8,/Sources/ArgumentParser/Usage/DumpHelpGenerator.swift,170,"self = .postTerminator
+    case .allUnrecognized:
+      self = .allUnrecognized → self = .allUnrecognized
+    case .allUnrecognized:
+      self = .postTerminator",not-equivalent,the dumped strategy names the wrong case
+swift-argument-parser,SwapSwitchCaseBodies,4e46b9b90017efa14dd8ace082943d9f,/Sources/ArgumentParser/Parsing/ArgumentSet.swift,370,"if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+      } else if let (origin2, value) = inputArguments.popNextElementAsValue(
+        after: originElement)
+      {
+        // Only consume if there's no terminator between option and value
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else {
+        throw errorForMissingValue(originElement, parsed)
+      }
+
+    case .allRemainingInput:
+      // Reset initial value with the found input origins:
+      try argument.initial(origin, &result)
+
+      // Use an attached value if it exists...
+      if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+        inputArguments.removeAll(in: usedOrigins)
+      }
+
+      // ...and then consume the rest of the arguments
+      while let (origin2, value) = inputArguments.popNextElementAsValue(
+        after: originElement)
+      {
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } → try argument.initial(origin, &result)
+
+      // Use an attached value if it exists...
+      if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+        inputArguments.removeAll(in: usedOrigins)
+      }
+
+      // ...and then consume the rest of the arguments
+      while let (origin2, value) = inputArguments.popNextElementAsValue(
+        after: originElement)
+      {
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      }
+
+    case .allRemainingInput:
+      // Reset initial value with the found input origins:
+      if let value = parsed.value {
+        // This was `--foo=bar` style:
+        try update(origin, parsed.name, value, &result)
+        usedOrigins.formUnion(origin)
+      } else if argument.allowsJoinedValue,
+        let (origin2, value) = inputArguments.extractJoinedElement(
+          at: originElement)
+      {
+        // Found a joined argument
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, String(value), &result)
+        usedOrigins.formUnion(origins)
+      } else if let (origin2, value) = inputArguments.popNextElementAsValue(
+        after: originElement)
+      {
+        // Only consume if there's no terminator between option and value
+        let origins = origin.inserting(origin2)
+        try update(origins, parsed.name, value, &result)
+        usedOrigins.formUnion(origins)
+      } else {
+        throw errorForMissingValue(originElement, parsed)
+      }",not-equivalent,unconditional parses with the allRemainingInput strategy and the reverse
+swift-argument-parser,SwapSwitchCaseBodies,9ecb02e712c4e525a383b1f98e3f047a,/Sources/ArgumentParser/Usage/DumpHelpGenerator.swift,166,"self = .upToNextOption
+    case .allRemainingInput:
+      self = .allRemainingInput → self = .allRemainingInput
+    case .allRemainingInput:
+      self = .upToNextOption",not-equivalent,the dumped strategy names the wrong case
+swift-argument-parser,SwapSwitchCaseBodies,214e1904d9ebaca948a09cb4603d3c35,/Sources/ArgumentParser/Usage/UsageGenerator.swift,189,"return unsupportedAutodetectedShell
+
+    case .notImplemented:
+      return notImplementedMessage → return notImplementedMessage
+
+    case .notImplemented:
+      return unsupportedAutodetectedShell",not-equivalent,an autodetected unsupported shell gets the notImplemented message
+swift-argument-parser,SwapSwitchCaseBodies,05f6cbdb9bd3ec736689e2d5dc0682d2,/Sources/ArgumentParser/Parsing/Name.swift,61,"return .longWithSingleDash
+    case .long:
+      return .long → return .long
+    case .long:
+      return .longWithSingleDash",not-equivalent,case reports .long for a single-dash name and the reverse
+swift-argument-parser,SwapSwitchCaseBodies,bf9af98b57c840ba0087c7b524837aaa,/Sources/ArgumentParser/Usage/DumpHelpGenerator.swift,164,"self = .unconditional
+    case .upToNextOption:
+      self = .upToNextOption → self = .upToNextOption
+    case .upToNextOption:
+      self = .unconditional",not-equivalent,the dumped strategy names the wrong case
+swift-cpd,CompoundAssignmentReplacement,4aa6359cf0e6f3af197e3f2fe9fd5571,/Sources/SwiftCPD/Tokenization/CTokenizerScanner.swift,67,+= → -=,not-equivalent,the column of every token after the first goes backwards
+swift-cpd,CompoundAssignmentReplacement,bd4a76e2351af36961c676264e9666de,/Sources/SwiftCPD/Reporting/JsonReporter.swift,123,+= → -=,not-equivalent,the type 2 count in the JSON summary goes negative
+swift-cpd,CompoundAssignmentReplacement,33753d8462f306e267c342f00fdef840,/Sources/SwiftCPD/Reporting/JsonReporter.swift,129,+= → -=,not-equivalent,the type 4 count in the JSON summary goes negative
+swift-cpd,CompoundAssignmentReplacement,ad3aba932223552044fc15adb890f151,/Sources/SwiftCPD/Reporting/JsonReporter.swift,126,+= → -=,not-equivalent,the type 3 count in the JSON summary goes negative
+swift-cpd,CompoundAssignmentReplacement,f0a76e1588bada851ed19241d89dd9ae,/Sources/SwiftCPD/Reporting/JsonReporter.swift,120,+= → -=,not-equivalent,the type 1 count in the JSON summary goes negative
+swift-cpd,SwapRangeOperator,8f2b0fb3a90f399dfa50da32e654d918,/Sources/SwiftCPD/Detection/Type3Detector.swift,109,... → ..<,not-equivalent,the token slice of a type 3 clone loses its last token
+swift-cpd,SwapSwitchCaseBodies,4ed3980f1c90dda8eb15ed9f46d695c0,/Sources/SwiftCPD/Reporting/JsonReporter.swift,120,"type1 += 1
+
+            case .type2:
+                type2 += 1 → type2 += 1
+
+            case .type2:
+                type1 += 1",not-equivalent,type 1 clones are counted as type 2 and the reverse
+swift-cpd,SwapSwitchCaseBodies,2094b4b4282d1dc4ca4c0ec9ac3d2b08,/Sources/SwiftCPD/Reporting/JsonReporter.swift,123,"type2 += 1
+
+            case .type3:
+                type3 += 1 → type3 += 1
+
+            case .type3:
+                type2 += 1",not-equivalent,type 2 clones are counted as type 3 and the reverse
+swift-cpd,SwapSwitchCaseBodies,5ac973d8674ed1c86447c701c9784d5b,/Sources/SwiftCPD/Reporting/JsonReporter.swift,126,"type3 += 1
+
+            case .type4:
+                type4 += 1 → type4 += 1
+
+            case .type4:
+                type3 += 1",not-equivalent,type 3 clones are counted as type 4 and the reverse
+swift-log,RemoveVoidFunctionBody,623799cc3fbd65a46ad7a4274ce8e8cd,/Sources/Logging/Locks.swift,167,"assert(
+        {
+            body()
+            return true
+        }()
+    ) → ",not-equivalent,debug-only bodies never run
+swift-mutation-testing,RemoveVoidFunctionBody,11843eff99e4448566e964e5c86539ae,/Sources/SwiftMutationTesting/CLI/CommandSupport.swift,77,"OrphanedProcessReaper().reap()
+        removeOrphaned() → ",not-equivalent,orphaned processes and sandboxes are no longer cleared at start
+swift-mutation-testing,RemoveVoidFunctionBody,7aa3bf6eeaae8fa57016422f02072201,/Sources/SwiftMutationTesting/Execution/IncompatibleMutantExecutor+Xcode.swift,164,"let root = sandbox.rootURL
+        for name in try FileManager.default.contentsOfDirectory(atPath: root.path) where name.hasSuffix("".xcresult"") {
+            try? FileManager.default.removeItem(at: root.appendingPathComponent(name))
+        } → ",not-equivalent,.xcresult bundles pile up in the sandbox
+swift-mutation-testing,RemoveVoidFunctionBody,22349db614b76aabd7a790168528f431,/Sources/SwiftMutationTesting/Infrastructure/ProcessRunner.swift,167,"capture.fileHandle.closeFile()
+        try? FileManager.default.removeItem(at: capture.tempURL) → ",not-equivalent,the capture file is neither closed nor removed
+swift-mutation-testing,RemoveVoidFunctionBody,a3dd4787aa0bbe85a91d004b62ad265a,/Sources/SwiftMutationTesting/Configuration/XcodeContainerLocator.swift,175,"if element == ""Group"", !groups.isEmpty {
+                groups.removeLast()
+            } → ",not-equivalent,"the group stack is never popped, so later locations resolve against the wrong base"
+swift-mutation-testing,SwapRangeOperator,e0ebcecb4f969dd58761495ce6600a66,/Sources/SwiftMutationTesting/Infrastructure/ProcessGroupRegistry.swift,24,..< → ...,not-equivalent,a full registry reads one slot past the end
+swift-mutation-testing,SwapRangeOperator,cf854ee6419f964dfc63c7669d88c7d9,/Sources/SwiftMutationTesting/Configuration/XcodeContainerLocator.swift,73,..< → ...,not-equivalent,containers one level deeper are found
+swift-mutation-testing,SwapRangeOperator,e7f29d5ae6e349919ae7fb937d84325e,/Sources/SwiftMutationTesting/Infrastructure/ProcessGroupRegistry.swift,33,..< → ...,not-equivalent,an unknown pid reads one slot past the end
+swift-mutation-testing,SwapRangeOperator,539f435061bac4b31fc8e6d1e4d3331f,/Sources/SwiftMutationTesting/Infrastructure/XcodeProcessLauncher.swift,27,..< → ...,not-equivalent,one more snapshot when every attempt finds new descendants
+swift-mutation-testing,SwapSwitchCaseBodies,05bdf324e2776ba22d8fd7e39bc052ce,/Sources/SwiftMutationTesting/Execution/PhaseTimings.swift,28,"""Baseline""
+        case .unmutatedSuiteCheck: ""Unmutated suite check"" → ""Unmutated suite check""
+        case .unmutatedSuiteCheck: ""Baseline""",not-equivalent,the timing labels of two phases swap
+swift-mutation-testing,SwapSwitchCaseBodies,420c9f1a8a9ff68f357d298bacf620ef,/Sources/SwiftMutationTesting/CLI/CommandLineParser.swift,254,"values.reporting.quiet = true
+
+        case ""--timing"":
+            values.reporting.timing = true → values.reporting.timing = true
+
+        case ""--timing"":
+            values.reporting.quiet = true",not-equivalent,--quiet turns on timing and --timing turns on quiet
+swift-mutation-testing,SwapSwitchCaseBodies,2f18a9933b830d7c97d9b93d45774713,/Sources/SwiftMutationTesting/Execution/PhaseTimings.swift,26,"""Unmutated build check""
+        case .workers: ""Workers"" → ""Workers""
+        case .workers: ""Unmutated build check""",not-equivalent,the timing labels of two phases swap
+swift-mutation-testing,SwapSwitchCaseBodies,b3eabb44f093ea98ccbc01d514b468b8,/Sources/SwiftMutationTesting/Execution/PhaseTimings.swift,34,"""Warm sandboxes""
+        case .incompatible: ""Incompatible mutants"" → ""Incompatible mutants""
+        case .incompatible: ""Warm sandboxes""",not-equivalent,the timing labels of two phases swap
+swift-mutation-testing,SwapSwitchCaseBodies,99e79484c36f290163738257dbb996d2,/Sources/SwiftMutationTesting/Execution/PhaseTimings.swift,32,"""Kills without activation""
+        case .fallbackBuilds: ""Fallback builds"" → ""Fallback builds""
+        case .fallbackBuilds: ""Kills without activation""",not-equivalent,the timing labels of two phases swap
+swift-mutation-testing,SwapSwitchCaseBodies,67e3ee130141cd8d49a5d469ffa377f2,/Sources/SwiftMutationTesting/Execution/PhaseTimings.swift,31,"""Stragglers""
+        case .unactivatedKills: ""Kills without activation"" → ""Kills without activation""
+        case .unactivatedKills: ""Stragglers""",not-equivalent,the timing labels of two phases swap
+swift-mutation-testing,SwapSwitchCaseBodies,54715254925b80c66a0bee12314c154e,/Sources/SwiftMutationTesting/Reporting/ReportFormat.swift,27,"""HTML""
+        case .sonar: ""Sonar"" → ""Sonar""
+        case .sonar: ""HTML""",not-equivalent,the HTML and Sonar reports announce each other's label
+swift-mutation-testing,SwapSwitchCaseBodies,2af71056cba9ebf37a2edf25877d18ea,/Sources/SwiftMutationTesting/Reporting/ReportFormat.swift,26,"""JSON""
+        case .html: ""HTML"" → ""HTML""
+        case .html: ""JSON""",not-equivalent,the JSON and HTML reports announce each other's label
