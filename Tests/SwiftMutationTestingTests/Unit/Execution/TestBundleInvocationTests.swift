@@ -19,7 +19,7 @@ struct TestBundleInvocationTests {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
 
-        let products = dir.appendingPathComponent(".build/out/Products/Debug")
+        let products = dir.appendingPathComponent(TestBundleInvocation.productsDirectory)
         try FileManager.default.createDirectory(
             at: products.appendingPathComponent("PkgTests.xctest"),
             withIntermediateDirectories: true
@@ -35,7 +35,7 @@ struct TestBundleInvocationTests {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
 
-        let products = dir.appendingPathComponent(".build/out/Products/Debug")
+        let products = dir.appendingPathComponent(TestBundleInvocation.productsDirectory)
         for name in ["ZTests.xctest", "ATests.xctest", "libCore.dylib", "MTests.xctest"] {
             try FileManager.default.createDirectory(
                 at: products.appendingPathComponent(name), withIntermediateDirectories: true
@@ -116,7 +116,7 @@ struct TestBundleInvocationTests {
         #expect(
             request.arguments == [
                 "/usr/bin/env",
-                "DYLD_FRAMEWORK_PATH=\(DeveloperToolchain.frameworksPath)",
+                "DYLD_FRAMEWORK_PATH=\(DeveloperToolchain.frameworkSearchPath)",
                 "DYLD_LIBRARY_PATH=\(DeveloperToolchain.librariesPath)",
                 plain.executableURL.path,
             ] + plain.arguments
@@ -209,7 +209,8 @@ struct TestBundleInvocationTests {
             ).first
         )
 
-        #expect(request.additionalEnvironment["DYLD_FRAMEWORK_PATH"]?.hasSuffix("Library/Frameworks") == true)
+        #expect(request.additionalEnvironment["DYLD_FRAMEWORK_PATH"]?.hasSuffix("Library/PrivateFrameworks") == true)
+        #expect(request.additionalEnvironment["DYLD_FRAMEWORK_PATH"]?.contains("Library/Frameworks:") == true)
         #expect(request.additionalEnvironment["DYLD_LIBRARY_PATH"]?.hasSuffix("Developer/usr/lib") == true)
     }
 
@@ -235,6 +236,7 @@ struct TestBundleInvocationTests {
         #expect(!DeveloperToolchain.developerPath.isEmpty)
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.testingHelperPath))
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.frameworksPath))
+        #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.privateFrameworksPath))
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.librariesPath))
     }
 

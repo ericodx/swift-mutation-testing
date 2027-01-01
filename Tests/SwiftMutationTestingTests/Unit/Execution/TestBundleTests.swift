@@ -19,7 +19,7 @@ struct TestBundleTests {
     func bundleURLsListEveryBundleInNameOrder() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
-        let products = dir.appendingPathComponent(".build/out/Products/Debug")
+        let products = dir.appendingPathComponent(TestBundleInvocation.productsDirectory)
         for name in ["CoreBTests.xctest", "CoreATests.xctest", "notes.txt"] {
             try FileManager.default.createDirectory(
                 at: products.appendingPathComponent(name), withIntermediateDirectories: true
@@ -62,5 +62,27 @@ struct TestBundleTests {
                 TestBundle(url: URL(fileURLWithPath: "/s/.build/out/Products/Debug/\($0).xctest"), libraries: [])
             }
         )
+    }
+}
+
+extension TestBundleTests {
+    @Test("Given a listing, when a Linux XCTest killer is qualified, then it gains its module; other names stay")
+    func qualifyingAKiller() {
+        let bundle = TestBundle(
+            url: URL(fileURLWithPath: "/s/.build/debug/PkgPackageTests.xctest"), libraries: [.xctest],
+            xctestListing: ["A.AddTests/testAdd", "A.SubTests/testSub", "B.SubTests/testSub"]
+        )
+        let context = TestExecutionContext(
+            artifact: BuildArtifact(derivedDataPath: "/s/.build", xctestrunURL: nil, plist: nil),
+            sandbox: Sandbox(rootURL: URL(fileURLWithPath: "/s")),
+            pool: makeSimulatorPool(launcher: MockProcessLauncher(exitCode: 0)),
+            configuration: makeRunnerConfiguration(projectType: .spm),
+            bundles: [bundle]
+        )
+
+        #expect(context.qualified(.killed(by: "AddTests.testAdd")) == .killed(by: "A.AddTests.testAdd"))
+        #expect(context.qualified(.killed(by: "SubTests.testSub")) == .killed(by: "SubTests.testSub"))
+        #expect(context.qualified(.killed(by: "Nope.testNope")) == .killed(by: "Nope.testNope"))
+        #expect(context.qualified(.survived) == .survived)
     }
 }

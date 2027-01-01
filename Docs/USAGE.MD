@@ -46,7 +46,7 @@ swift-mutation-testing
 swift-mutation-testing /path/to/my-package
 ```
 
-On Linux a package runs the same way: the tests are built with `swift build --build-tests` and each mutant is tested with `swift test --skip-build`, against the whole suite, since the per-mutant coverage map is collected only on macOS for now. Give `--timeout` room for the whole suite to run under `--concurrency` there, or mutants the tests never reach are reported as timeouts. Xcode projects stop there with `Xcode projects are only supported on macOS`.
+On Linux a package runs the same way: the tests are built with `swift build --build-tests`, the test product runs each mutant's tests directly, and the per-mutant coverage map is collected as on macOS, so a mutant runs only the tests that reach it and one no test reaches is reported without running anything. Under `--no-cache` there is no map and every mutant runs the whole suite, so give `--timeout` room for it under `--concurrency`, or mutants the tests never reach are reported as timeouts. Xcode projects stop there with `Xcode projects are only supported on macOS`.
 
 ### Run on macOS without a simulator
 
