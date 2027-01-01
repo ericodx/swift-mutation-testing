@@ -7,19 +7,42 @@ struct TestBundleInvocation: Sendable {
     static let maximumArguments = 2_048
     static let maximumArgumentBytes = 512 * 1_024
 
+    #if os(macOS)
+        static let productsDirectory = ".build/out/Products/Debug"
+    #else
+        static let productsDirectory = ".build/debug"
+    #endif
+
     static func reportsNoTests(exitCode: Int32, output: String) -> Bool {
         exitCode == noTestsExitCode || output.contains("Executed 0 tests")
     }
 
     static func bundleURLs(in sandbox: Sandbox) -> [URL] {
-        let products = sandbox.rootURL.appendingPathComponent(".build/out/Products/Debug")
-        let candidates =
-            (try? FileManager.default.contentsOfDirectory(at: products, includingPropertiesForKeys: nil)) ?? []
+        let products = sandbox.rootURL.appendingPathComponent(productsDirectory)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: products.path)) ?? []
 
         return
-            candidates
-            .filter { $0.pathExtension == "xctest" }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            names
+            .filter { $0.hasSuffix(".xctest") }
+            .sorted()
+            .map { products.appendingPathComponent($0) }
+    }
+
+    static func listingRequest(of productURL: URL, workingDirectory: URL, timeout: Double) -> ProcessRequest {
+        ProcessRequest(
+            executableURL: productURL, arguments: ["-l"], environment: nil, additionalEnvironment: [:],
+            workingDirectoryURL: workingDirectory, timeout: timeout
+        )
+    }
+
+    static func parseListing(_ output: String) -> [String] {
+        output.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { XCTestIdentifier($0) != nil && !$0.contains(" ") }
+    }
+
+    static func tests(matching filter: String, in listing: [String]) -> [String] {
+        listing.filter { XCTestIdentifier($0)?.matches(filter) == true }
     }
 
     struct Options: Sendable {
@@ -28,11 +51,25 @@ struct TestBundleInvocation: Sendable {
         var activationFile: String?
         var reaching: [TestReference]?
         var coverageDirectory: URL?
+        var coverageStreamURL: URL?
     }
 
     let bundleURL: URL
     let framework: TestingFramework
     var launcher: String?
+    let layout: TestProductLayout
+    var xctestListing: [String]?
+
+    init(
+        bundleURL: URL, framework: TestingFramework, launcher: String? = nil, layout: TestProductLayout? = nil,
+        xctestListing: [String]? = nil
+    ) {
+        self.bundleURL = bundleURL
+        self.framework = framework
+        self.launcher = launcher
+        self.layout = layout ?? TestProductLayout(of: bundleURL)
+        self.xctestListing = xctestListing
+    }
 
     func requests(
         filter: String?,
@@ -71,13 +108,16 @@ struct TestBundleInvocation: Sendable {
                 requests = swiftTestingRequests(
                     filter: filter, tests: tests, environment: environment,
                     workingDirectory: workingDirectory, timeout: timeout,
-                    collectingCoverage: options.coverageDirectory != nil
+                    collectingCoverage: options.coverageDirectory != nil,
+                    eventStreamPath: options.coverageStreamURL?.path
                 )
             }
             let reaching = options.reaching?.filter { $0.library == library } ?? []
             return requests.map { request in
                 var request = request
-                if let coverageDirectory = options.coverageDirectory {
+                if let stream = options.coverageStreamURL, library == .swiftTesting {
+                    request.additionalEnvironment[SupportDeclarations.coverageEnvironmentVariable] = stream.path
+                } else if let coverageDirectory = options.coverageDirectory {
                     request = Self.collecting(request, in: coverageDirectory)
                 }
                 if options.stoppingAtFirstFailure { request = request.stopping(at: .firstTestFailure) }
@@ -124,9 +164,9 @@ struct TestBundleInvocation: Sendable {
         return environment
     }
 
-    static let coverageEventStreamArguments = [
-        "--no-parallel", "--event-stream-output-path", "/dev/fd/2", "--event-stream-version", "0",
-    ]
+    static func eventStreamArguments(to path: String) -> [String] {
+        ["--no-parallel", "--event-stream-output-path", path, "--event-stream-version", "0"]
+    }
 
     static func tests(of library: TestingFramework, in reaching: [TestReference]) -> [String] {
         reaching.filter { $0.library == library }.map(\.id)
@@ -138,10 +178,17 @@ struct TestBundleInvocation: Sendable {
 
     // MARK: - Private
 
-    private var executableURL: URL {
+    private var bundleBinaryURL: URL {
         bundleURL
             .appendingPathComponent("Contents/MacOS")
             .appendingPathComponent(bundleURL.deletingPathExtension().lastPathComponent)
+    }
+
+    private func executableXCTestSelection(filter: String?, tests: [String]?) -> [String]? {
+        if let tests { return tests }
+        guard let filter else { return nil }
+        guard let xctestListing else { return [filter] }
+        return Self.tests(matching: filter, in: xctestListing)
     }
 
     private static func filterBatches(
@@ -179,6 +226,18 @@ struct TestBundleInvocation: Sendable {
         workingDirectory: URL,
         timeout: Double
     ) -> [ProcessRequest] {
+        if layout == .executable {
+            let selected = executableXCTestSelection(filter: filter, tests: tests)
+            let batches = Self.filterBatches(
+                for: .xctest, tests: selected, filter: nil, fixedArguments: [bundleURL.path]
+            )
+            return batches.map { batch in
+                ProcessRequest(
+                    executableURL: bundleURL, arguments: batch, environment: nil, additionalEnvironment: environment,
+                    workingDirectoryURL: workingDirectory, timeout: timeout
+                )
+            }
+        }
         let batches = Self.filterBatches(
             for: .xctest, tests: tests, filter: filter, fixedArguments: ["xctest", "-XCTest", bundleURL.path]
         )
@@ -201,28 +260,36 @@ struct TestBundleInvocation: Sendable {
         environment: [String: String],
         workingDirectory: URL,
         timeout: Double,
-        collectingCoverage: Bool = false
+        collectingCoverage: Bool = false,
+        eventStreamPath: String? = nil
     ) -> [ProcessRequest] {
-        let arguments = [
-            "--test-bundle-path", executableURL.path,
-            executableURL.path,
-            "--testing-library", "swift-testing",
-        ]
-        let coverage = collectingCoverage ? Self.coverageEventStreamArguments : []
+        let library = ["--testing-library", "swift-testing"]
+        let executable: URL
+        let arguments: [String]
+        let loader: [(String, String)]
+        switch layout {
+        case .bundle:
+            executable = URL(fileURLWithPath: DeveloperToolchain.testingHelperPath)
+            arguments = ["--test-bundle-path", bundleBinaryURL.path, bundleBinaryURL.path] + library
+            loader = [
+                ("DYLD_FRAMEWORK_PATH", DeveloperToolchain.frameworksPath),
+                ("DYLD_LIBRARY_PATH", DeveloperToolchain.librariesPath),
+            ]
+        case .executable:
+            executable = bundleURL
+            arguments = library
+            loader = []
+        }
+        let coverage = collectingCoverage ? Self.eventStreamArguments(to: eventStreamPath ?? "/dev/fd/2") : []
         let batches = Self.filterBatches(
             for: .swiftTesting, tests: tests, filter: filter, fixedArguments: arguments + coverage
         )
         return batches.map { batch in
             ProcessRequest(
-                executableURL: URL(fileURLWithPath: DeveloperToolchain.testingHelperPath),
+                executableURL: executable,
                 arguments: arguments + batch.flatMap { ["--filter", $0] } + coverage,
                 environment: nil,
-                additionalEnvironment: Uniquing.keepingFirst(
-                    environment.map { ($0.key, $0.value) } + [
-                        ("DYLD_FRAMEWORK_PATH", DeveloperToolchain.frameworksPath),
-                        ("DYLD_LIBRARY_PATH", DeveloperToolchain.librariesPath),
-                    ]
-                ),
+                additionalEnvironment: Uniquing.keepingFirst(environment.map { ($0.key, $0.value) } + loader),
                 workingDirectoryURL: workingDirectory,
                 timeout: timeout
             )

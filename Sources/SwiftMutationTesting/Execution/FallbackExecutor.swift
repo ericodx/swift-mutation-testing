@@ -60,7 +60,8 @@ struct FallbackExecutor: Sendable {
         let context = TestExecutionContext(
             artifact: artifact, sandbox: sandbox, pool: pool,
             configuration: configuration,
-            bundles: selection.bundleURLs.map { TestBundle(url: $0, libraries: TestBundle.allLibraries) },
+            bundles: try await BaselineProbe(configuration: configuration, launcher: deps.launcher)
+                .bundles(for: selection.bundleURLs, in: sandbox),
             testFilter: selection.filter
         )
 

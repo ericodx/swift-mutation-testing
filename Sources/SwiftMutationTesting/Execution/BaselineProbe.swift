@@ -18,47 +18,69 @@ struct BaselineProbe: Sendable {
             target: configuration.build.testTarget, bundleURLs: TestBundleInvocation.bundleURLs(in: sandbox)
         )
         let urls = selection.bundleURLs
-
         guard !urls.isEmpty else {
             try await validateBaseline(running: swiftTestRequest(in: sandbox))
             return Probed(filter: selection.filter)
         }
 
         var probed = Probed(filter: selection.filter, coverage: collectingCoverage ? TestCoverage() : nil)
+        let all = try await bundles(for: urls, in: sandbox)
+        let names = Set(all.map(\.name))
 
-        for url in urls {
+        for bundle in all {
             let libraries = try await probeLibraries(
-                of: url, in: sandbox, probed: &probed,
-                reaching: reaching.map { tests in tests.filter { $0.module == Self.module(of: url) } }
+                of: bundle, in: sandbox, probed: &probed,
+                reaching: TestBundle.tests(reaching, in: bundle.name, among: names)
             )
             if !libraries.isEmpty {
-                probed.bundles.append(TestBundle(url: url, libraries: libraries))
+                probed.bundles.append(
+                    TestBundle(url: bundle.url, libraries: libraries, xctestListing: bundle.xctestListing)
+                )
             }
         }
 
         if probed.bundles.isEmpty {
-            probed.bundles = urls.map { TestBundle(url: $0, libraries: TestBundle.allLibraries) }
+            probed.bundles = all
         }
         return probed
     }
 
-    private static func module(of bundleURL: URL) -> String {
-        TestBundle(url: bundleURL, libraries: []).name
+    func bundles(for urls: [URL], in sandbox: Sandbox) async throws -> [TestBundle] {
+        var bundles: [TestBundle] = []
+        for url in urls {
+            let listing = TestProductLayout(of: url) == .executable ? try await listing(of: url, in: sandbox) : nil
+            bundles.append(TestBundle(url: url, libraries: TestBundle.allLibraries, xctestListing: listing))
+        }
+        return bundles
+    }
+
+    private func listing(of productURL: URL, in sandbox: Sandbox) async throws -> [String]? {
+        let request = TestBundleInvocation.listingRequest(
+            of: productURL, workingDirectory: sandbox.rootURL, timeout: configuration.build.timeout
+        )
+        let captured = try await launcher.launchCapturing(request)
+        guard captured.exitCode == 0 else { return nil }
+        return TestBundleInvocation.parseListing(captured.output)
     }
 
     private func probeLibraries(
-        of bundleURL: URL,
+        of bundle: TestBundle,
         in sandbox: Sandbox,
         probed: inout Probed,
         reaching: [TestReference]?
     ) async throws -> Set<TestingFramework> {
+        let bundleURL = bundle.url
         let invocation = TestBundleInvocation(
             bundleURL: bundleURL, framework: configuration.build.testingFramework,
-            launcher: configuration.build.testLauncher
+            launcher: configuration.build.testLauncher, layout: bundle.layout, xctestListing: bundle.xctestListing
         )
         var present: Set<TestingFramework> = []
 
         for library in TestBundle.allLibraries {
+            if library == .xctest, bundle.xctestListing?.isEmpty == true { continue }
+            let streams = probed.coverage != nil && library == .swiftTesting && bundle.layout == .executable
+            let stream = streams ? try CoverageStream.make(in: FileManager.default.temporaryDirectory) : nil
+            defer { stream?.remove() }
             let requests = invocation.requests(
                 filter: probed.filter,
                 mutantID: "",
@@ -68,12 +90,18 @@ struct BaselineProbe: Sendable {
                     libraries: [library],
                     stoppingAtFirstFailure: false,
                     reaching: reaching,
-                    coverageDirectory: probed.coverage == nil ? nil : FileManager.default.temporaryDirectory
+                    coverageDirectory: probed.coverage == nil ? nil : FileManager.default.temporaryDirectory,
+                    coverageStreamURL: stream?.url
                 )
             )
 
             for request in requests {
-                let captured = try await launcher.launchCapturing(request)
+                let drain = stream?.drain()
+                var captured = try await launcher.launchCapturing(request)
+                if let stream, let drain {
+                    stream.release()
+                    captured.output += "\n" + (await drain.value)
+                }
 
                 guard !TestBundleInvocation.reportsNoTests(exitCode: captured.exitCode, output: captured.output)
                 else { continue }
@@ -82,7 +110,8 @@ struct BaselineProbe: Sendable {
                 present.insert(library)
                 guard probed.coverage != nil else { continue }
                 let measure = configuration.build.timeoutFactor > 0 && !configuration.build.reproducing
-                let parsed = CoverageOutputParser().parse(captured.output, measuring: measure ? library : nil)
+                let parsed = CoverageOutputParser(xctestListing: bundle.xctestListing)
+                    .parse(captured.output, measuring: measure ? library : nil)
                 probed.coverage?.merge(parsed.coverage)
                 if !parsed.durations.isEmpty {
                     probed.baselineDurations[bundleURL, default: [:]].merge(parsed.durations) { first, _ in first }

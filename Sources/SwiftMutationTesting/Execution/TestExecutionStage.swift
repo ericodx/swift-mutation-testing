@@ -306,7 +306,7 @@ struct TestExecutionStage: Sendable {
         in context: TestExecutionContext
     ) async -> ExecutionResult {
         await recorder(in: context).record(
-            mutant, status: Self.classify(outcome.asExecutionStatus, activated: launched.activated),
+            mutant, status: Self.classify(context.qualified(outcome.asExecutionStatus), activated: launched.activated),
             duration: launched.duration, output: launched.output, activated: launched.activated
         )
     }
@@ -327,8 +327,7 @@ struct TestExecutionStage: Sendable {
         var useMeasuredLimit = false
 
         func reaching(in bundle: TestBundle) -> [TestReference]? {
-            let names = Set(bundles.map(\.name))
-            return reaching?.filter { $0.module == bundle.name || !names.contains($0.module ?? "") }
+            TestBundle.tests(reaching, in: bundle.name, among: Set(bundles.map(\.name)))
         }
     }
 
@@ -365,7 +364,8 @@ struct TestExecutionStage: Sendable {
 
         let selections = run.bundles.flatMap { bundle in
             TestBundleInvocation(
-                bundleURL: bundle.url, framework: build.testingFramework, launcher: build.testLauncher
+                bundleURL: bundle.url, framework: build.testingFramework, launcher: build.testLauncher,
+                layout: bundle.layout, xctestListing: bundle.xctestListing
             )
                 .selections(
                     filter: run.filter, mutantID: mutant.id, workingDirectory: context.sandbox.rootURL,

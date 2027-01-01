@@ -88,11 +88,18 @@ struct TestCoverage: Sendable, Codable, Equatable {
 }
 
 struct CoverageOutputParser: Sendable {
-    init(xcodeTargets: [String: String]? = nil) {
+    init(xcodeTargets: [String: String]? = nil, xctestListing: [String]? = nil) {
         self.xcodeTargets = xcodeTargets
+        var qualified: [String: [String]] = [:]
+        for id in xctestListing ?? [] {
+            guard let identifier = XCTestIdentifier(id) else { continue }
+            qualified[identifier.unqualified, default: []].append(id)
+        }
+        qualifiedXCTests = qualified
     }
 
     private let xcodeTargets: [String: String]?
+    private let qualifiedXCTests: [String: [String]]
 
     func parse(_ output: String) -> TestCoverage {
         parse(output, measuring: nil).coverage
@@ -110,14 +117,20 @@ struct CoverageOutputParser: Sendable {
             let line = xcodeTargets == nil ? raw : Substring(raw.replacingOccurrences(of: Self.barrier, with: ""))
             if let key = record(in: line) {
                 if let current = console.current {
-                    if seen[key, default: []].insert(current).inserted {
-                        coverage.sites[key, default: []].append(current)
+                    for test in [current] + console.alternates where seen[key, default: []].insert(test).inserted {
+                        coverage.sites[key, default: []].append(test)
                     }
                 } else {
                     coverage.outside.insert(key)
                 }
-            } else if let boundary = boundary(in: line, console: &console, intervals: &intervals) {
-                console.current = boundary
+            } else {
+                var alternates: [TestReference] = []
+                if let boundary = boundary(
+                    in: line, console: &console, intervals: &intervals, alternates: &alternates
+                ) {
+                    console.current = boundary
+                    console.alternates = alternates
+                }
             }
         }
 
@@ -162,12 +175,14 @@ struct CoverageOutputParser: Sendable {
 
     private struct XcodeConsole {
         var current: TestReference?
+        var alternates: [TestReference] = []
         var bundle: String?
         var suites: [String?] = []
     }
 
     private static let marker = SupportDeclarations.reachedMarker + " "
     private static let xctestStarted = "Test Case '-["
+    private static let xctestCase = "Test Case '"
     private static let barrier = "XCTestOutputBarrier"
     private static let bundlePrefix = "Test Suite '"
     private static let suiteStarted = "◇ Suite "
@@ -181,10 +196,13 @@ struct CoverageOutputParser: Sendable {
     }
 
     private func boundary(
-        in line: Substring, console: inout XcodeConsole, intervals: inout Intervals?
+        in line: Substring, console: inout XcodeConsole, intervals: inout Intervals?, alternates: inout [TestReference]
     ) -> TestReference?? {
         if line.hasPrefix(Self.xctestStarted) {
             return xctestBoundary(in: line, console: console, intervals: &intervals)
+        }
+        if line.hasPrefix(Self.xctestCase) {
+            return linuxXCTestBoundary(in: line, intervals: &intervals, alternates: &alternates)
         }
         guard let xcodeTargets else {
             return line.first == "{" ? swiftTestingBoundary(in: line, intervals: &intervals) : nil
@@ -219,9 +237,40 @@ struct CoverageOutputParser: Sendable {
         return .some(TestReference(library: .xctest, id: "\(target)/\(type)/\(parts[1])"))
     }
 
+    private func linuxXCTestBoundary(
+        in line: Substring, intervals: inout Intervals?, alternates: inout [TestReference]
+    ) -> TestReference?? {
+        let inner = line.dropFirst(Self.xctestCase.count)
+        guard let close = inner.firstIndex(of: "'"), let dot = inner[..<close].lastIndex(of: ".") else { return nil }
+        let type = inner[..<dot]
+        let method = inner[inner.index(after: dot) ..< close]
+        guard !type.isEmpty, !method.isEmpty, !type.contains(" "), !method.contains(" ") else { return nil }
+        let remainder = inner[inner.index(after: close)...]
+        let unqualified = "\(type)/\(method)"
+        let references = (qualifiedXCTests[unqualified] ?? [unqualified]).map {
+            TestReference(library: .xctest, id: $0)
+        }
+        guard let first = references.first else { return nil }
+        if intervals?.library == .xctest {
+            for test in references {
+                if remainder.hasPrefix(" started") {
+                    intervals?.start(test, id: test.id, time: 0)
+                } else {
+                    intervals?.end(test, id: test.id, time: Self.xctestSeconds(remainder))
+                }
+            }
+        }
+        guard remainder.hasPrefix(" started") else { return .some(nil) }
+        alternates = Array(references.dropFirst())
+        return .some(first)
+    }
+
     private static func xctestSeconds(_ text: Substring) -> Double? {
-        guard let match = text.wholeMatch(of: #/ passed \(([0-9]+(?:\.[0-9]+)?) seconds\)\./#) else { return nil }
-        return match.1 == "0.000" ? 0.001 : Double(match.1)
+        guard let match = text.wholeMatch(of: #/ passed \(([0-9]+(?:\.[0-9]+)?) seconds\)\.?/#),
+            let seconds = Double(match.1)
+        else { return nil }
+        guard seconds == 0 else { return seconds }
+        return match.1.contains(".") ? 0.001 : nil
     }
 
     private func consoleBoundary(
