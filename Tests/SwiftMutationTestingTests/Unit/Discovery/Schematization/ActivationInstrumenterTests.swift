@@ -58,6 +58,21 @@ struct ActivationInstrumenterTests {
         #expect(result.hasPrefix("let f = {\n    \(activated)\n    run()\n}"))
     }
 
+    @Test("Given a mutant that empties a body, when instrumented, then the only statement is the activation call")
+    func anEmptiedBodyHoldsOnlyTheActivationCall() throws {
+        let mutated = "final class S {\n    func save(_ x: Int) {\n        \n    }\n}"
+        let offset = "final class S {\n    func save(_ x: Int) {\n        ".utf8.count
+        let mutant = makeMutantDescriptor(
+            filePath: Self.path, utf8Offset: offset, originalText: "persist(x)", mutatedText: "",
+            replacementKind: .removeStatement, mutatedSourceContent: mutated
+        )
+
+        let result = try #require(ActivationInstrumenter(importStyle: .implicit).instrument(mutant))
+
+        #expect(result.hasPrefix("final class S {\n    func save(_ x: Int) {\n        \(activated)\n    }\n}"))
+        #expect(Parser.parse(source: result).hasError == false)
+    }
+
     @Test(
         "Given a mutation where a call cannot go, when instrumented, then the mutant is left unmeasured",
         arguments: [

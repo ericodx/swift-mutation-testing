@@ -8,6 +8,7 @@ enum OperatorRegistry {
         (tier: .conservative, operator: SwapTernary()),
         (tier: .experimental, operator: RemoveSideEffects()),
         (tier: .experimental, operator: SwapRangeOperator()),
+        (tier: .experimental, operator: RemoveVoidFunctionBody()),
     ]
 
     static let allOperatorNames: [String] = entries.map(\.operator.identifier)
