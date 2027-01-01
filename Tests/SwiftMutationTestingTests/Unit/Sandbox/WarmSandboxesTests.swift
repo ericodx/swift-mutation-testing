@@ -163,13 +163,18 @@ struct WarmSandboxesTests {
 
     private static func holdLock(at url: URL) throws -> Process {
         let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
-        process.arguments = [
-            "-c",
-            "import fcntl, sys, time; f = open(sys.argv[1], 'w'); fcntl.flock(f, fcntl.LOCK_EX); "
-                + "print('locked', flush=True); time.sleep(60)",
-            url.path,
-        ]
+        #if os(Linux)
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/flock")
+            process.arguments = [url.path, "-c", "echo locked; sleep 60"]
+        #else
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            process.arguments = [
+                "-c",
+                "import fcntl, sys, time; f = open(sys.argv[1], 'w'); fcntl.flock(f, fcntl.LOCK_EX); "
+                    + "print('locked', flush=True); time.sleep(60)",
+                url.path,
+            ]
+        #endif
         let pipe = Pipe()
         process.standardOutput = pipe
         try process.run()

@@ -67,7 +67,7 @@ struct EffectiveConcurrencyTests {
         defer { FileHelpers.cleanup(dir) }
         try FileHelpers.write("// swift-tools-version: 6.0", named: "Package.swift", in: dir)
 
-        let configuration = try ConfigurationResolver().resolve(
+        let configuration = try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: ParsedArguments(projectPath: dir.path, build: .init(concurrency: 9)),
             fileValues: [:]
         )

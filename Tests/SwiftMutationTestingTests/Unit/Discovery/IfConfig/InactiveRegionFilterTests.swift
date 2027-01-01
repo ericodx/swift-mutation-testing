@@ -44,7 +44,7 @@ struct InactiveRegionFilterTests {
     func nestedActiveClauseIsKept() {
         let code = """
             func f() -> Bool {
-                #if os(macOS)
+                #if canImport(Foundation)
                 #if arch(wasm32)
                 return true
                 #else

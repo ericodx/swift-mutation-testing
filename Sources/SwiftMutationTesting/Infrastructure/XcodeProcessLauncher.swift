@@ -6,7 +6,7 @@ struct XcodeProcessLauncher: Sendable, RunnerLaunching {
     static func terminate(
         pid: pid_t,
         escalation: TimeoutEscalation,
-        kill: SystemCalls.Kill = Darwin.kill,
+        kill: SystemCalls.Kill = SystemCalls.kill,
         detachedDescendants: (pid_t) -> [Int32] = { ProcessTree.detachedDescendants(of: $0) }
     ) {
         guard pid > 0 else { return }

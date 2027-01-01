@@ -39,7 +39,7 @@ struct ConfigurationResolverDiagnosticsTests {
     // MARK: - Private
 
     private func resolve(cli: String? = nil, fileValues: [String: String]) throws -> RunnerConfiguration {
-        try ConfigurationResolver().resolve(
+        try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: ParsedArguments(
                 projectPath: "/tmp", build: .init(scheme: "App", destination: "platform=macOS"),
                 reporting: .init(diagnostics: cli)

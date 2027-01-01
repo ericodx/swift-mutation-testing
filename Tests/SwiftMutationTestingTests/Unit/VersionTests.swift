@@ -24,9 +24,13 @@ struct VersionTests {
         #expect(Version.current.hasSuffix("]"))
     }
 
-    @Test("Given current on macOS, then contains macos platform")
-    func currentContainsMacosPlatform() {
-        #expect(Version.current.contains("macos"))
+    @Test("Given current, then names the host platform")
+    func currentNamesTheHostPlatform() {
+        #if os(Linux)
+            #expect(Version.current.contains("linux"))
+        #else
+            #expect(Version.current.contains("macos"))
+        #endif
     }
 
     @Test("Given current, then contains known architecture")

@@ -41,17 +41,16 @@ struct EdgeCaseCoverageTests {
         }
     }
 
-    @Test("Given the host configuration, when asked, then it answers as the macOS build the tool runs")
-    func theHostConfigurationAnswersForMacOS() {
+    @Test("Given the host configuration, when asked, then it answers as the build the tool runs")
+    func theHostConfigurationAnswersForTheHost() {
         let host = HostBuildConfiguration()
 
         #expect(host.isCustomConditionSet(name: "DEBUG"))
         #expect(!host.hasFeature(name: "Embedded"))
         #expect(!host.hasAttribute(name: "objc"))
         #expect(!host.isActiveTargetEnvironment(name: "simulator"))
-        #expect(host.isActiveTargetRuntime(name: "_ObjC"))
+        #expect(host.isActiveTargetRuntime(name: "_multithreaded"))
         #expect(!host.isActiveTargetPointerAuthentication(name: "arm64e"))
-        #expect(host.isActiveTargetObjectFormat(name: "MachO"))
         #expect(host.targetPointerBitWidth == 64)
         #expect(host.targetAtomicBitWidths == [8, 16, 32, 64, 128])
         #expect(host.endianness == .little)

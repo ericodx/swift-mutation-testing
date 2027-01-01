@@ -5,7 +5,7 @@ import Testing
 
 @Suite("ConfigurationResolver — quality gate")
 struct ConfigurationResolverGateTests {
-    private let resolver = ConfigurationResolver()
+    private let resolver = ConfigurationResolver(supportsXcode: true)
 
     @Test("Given no gate settings, when resolved, then the gate is inactive")
     func noSettingsLeaveTheGateInactive() throws {

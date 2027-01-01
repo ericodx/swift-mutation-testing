@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
 struct XcodeWarmSandboxIntegrationTests {
     @Test("Given mutants of two files in one warm sandbox, when run in turn, then none inherits the one before")
     func consecutiveMutantsDoNotLeakIntoEachOther() async throws {

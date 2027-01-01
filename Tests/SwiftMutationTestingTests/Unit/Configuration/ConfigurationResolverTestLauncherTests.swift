@@ -5,7 +5,7 @@ import Testing
 
 @Suite("ConfigurationResolver test launcher")
 struct ConfigurationResolverTestLauncherTests {
-    private let resolver = ConfigurationResolver()
+    private let resolver = ConfigurationResolver(supportsXcode: true)
 
     @Test("Given --test-launcher with an absolute path, when resolved for a package, then the path is kept")
     func theCommandLineFlag() throws {

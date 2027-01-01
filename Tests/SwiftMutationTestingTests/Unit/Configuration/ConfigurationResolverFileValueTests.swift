@@ -38,7 +38,7 @@ struct ConfigurationResolverFileValueTests {
             ? "be a number" : ConfigurationResolver.booleanKeys.contains(key) ? "be true or false" : "have a value"
 
         #expect {
-            try ConfigurationResolver().resolve(cliArguments: cli, fileValues: [key: ""])
+            try ConfigurationResolver(supportsXcode: true).resolve(cliArguments: cli, fileValues: [key: ""])
         } throws: { error in
             (error as? UsageError)?.message == "\(key) in .swift-mutation-testing.yml must \(expectation)"
         }
@@ -73,7 +73,7 @@ struct ConfigurationResolverFileValueTests {
         cli.gate.minScore = 90
 
         #expect {
-            try ConfigurationResolver().resolve(cliArguments: cli, fileValues: [key: value])
+            try ConfigurationResolver(supportsXcode: true).resolve(cliArguments: cli, fileValues: [key: value])
         } throws: { error in
             (error as? UsageError)?.message.contains(message) == true
         }
@@ -184,7 +184,7 @@ struct ConfigurationResolverFileValueTests {
         fileValues: [String: String],
         warn: @escaping @Sendable (String) -> Void = { _ in }
     ) throws -> RunnerConfiguration {
-        var resolver = ConfigurationResolver()
+        var resolver = ConfigurationResolver(supportsXcode: true)
         resolver.warn = warn
         return try resolver.resolve(
             cliArguments: ParsedArguments(

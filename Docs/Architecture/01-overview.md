@@ -23,7 +23,7 @@ graph TD
     EXECUTION["Execution\n(MutantExecutor · ApplicationVerifier · SchemaNarrower · BaselineProbe · TestCoverage\nTestExecutionStage · MutantQueue · SlowestFirst · FallbackExecutor · IncompatibleMutantExecutor\nTestResultResolver · ResultRecorder · PhaseTimings)"]
     SIMULATOR["Simulator\n(SimulatorPool · SimulatorManager · CloneName)"]
     REPORTING["Reporting\n(ConsoleProgressReporter · TextReporter · TimingReporter · GateReporter · ReportWriter\nJsonReporter · HtmlReporter · SonarReporter · SarifReporter · MarkdownReporter · MutantLogWriter)"]
-    INFRA["Infrastructure\n(ProcessRunner · ProcessRequest · OutputStopRule\nSPMProcessLauncher · XcodeProcessLauncher · ProcessTree · ProcessGroupRegistry\nTimeoutEscalation · SleepInhibitor · XCTestRunPlist · TestFilesHasher\nStandardOutput · StandardError · FileSystem · ProjectRelativePath · VersionedJSON · JSONLines)"]
+    INFRA["Infrastructure\n(ProcessRunner · ProcessRequest · OutputStopRule\nSPMProcessLauncher · XcodeProcessLauncher · ProcessTree · ProcessGroupRegistry\nTimeoutEscalation · SleepInhibitor · XCTestRunPlist · TestFilesHasher\nStandardOutput · StandardError · FileSystem · ProjectRelativePath · VersionedJSON · JSONLines\nPlatform: SystemCalls · HostPlatform · ProcessInspecting · SHA256)"]
     CACHE["Cache\n(CacheStore · MutantCacheKey · TestFileDiff\nCacheTestSelection · KillerTestFileResolver)"]
     SANDBOX["Sandbox\n(SandboxFactory · SandboxName · WarmSandboxes · SandboxCleaner\nSandboxRegistry · OrphanedProcessReaper\nSandboxLink · LintSuppression)"]
     GATE["Gate\n(QualityGate · Baseline · BaselineStore)"]

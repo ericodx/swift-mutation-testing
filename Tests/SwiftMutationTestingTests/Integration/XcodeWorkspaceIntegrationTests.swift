@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
 struct XcodeWorkspaceIntegrationTests {
     @Test(
         "Given a workspace of two projects, one with a SwiftLint phase, when run, then one build tests every mutant of both"

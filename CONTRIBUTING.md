@@ -25,7 +25,7 @@ SwiftMutationTesting follows a strict set of technical principles:
 - Mutant **positions (file, line, column) are accurate** in all reported results
 - A cancelled task never leaves a **simulator slot permanently acquired** from the pool
 - Every schematized file **declares its own** support block, `@usableFromInline internal` and named after the file (the `__SwiftMutationTesting_<hash>` enum and its `__swiftMutationTestingID_<hash>` accessor), and nothing else in the sandbox declares it
-- **No dependency beyond swift-syntax** — Foundation, CryptoKit, Synchronization and IOKit are Apple frameworks; no other package is permitted
+- **No dependency beyond swift-syntax** — Foundation and Synchronization come with the toolchain and IOKit with macOS; no other package is permitted, and what Linux lacks is written in `Sources/SwiftMutationTesting/Platform/` (SHA-256, the process table) behind `#if canImport`
 - Full compatibility with **Swift 6 Strict Concurrency**
 - Pipeline stages are **stateless pure transformations** — no shared mutable state between them
 

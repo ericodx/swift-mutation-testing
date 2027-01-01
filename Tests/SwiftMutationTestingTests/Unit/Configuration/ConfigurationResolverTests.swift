@@ -90,6 +90,50 @@ struct ConfigurationResolverTests {
         }
     }
 
+    @Test("Given a host without Xcode and a scheme, when resolved, then Xcode projects are refused")
+    func refusesXcodeOptionsWhereXcodeIsUnsupported() {
+        let resolver = ConfigurationResolver(supportsXcode: false)
+
+        #expect(throws: UsageError(message: "Xcode projects are only supported on macOS")) {
+            try resolver.resolve(
+                cliArguments: ParsedArguments(build: .init(scheme: "MyApp", destination: "platform=macOS")),
+                fileValues: [:]
+            )
+        }
+    }
+
+    @Test("Given a host without Xcode and a workspace flag, when resolved, then Xcode projects are refused")
+    func refusesContainerFlagsWhereXcodeIsUnsupported() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        try "// swift-tools-version: 6.0".write(
+            to: dir.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8
+        )
+        let resolver = ConfigurationResolver(supportsXcode: false)
+        var arguments = ParsedArguments(build: .init(workspace: "App.xcworkspace"))
+        arguments.projectPath = dir.path
+
+        #expect(throws: UsageError(message: "Xcode projects are only supported on macOS")) {
+            try resolver.resolve(cliArguments: arguments, fileValues: [:])
+        }
+    }
+
+    @Test("Given a host without Xcode and a package, when resolved, then the project is still a package")
+    func aPackageIsResolvedWhereXcodeIsUnsupported() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        try "// swift-tools-version: 6.0".write(
+            to: dir.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8
+        )
+        let resolver = ConfigurationResolver(supportsXcode: false)
+        var arguments = ParsedArguments()
+        arguments.projectPath = dir.path
+
+        let result = try resolver.resolve(cliArguments: arguments, fileValues: [:])
+
+        #expect(result.build.projectType == .spm)
+    }
+
     @Test("Given timeout only in file, when resolved, then configuration uses file timeout")
     func fileTimeoutUsedWhenCLIOmits() throws {
         let result = try resolver.resolve(
@@ -746,7 +790,7 @@ struct IsolatedResolver {
         if arguments.projectPath == "." {
             arguments.projectPath = Self.emptyRoot
         }
-        return try ConfigurationResolver().resolve(cliArguments: arguments, fileValues: fileValues)
+        return try ConfigurationResolver(supportsXcode: true).resolve(cliArguments: arguments, fileValues: fileValues)
     }
 }
 

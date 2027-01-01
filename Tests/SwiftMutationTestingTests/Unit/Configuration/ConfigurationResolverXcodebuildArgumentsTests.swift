@@ -5,7 +5,7 @@ import Testing
 
 @Suite("ConfigurationResolver xcodebuild arguments")
 struct ConfigurationResolverXcodebuildArgumentsTests {
-    private let resolver = ConfigurationResolver()
+    private let resolver = ConfigurationResolver(supportsXcode: true)
 
     @Test("Given --xcodebuild-arg twice, when resolved, then both arguments are kept in order")
     func theCommandLineFlags() throws {

@@ -95,7 +95,10 @@ struct SwiftMutationTestingGateTests {
         }
     }
 
-    @Test("Given a baseline with another scope, when run, then it stops with an error before any mutant runs")
+    @Test(
+        "Given a baseline with another scope, when run, then it stops with an error before any mutant runs",
+        .macOSOnly
+    )
     func runStopsOnAScopeMismatch() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -112,7 +115,7 @@ struct SwiftMutationTestingGateTests {
         #expect(await launcher.requests.isEmpty)
     }
 
-    @Test("Given a minimum score and no mutant that could be tested, when run, then the gate fails")
+    @Test("Given a minimum score and no mutant that could be tested, when run, then the gate fails", .macOSOnly)
     func runFailsTheGateWithoutAScore() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }

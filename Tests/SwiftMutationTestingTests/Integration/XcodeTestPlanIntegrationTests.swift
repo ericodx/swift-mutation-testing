@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
 struct XcodeTestPlanIntegrationTests {
     @Test(
         "Given two test plans, the default in two configurations, when run, then it runs every mutant once, activated"

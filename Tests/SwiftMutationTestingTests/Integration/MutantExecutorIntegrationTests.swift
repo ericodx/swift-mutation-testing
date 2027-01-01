@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
 struct MutantExecutorIntegrationTests {
 
     @Test("Given fixture project with partial coverage, when executed, then each verdict and its activation match")

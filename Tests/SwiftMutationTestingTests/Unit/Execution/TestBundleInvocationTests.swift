@@ -230,7 +230,7 @@ struct TestBundleInvocationTests {
         }
     }
 
-    @Test("Given the selected Xcode, when the toolchain is resolved, then the helper exists")
+    @Test("Given the selected Xcode, when the toolchain is resolved, then the helper exists", .macOSOnly)
     func toolchainPathsResolveOnThisMachine() {
         #expect(!DeveloperToolchain.developerPath.isEmpty)
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.testingHelperPath))
@@ -289,7 +289,7 @@ struct TestBundleInvocationTests {
         #expect(path == "")
     }
 
-    @Test("Given the real xcode-select, when the path is resolved, then it is the one the toolchain uses")
+    @Test("Given the real xcode-select, when the path is resolved, then it is the one the toolchain uses", .macOSOnly)
     func theRealXcodeSelectYieldsTheToolchainPath() {
         let path = DeveloperToolchain.resolveDeveloperPath()
 
