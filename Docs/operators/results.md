@@ -3,14 +3,14 @@
 | `ArithmeticOperatorReplacement` | experimental | 4 of 5 | 91.8% | 17.3% | 27.3% (33) | 1442 ms |
 | `BooleanLiteralReplacement` | experimental | 5 of 5 | 77.4% | 8.3% | 27.9% (61) | 8447 ms |
 | `CompoundAssignmentReplacement` | experimental | 3 of 4 | 80.0% | 32.3% | 0.0% (6) | 2151 ms |
-| `LogicalOperatorReplacement` | conservative | 4 of 5 | 89.2% | 0.0% | 9.1% (33) | 2689 ms |
-| `NegateConditional` | conservative | 5 of 5 | 98.4% | 0.0% | 8.1% (37) | 1595 ms |
+| `LogicalOperatorReplacement` | default | 4 of 5 | 89.2% | 0.0% | 9.1% (33) | 2689 ms |
+| `NegateConditional` | default | 5 of 5 | 98.4% | 0.0% | 8.1% (37) | 1595 ms |
 | `RelationalOperatorReplacement` | experimental | 5 of 5 | 86.0% | 6.2% | 32.6% (86) | 3970 ms |
 | `RemoveSideEffects` | experimental | 5 of 5 | 73.2% | 1.7% | 28.0% (82) | 11188 ms |
-| `RemoveVoidFunctionBody` | conservative | 4 of 5 | 92.4% | 0.0% | 9.1% (11) | 4599 ms |
+| `RemoveVoidFunctionBody` | default | 4 of 5 | 92.4% | 0.0% | 9.1% (11) | 4599 ms |
 | `SwapRangeOperator` | experimental | 4 of 5 | 91.7% | 45.3% | 12.5% (8) | 3297 ms |
-| `SwapSwitchCaseBodies` | conservative | 3 of 5 | 91.4% | 0.0% | 0.0% (22) | 7477 ms |
-| `SwapTernary` | conservative | 4 of 5 | 97.1% | 0.0% | 7.1% (14) | 1042 ms |
+| `SwapSwitchCaseBodies` | default | 3 of 5 | 91.4% | 0.0% | 0.0% (22) | 7477 ms |
+| `SwapTernary` | default | 4 of 5 | 97.1% | 0.0% | 7.1% (14) | 1042 ms |
 
 | Project | Operator | Generated | Detected | Survived | No coverage | Unviable | Kill rate | Cost per mutant |
 |---|---|---|---|---|---|---|---|---|

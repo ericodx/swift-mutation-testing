@@ -66,7 +66,7 @@ exclude:
 # Final timeouts and kills without confirmed activation, counted once per mutant
 # max-inconclusive: 0
 
-# Operators up to this tier run: conservative, default or experimental.
+# Operators up to this tier run: default or experimental.
 # See https://github.com/ericodx/swift-mutation-testing/blob/main/Docs/OPERATORS.md
 # operator-tier: default
 
@@ -109,7 +109,7 @@ The keys the tool knows are `ConfigurationResolver.fileKeys`, all kebab-case: `s
 | `concurrency` | an integer, at least 1 |
 | `no-cache`, `no-warm-sandbox`, `quiet`, `timing` | `true`/`false`, `yes`/`no` or `on`/`off`, in any case |
 | `testing-framework` | `xctest` or `swift-testing` |
-| `operator-tier` | `conservative`, `default` or `experimental` |
+| `operator-tier` | `default` or `experimental` |
 | `min-score` | a number from 0 to 100 |
 | `max-score-drop` | a number, at least 0; needs a `baseline` |
 | `max-new-survivors`, `max-integrity-warnings`, `max-inconclusive` | an integer, at least 0; `max-new-survivors` needs a `baseline` |
@@ -283,8 +283,8 @@ OPTIONS:
                                 fragment; exclusions still apply (repeatable)
   --exclude-call <name>         A call RemoveSideEffects never removes: a function name (log) or a
                                 dotted callee (Logger.log) (repeatable)
-  --operator-tier <tier>        Run the operators up to this tier: conservative, default or
-                                experimental (default: default)
+  --operator-tier <tier>        Run the operators up to this tier: default or experimental
+                                (default: default)
   --operator <id>               Run only this operator, whatever its tier (repeatable)
   --disable-mutator <id>        Leave this operator out of the tier's set (repeatable)
   --version                     Print version and exit
@@ -358,10 +358,10 @@ Every file-system call of detection — the project path, the container listings
 |---|---|---|
 | `RelationalOperatorReplacement` | experimental | Replaces each of `>`, `>=`, `<`, `<=` with a boundary and an opposite variant (`>` → `>=`, `<`), and `==` ↔ `!=` |
 | `BooleanLiteralReplacement` | experimental | Flips `true` ↔ `false` |
-| `LogicalOperatorReplacement` | conservative | Swaps `&&` ↔ `\|\|` |
+| `LogicalOperatorReplacement` | default | Swaps `&&` ↔ `\|\|` |
 | `ArithmeticOperatorReplacement` | experimental | Swaps `+` ↔ `-` and `*` ↔ `/` |
-| `NegateConditional` | conservative | Wraps a condition in `!()` |
-| `SwapTernary` | conservative | Swaps the true and false branches of a ternary |
+| `NegateConditional` | default | Wraps a condition in `!()` |
+| `SwapTernary` | default | Swaps the true and false branches of a ternary |
 | `RemoveSideEffects` | experimental | Removes standalone function call statements |
 | `SwapRangeOperator` | experimental | Swaps `...` ↔ `..<` between two operands |
 | `RemoveVoidFunctionBody` | experimental | Empties the body of a function that returns nothing |

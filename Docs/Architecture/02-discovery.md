@@ -111,17 +111,17 @@ All operators implement the `MutationOperator` protocol and are registered in `O
 |---|---|---|---|
 | `RelationalOperatorReplacement` | experimental | Comparison operators, each to a boundary and an opposite variant; equality to its negation | `>` → `>=` and `<`, `>=` → `>` and `<=`, `<` → `<=` and `>`, `<=` → `<` and `>=`, `==` → `!=`, `!=` → `==` |
 | `BooleanLiteralReplacement` | experimental | Boolean literals, except in the patterns of an exhaustive `switch` over booleans | `true` → `false`, `false` → `true` |
-| `LogicalOperatorReplacement` | conservative | Logical connectives | `&&` → `\|\|`, `\|\|` → `&&` |
+| `LogicalOperatorReplacement` | default | Logical connectives | `&&` → `\|\|`, `\|\|` → `&&` |
 | `ArithmeticOperatorReplacement` | experimental | Arithmetic operators, except `+`/`-` next to a string literal and the `*` of an availability argument | `+` → `-`, `-` → `+`, `*` → `/`, `/` → `*`, `%` → `*` |
-| `NegateConditional` | conservative | Expression conditions of `if`, `guard` and `while` (not `if let`, `case` patterns, `#available` or the `true` of `while true`) | `condition` → `!(condition)` |
-| `SwapTernary` | conservative | Ternary branches, unless the two are identical | `a ? b : c` → `a ? c : b` |
+| `NegateConditional` | default | Expression conditions of `if`, `guard` and `while` (not `if let`, `case` patterns, `#available` or the `true` of `while true`) | `condition` → `!(condition)` |
+| `SwapTernary` | default | Ternary branches, unless the two are identical | `a ? b : c` → `a ? c : b` |
 | `RemoveSideEffects` | experimental | Standalone function call statements, except a deny-list (`print`, `assert`, `fatalError`, `super.init`, …) and the sole statement of a body | `doSomething()` → *(removed)* |
 | `SwapRangeOperator` | experimental | Range operators between two operands, in loops, subscripts, `case` patterns, arguments and assignments; partial ranges (`...5`, `5...`, `..<5`) are left alone | `...` → `..<`, `..<` → `...` |
 | `RemoveVoidFunctionBody` | experimental | The whole body of a function with no return value (or `-> Void`, `-> ()`), one statement included; not `init`, `deinit`, accessors, closures, `@discardableResult` or `rethrows` | `func save(_ x: Item) { db.persist(x) }` → `func save(_ x: Item) { }` |
 | `CompoundAssignmentReplacement` | experimental | Compound assignments, except `+=`/`-=` next to a string, array or dictionary literal, `*=`/`/=` by the literal `0`, and the `*` of an availability argument | `+=` → `-=`, `-=` → `+=`, `*=` → `/=`, `/=` → `*=` |
 | `SwapSwitchCaseBodies` | experimental | The bodies of two adjacent `switch` cases, each with one pattern that binds nothing, no `where`, no `fallthrough`, a non-empty body and a body different from the other's; `default` takes no part | `case .a: x()` / `case .b: y()` → `case .a: y()` / `case .b: x()` |
 
-The tiers are ordered `conservative` < `default` < `experimental`, and a tier runs every operator at or below it; no operator sits in `default` today, so the `default` tier runs the conservative set. `--operator` names the operators to run, whatever their tier. Without it, the operators of `--operator-tier` run — `default` unless configured otherwise — minus those named by `--disable-mutator` or set `active: false` under `mutators:`. The tiers and the measurements behind them are in [`Docs/OPERATORS.md`](../OPERATORS.md).
+The tiers are ordered `default` < `experimental`, and a tier runs every operator at or below it. `--operator` names the operators to run, whatever their tier. Without it, the operators of `--operator-tier` run — `default` unless configured otherwise — minus those named by `--disable-mutator` or set `active: false` under `mutators:`. The tiers and the measurements behind them are in [`Docs/OPERATORS.md`](../OPERATORS.md).
 
 ## Suppression
 

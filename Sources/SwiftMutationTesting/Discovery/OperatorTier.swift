@@ -1,9 +1,9 @@
 enum OperatorTier: String, Sendable, CaseIterable, Comparable {
-    case conservative
     case standard = "default"
     case experimental
 
-    static let usage = "--operator-tier must be 'conservative', 'default' or 'experimental'"
+    static let usage = "--operator-tier must be 'default' or 'experimental'"
+    static let mergedConservative = "--operator-tier 'conservative' was merged into 'default'; use 'default'"
 
     static func < (lhs: OperatorTier, rhs: OperatorTier) -> Bool {
         lhs.rank < rhs.rank
@@ -11,9 +11,8 @@ enum OperatorTier: String, Sendable, CaseIterable, Comparable {
 
     private var rank: Int {
         switch self {
-        case .conservative: 0
-        case .standard: 1
-        case .experimental: 2
+        case .standard: 0
+        case .experimental: 1
         }
     }
 }

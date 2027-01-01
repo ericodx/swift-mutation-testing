@@ -32,6 +32,8 @@ struct HelpTextTests {
         let lines = HelpText.usage.split(separator: "\n")
 
         #expect(lines.contains { $0.hasPrefix("  operators ") && $0.contains("tier") })
+        #expect(lines.contains { $0.contains("--operator-tier <tier>") && $0.hasSuffix("or experimental") })
+        #expect(!HelpText.usage.contains("conservative"))
         #expect(lines.contains { $0.contains("swift-mutation-testing operators [<identifier>]") })
     }
 

@@ -295,6 +295,9 @@ struct ConfigurationResolver: Sendable {
     }
 
     private func operatorTier(_ raw: String) throws -> OperatorTier {
+        if raw == "conservative" {
+            throw UsageError(message: OperatorTier.mergedConservative)
+        }
         guard let tier = OperatorTier(rawValue: raw) else {
             throw UsageError(message: OperatorTier.usage)
         }

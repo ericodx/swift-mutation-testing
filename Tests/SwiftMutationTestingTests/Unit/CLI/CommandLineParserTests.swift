@@ -344,14 +344,14 @@ struct CommandLineParserTests {
         #expect(result.filter.operators.isEmpty)
     }
 
-    @Test("Given --operator-tier conservative, when parsed, then operatorTier is conservative")
+    @Test("Given --operator-tier experimental, when parsed, then operatorTier is experimental")
     func parsesOperatorTier() throws {
         let result = try parser.parse([
             "run", "--scheme", "App", "--destination", "d",
-            "--operator-tier", "conservative",
+            "--operator-tier", "experimental",
         ])
 
-        #expect(result.filter.operatorTier == "conservative")
+        #expect(result.filter.operatorTier == "experimental")
     }
 
     @Test("Given no --operator-tier flag, when parsed, then operatorTier is nil")

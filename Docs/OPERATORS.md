@@ -1,16 +1,15 @@
 # Operators
 
-Every operator has a **tier**, and the tier comes from measured data, not from opinion. A run takes the operators up to a tier (`--operator-tier`, or `operator-tier` in the file; see [USAGE.MD](USAGE.MD#operator-tiers)): `conservative` is the smallest set, `default` is what runs when nothing is said, `experimental` holds every operator.
+Every operator has a **tier**, and the tier comes from measured data, not from opinion. A run takes the operators up to a tier (`--operator-tier`, or `operator-tier` in the file; see [USAGE.MD](USAGE.MD#operator-tiers)): `default` is what runs when nothing is said, `experimental` holds every operator.
 
 ## Tiers
 
 | Tier | Every criterion must hold |
 |---|---|
-| `conservative` | median kill rate ≥ 70%, unviable ≤ 5%, equivalent ≤ 10% |
-| `default` | median kill rate ≥ 40%, unviable ≤ 15%, equivalent ≤ 25% |
+| `default` | median kill rate ≥ 70%, unviable ≤ 5%, equivalent ≤ 10% |
 | `experimental` | the rest, or insufficient data: fewer than 3 projects with at least 10 mutants of the operator |
 
-The limits were proposed before any data existed. A campaign may show they need to move; every change is recorded under [Decisions](#decisions) with its reason. The first campaign moved one: a project qualifies with 10 mutants of an operator, not 30.
+The limits were proposed before any data existed. A campaign may show they need to move; every change is recorded under [Decisions](#decisions) with its reason. The first campaign moved one: a project qualifies with 10 mutants of an operator, not 30. Until 2027-01-01 there was a third tier, `conservative`, with these limits, and `default` had looser ones (median ≥ 40%, unviable ≤ 15%, equivalent ≤ 25%); no operator ever sat between the two, so the tiers were merged and `default` kept the stricter limits.
 
 ## Metrics
 
@@ -28,19 +27,18 @@ Every number comes from the tool's own JSON reports, one per project, read by `.
 | Equivalent (reviewed) | equivalent ÷ (equivalent + not equivalent) over the operator's hand-reviewed survivors, every project together; the count in parentheses is the reviews behind the share. A review marked *not measurable* counts on neither side |
 | Qualified projects | a cell qualifies when it holds at least 10 mutants of the operator (`--min-mutants`); an operator needs 3 qualified cells to be judged at all, else it is `experimental` for insufficient data |
 
-The tier then follows the [criteria](#tiers) in that order: fewer than 3 qualified projects, or a median kill rate under 40%, or more than 15% unviable, is `experimental`; otherwise a median of at least 70% with at most 5% unviable and 10% equivalent is `conservative`; otherwise at most 25% equivalent is `default`; the rest is `experimental`. An operator with the kill rates to qualify but no reviewed survivor yet is *pending review*.
+The tier then follows the [criteria](#tiers) in that order: fewer than 3 qualified projects, or a median kill rate under 70%, or more than 5% unviable, is `experimental`; otherwise at most 10% equivalent is `default`; the rest is `experimental`. An operator with the kill rates to qualify but no reviewed survivor yet is *pending review*.
 
 ## Current tiers
 
-Assigned on 2026-10-05 from the second run of the record campaign, by the criteria above, and confirmed on 2027-01-01 by the third campaign, which measured the four operators added in December 2026:
+Assigned on 2026-10-05 from the second run of the record campaign, by the criteria above, confirmed on 2027-01-01 by the third campaign, which measured the four operators added in December 2026, and restated the same day when `conservative` was merged into `default`:
 
 | Tier | Operators | What it buys |
 |---|---|---|
-| `conservative` | `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` | median kill rate ≥ 81%, no unviable mutant to speak of, fewer than one survivor in ten equivalent |
-| `default` | the same three | the everyday run and CI. `BooleanLiteralReplacement` qualified on the first run's 33 reviews (12% equivalent) and misses the 25% limit on the second run's 61 (27.9%): `atomically:`, `withIntermediateDirectories:` and `isDirectory:` flags whose other value nothing can observe. So the everyday run is the conservative set, until a campaign says otherwise |
-| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`; `SwapRangeOperator` and `CompoundAssignmentReplacement`, which fail the unviable limit (45% and 32% of their mutants do not compile); `RemoveVoidFunctionBody` and `SwapSwitchCaseBodies`, which meet every `conservative` criterion on the survivors that exist (11 and 22, all reviewed) and wait for the 30 reviews a promotion asks | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 73% to 92%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is a quarter of all mutants |
+| `default` | `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` | the everyday run and CI: median kill rate ≥ 89%, no unviable mutant to speak of, fewer than one survivor in ten equivalent. `BooleanLiteralReplacement` qualified for the looser `default` of the time on the first run's 33 reviews (12% equivalent) and missed its 25% limit on the second run's 61 (27.9%): `atomically:`, `withIntermediateDirectories:` and `isDirectory:` flags whose other value nothing can observe. Since then the everyday run is the set that meets the strict criteria |
+| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`; `SwapRangeOperator` and `CompoundAssignmentReplacement`, which fail the unviable limit (45% and 32% of their mutants do not compile); `RemoveVoidFunctionBody` and `SwapSwitchCaseBodies`, which meet every `default` criterion on the survivors that exist (11 and 22, all reviewed) and wait for the 30 reviews a promotion asks | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 73% to 92%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is a quarter of all mutants |
 
-A run with no `operator-tier` takes `default`. Before the campaign every operator ran by default; a score computed then and one computed now are not comparable, and `Docs/USAGE.MD` says so.
+A run with no `operator-tier` takes `default`. Before the record campaign every operator ran by default; a score computed then and one computed now are not comparable, and `Docs/USAGE.MD` says so.
 
 ## Results of the record campaign
 
@@ -53,14 +51,14 @@ Third campaign, run on 2027-01-01 (this repository last), with `swift-mutation-t
 | `ArithmeticOperatorReplacement` | experimental | 4 of 5 | 91.8% | 17.3% | 27.3% (33) | 1442 ms |
 | `BooleanLiteralReplacement` | experimental | 5 of 5 | 77.4% | 8.3% | 27.9% (61) | 8447 ms |
 | `CompoundAssignmentReplacement` | experimental | 3 of 4 | 80.0% | 32.3% | 0.0% (6) | 2151 ms |
-| `LogicalOperatorReplacement` | conservative | 4 of 5 | 89.2% | 0.0% | 9.1% (33) | 2689 ms |
-| `NegateConditional` | conservative | 5 of 5 | 98.4% | 0.0% | 8.1% (37) | 1595 ms |
+| `LogicalOperatorReplacement` | default | 4 of 5 | 89.2% | 0.0% | 9.1% (33) | 2689 ms |
+| `NegateConditional` | default | 5 of 5 | 98.4% | 0.0% | 8.1% (37) | 1595 ms |
 | `RelationalOperatorReplacement` | experimental | 5 of 5 | 86.0% | 6.2% | 32.6% (86) | 3970 ms |
 | `RemoveSideEffects` | experimental | 5 of 5 | 73.2% | 1.7% | 28.0% (82) | 11188 ms |
-| `RemoveVoidFunctionBody` | conservative | 4 of 5 | 92.4% | 0.0% | 9.1% (11) | 4599 ms |
+| `RemoveVoidFunctionBody` | default | 4 of 5 | 92.4% | 0.0% | 9.1% (11) | 4599 ms |
 | `SwapRangeOperator` | experimental | 4 of 5 | 91.7% | 45.3% | 12.5% (8) | 3297 ms |
-| `SwapSwitchCaseBodies` | conservative | 3 of 5 | 91.4% | 0.0% | 0.0% (22) | 7477 ms |
-| `SwapTernary` | conservative | 4 of 5 | 97.1% | 0.0% | 7.1% (14) | 1042 ms |
+| `SwapSwitchCaseBodies` | default | 3 of 5 | 91.4% | 0.0% | 0.0% (22) | 7477 ms |
+| `SwapTernary` | default | 4 of 5 | 97.1% | 0.0% | 7.1% (14) | 1042 ms |
 
 `RemoveSideEffects` survivors on logging and metrics calls are what `exclude-calls` is for (see [Excluding calls](USAGE.MD#excluding-calls)): a project that names them trades those equivalents for a smaller, meaningful set. The numbers above were measured without the option.
 
@@ -186,12 +184,18 @@ swift .github/scripts/operator-campaign/campaign.swift aggregate out/campaign \
 
 ## Decisions
 
+**2027-01-01 — `conservative` merged into `default`.** After the third campaign the two tiers still held the same three operators, as they had since the first: no operator ever met the looser limits of `default` (median ≥ 40%, unviable ≤ 15%, equivalent ≤ 25%) without meeting the stricter ones of `conservative` (≥ 70%, ≤ 5%, ≤ 10%). `BooleanLiteralReplacement` is the one that came close, and it fell out of the looser tier on the second sample. Two names for one set told users nothing, so the tiers are two: `default` and `experimental`.
+
+- *`default` keeps the stricter limits.* The everyday run is what people trust without reading survivors, and the precedent says the looser limits let in an operator that did not hold. An operator that meets only the looser limits stays `experimental`; none does today, so the default set, its fingerprints, caches, plans and baselines do not change.
+- *`--operator-tier conservative`, and `operator-tier: conservative` in the file, are a usage error that says what to do:* `--operator-tier 'conservative' was merged into 'default'; use 'default'`. No alias: a name without a meaning of its own would outlive the reason it existed.
+- *`campaign.swift` assigns by the single criterion.* The tables above are re-aggregated from the third campaign's reports with it; the three operators read `default` where they read `conservative`, and nothing else moves.
+
 **2027-01-01 — third campaign: the four operators added in December 2026 measured.** Five projects with reports, at the commits of the record run (this repository at `9684a61bae`), with the tool built from that commit, Swift 6.4.4 and the Apple M4 Max of the earlier runs; the tables under [Results of the record campaign](#results-of-the-record-campaign) now show this run. 47 survivors reviewed: every survivor the four new operators left, since none of them reached the 20-per-cell cap; the seven older operators keep the reviews of the record run, and their tiers do not move.
 
 - *`SwapRangeOperator` is `experimental` on 45.3% unviable.* 159 mutants, 4 projects qualified, median kill rate 91.7%, 1 of 8 survivors equivalent (`random(in: 0..<1)` against `0...1`). What fails is the unviable limit: a `..<` whose `Range` feeds an API typed `Range` (`Index(base.startIndex..<end)`, `tokens[start ..< end]` into a function that wants `Range`) does not compile as a `ClosedRange`, and that is most of the operator's output in `swift-algorithms` (44 of 69).
 - *`CompoundAssignmentReplacement` is `experimental` on 32.3% unviable.* 62 mutants, 3 projects qualified, median kill rate 80.0%, none of 6 survivors equivalent. The unviable mutants are `+=` on a `String`, an array or a set whose right operand is not a literal (`lines += other`), where `-=` does not exist; the literal rule cannot see them.
-- *`RemoveVoidFunctionBody` meets every `conservative` criterion and stays `experimental` for now.* 275 mutants, 4 projects qualified, median kill rate 92.4%, 0.0% unviable, 1 of 11 survivors equivalent (`hash(into:)` of a class hashed by identity; the other ten are real gaps: a lock left uninitialized, default values never set, completion scripts ignored). Eleven is every survivor the corpus has, not a sample, but the rule set before the campaign asks for 30 reviews before any promotion, because `BooleanLiteralReplacement` passed on 33 and failed on 61. The operator is promoted when a campaign has 30 reviewable survivors.
-- *`SwapSwitchCaseBodies` meets every `conservative` criterion and stays `experimental` for the same reason.* 246 mutants, 3 projects qualified (`swift-algorithms` and `swift-log` have 5 and 6), median kill rate 91.4%, 0.0% unviable, none of 22 survivors equivalent: swapped labels, swapped parsing strategies, swapped counters, all observable and none asserted. 22 reviews are short of 30.
+- *`RemoveVoidFunctionBody` meets every criterion of the strict tier and stays `experimental` for now.* 275 mutants, 4 projects qualified, median kill rate 92.4%, 0.0% unviable, 1 of 11 survivors equivalent (`hash(into:)` of a class hashed by identity; the other ten are real gaps: a lock left uninitialized, default values never set, completion scripts ignored). Eleven is every survivor the corpus has, not a sample, but the rule set before the campaign asks for 30 reviews before any promotion, because `BooleanLiteralReplacement` passed on 33 and failed on 61. The operator is promoted when a campaign has 30 reviewable survivors.
+- *`SwapSwitchCaseBodies` meets every criterion of the strict tier and stays `experimental` for the same reason.* 246 mutants, 3 projects qualified (`swift-algorithms` and `swift-log` have 5 and 6), median kill rate 91.4%, 0.0% unviable, none of 22 survivors equivalent: swapped labels, swapped parsing strategies, swapped counters, all observable and none asserted. 22 reviews are short of 30.
 - *Mutants that compile but do nothing are the cost of the two operators that stay for unviability.* An unviable mutant costs a build, not a test run; `SwapRangeOperator` spent 3297 ms per viable mutant and `CompoundAssignmentReplacement` 2151 ms.
 - *The self-run: 2657 mutants, 91.0% over every operator, in 66 minutes.* 2323 killed, 229 survived, 14 timeouts, 1 mutant without coverage, 90 unviable; 23 integrity warnings, kills without activation under fifteen workers, counted as kills as in the earlier runs.
 - *98.3% on the `default` tier, after the check for false kills.* As reported, its three operators give 830 kills and 10 survivors, 98.8%. 34 of those kills were suspect: credited to a test that killed mutants across five or more files, or recorded without activation. Rerun alone, four workers, 30 were killed again by a test of their own file and with activation; 4 survived: `LogicalOperatorReplacement` in `CloneName.swift` (two) and `SandboxFactory.swift`, `NegateConditional` in `SandboxFactory.swift`. Corrected, the tier has 826 kills and 14 survivors, 98.3%, the number of the 2026-12-29 run; the README badge keeps it.

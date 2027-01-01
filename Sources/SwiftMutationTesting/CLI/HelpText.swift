@@ -57,8 +57,8 @@ enum HelpText {
                                         fragment; exclusions still apply (repeatable)
           --exclude-call <name>         A call RemoveSideEffects never removes: a function name (log) or a
                                         dotted callee (Logger.log) (repeatable)
-          --operator-tier <tier>        Run the operators up to this tier: conservative, default or
-                                        experimental (default: default)
+          --operator-tier <tier>        Run the operators up to this tier: default or experimental
+                                        (default: default)
           --operator <id>               Run only this operator, whatever its tier (repeatable)
           --disable-mutator <id>        Leave this operator out of the tier's set (repeatable)
           --version                     Print version and exit
