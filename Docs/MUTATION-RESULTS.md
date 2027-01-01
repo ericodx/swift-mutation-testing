@@ -198,9 +198,21 @@ This is the formula the [Stryker report schema](STRYKER-COMPATIBILITY.md) applie
 
 A score of 100% means every mutant that could be executed was detected by at least one test or by the suite failing to finish.
 
+### Score by tier
+
+The score of a run depends on which operators ran: the operators of the `experimental` [tier](OPERATORS.md) leave more survivors, many of them equivalent mutants, so a run of every operator scores lower than a `default` run of the same tests. When the run's operators span more than one tier, the reports show the cumulative score of each tier under the overall score, the same formula over the mutants of the operators up to that tier:
+
+```
+Overall mutation score: 85.3%
+default tier: 94.1%
+experimental tier (all operators): 85.3%
+```
+
+The `default` line is the number a `default` run would give, and the last tier's score is the overall score. The HTML report has the same in a table, the Markdown summary as a list, and the JSON report as `config.scoreByTier` (tier name → score, or `null` for a tier without a testable mutant; see [Stryker compatibility](STRYKER-COMPATIBILITY.md#top-level-fields)). A run of one tier shows nothing extra. An operator the registry does not know, from a report written by another version, counts as `experimental`. The quality gate compares the overall score; see [Quality gate](USAGE.MD#quality-gate).
+
 ### The number on the README badge
 
-The badge is this repository's own score on the `default` tier, taken from the self-run of the operator campaign — the entry `"."` of `.github/scripts/operator-campaign/corpus.json`, with its arguments: `Fixtures/` (test data) and the two sandbox files whose mutants would delete the run's own sandboxes are left out, and the timeout is 300 s so that a surviving mutant's full suite fits. The campaign runs every operator, so the badge's number is the score recomputed over the mutants of the `default` tier's operators in that report; `Docs/OPERATORS.md` has the full result and the date. It is a record run, not a push-time number: it moves when the campaign is rerun. The last self-run, on 2027-01-01, gives 98.3% on the `default` tier (91.0% over every operator): the report says 98.8%, and a rerun of the 34 kills credited to tests that reach many files, or recorded without activation, found four false kills, counted as survivors. The 99.8% of the runs of 2026-10-08 and 2026-10-13 was higher than the suite earned: two tests that failed under the load of a mutation run were counted as kills of mutants they never tested. Five more tests of the same kind were found later and are now independent of the clock (#277); the current run credits them only with mutants of the file they exercise.
+The badge is this repository's own score on the `default` tier, as its label says, taken from the self-run of the operator campaign — the entry `"."` of `.github/scripts/operator-campaign/corpus.json`, with its arguments: `Fixtures/` (test data) and the two sandbox files whose mutants would delete the run's own sandboxes are left out, and the timeout is 300 s so that a surviving mutant's full suite fits. The campaign runs every operator, so the badge's number is the score recomputed over the mutants of the `default` tier's operators in that report; `Docs/OPERATORS.md` has the full result and the date. It is a record run, not a push-time number: it moves when the campaign is rerun. The last self-run, on 2027-01-01, gives 98.3% on the `default` tier (91.0% over every operator): the report says 98.8%, and a rerun of the 34 kills credited to tests that reach many files, or recorded without activation, found four false kills, counted as survivors. The 99.8% of the runs of 2026-10-08 and 2026-10-13 was higher than the suite earned: two tests that failed under the load of a mutation run were counted as kills of mutants they never tested. Five more tests of the same kind were found later and are now independent of the clock (#277); the current run credits them only with mutants of the file they exercise.
 
 ---
 

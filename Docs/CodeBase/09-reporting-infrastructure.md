@@ -146,6 +146,7 @@ struct RunnerSummary: Sendable {
     var files: [(path: String, summary: RunnerSummary)]
 
     static func byLocation(_ results: [ExecutionResult]) -> [ExecutionResult]
+    static func score(of results: [ExecutionResult]) -> Double?
 }
 ```
 
@@ -159,7 +160,7 @@ undetected = survived + noCoverage
 score      = detected / (detected + undetected) × 100
 ```
 
-`unviable` mutants are on neither side. When no mutant is detected or undetected the score is `nil`: a run in which nothing could be tested has no score, where it used to read `100.0` — a perfect result for a run that measured nothing, which is what a project whose every build failed reported. The reports print it as `n/a` and the score checks of `QualityGate` fail on it. This is the formula the Stryker report schema applies to the statuses `JsonReporter` emits, so the JSON report scores the same in any Stryker-compatible viewer — see [Stryker Compatibility](../STRYKER-COMPATIBILITY.md). It is the only score formula: the per-file scores are `RunnerSummary` values too, from `files`.
+The formula lives once, in `score(of:)`, which `init` applies to every result and `RunnerSummary+Tiers.swift` to the results of a tier. `unviable` mutants are on neither side. When no mutant is detected or undetected the score is `nil`: a run in which nothing could be tested has no score, where it used to read `100.0` — a perfect result for a run that measured nothing, which is what a project whose every build failed reported. The reports print it as `n/a` and the score checks of `QualityGate` fail on it. This is the formula the Stryker report schema applies to the statuses `JsonReporter` emits, so the JSON report scores the same in any Stryker-compatible viewer — see [Stryker Compatibility](../STRYKER-COMPATIBILITY.md). It is the only score formula: the per-file scores are `RunnerSummary` values too, from `files`.
 
 `resultsByFile` groups results by `descriptor.filePath`. `files` turns that into one `RunnerSummary` per file, in path order — the per-file tables of `TextReporter`, `HtmlReporter` and `MarkdownReporter` iterate it. `byLocation(_:)` sorts results by file, line and column; every report that lists mutants — the survived and integrity lists, the Markdown tables, the SARIF results — sorts through it.
 
@@ -212,10 +213,27 @@ extension RunnerSummary {
 ```swift
 extension RunnerSummary {
     var formattedScore: String
+    var tierScoreLines: [String]
+    static func formatted(_ score: Double?) -> String
 }
 ```
 
-The score as every report prints it, overall and per file: one decimal and a percent sign (`85.3%`), or `n/a` when there is no score. `TextReporter`, `HtmlReporter` and `MarkdownReporter` all go through it.
+The score as every report prints it, overall and per file: one decimal and a percent sign (`85.3%`), or `n/a` when there is no score. `TextReporter`, `HtmlReporter` and `MarkdownReporter` all go through it. `tierScoreLines` is one `<label>: <score>` line per entry of `tierScores` — `default tier: 94.1%`, `experimental tier (all operators): 85.3%` — and empty when there is nothing to break down; `TextReporter` prints them as they are and `MarkdownReporter` as a list.
+
+### Reporting/RunnerSummary+Tiers.swift
+
+```swift
+extension RunnerSummary {
+    var tierScores: [(tier: OperatorTier, score: Double?)]
+    func score(upTo tier: OperatorTier) -> Double?
+}
+
+extension OperatorTier {
+    var scoreLabel: String
+}
+```
+
+The score by operator tier. `score(upTo:)` is `score(of:)` over the results whose operator's tier, from `OperatorRegistry.description(named:)`, is at or below the given one; an operator the registry does not know — a result of another version, read back by `ResultMerger` — counts as `experimental`. `tierScores` lists every tier, lowest first, each with its cumulative score, and is empty unless the results span more than one tier: a run of one tier prints and writes exactly what it did before. `scoreLabel` is the text the reports use: `default tier`, `experimental tier (all operators)`. The quality gate does not look at these; it compares `score`.
 
 ### Reporting/RunnerSummary+Cache.swift
 
@@ -246,7 +264,7 @@ Output sections:
 1. `Results by file:` — one line per file (`RunnerSummary.files`): relative path, score (`formattedScore`), and the killed, survived, timeout, unviable and no coverage counts
 2. Undetected mutants list — survived and no coverage: `<file>:<line>:<col>   <operator>   <survived | no coverage>` sorted by location (`RunnerSummary.byLocation`), when there are any
 3. Integrity warnings — kills and timeouts whose code never ran: a heading with the count, the first `integrityWarningsListed` (10) with their reason, then `and N more — see the JSON report` — when there are any
-4. Overall score line
+4. Overall score line, then one line per tier (`RunnerSummary.tierScoreLines`) when the results span more than one tier
 5. Detection line (`RunnerSummary.detectionLine`)
 6. Total killed / survived / timeouts / unviable / noCoverage counts
 7. `RunnerSummary.inconclusiveLine`, when a mutant is inconclusive
@@ -285,7 +303,7 @@ struct JsonReporter: Sendable {
 }
 ```
 
-Writes a Stryker-compatible JSON report to `outputPath`. With an identity, the schema's free-form `config` object (`MutationReportConfig`) carries `toolVersion`, `planSha256` and, for a shard, `shard`, plus `trust` (`MutationReportTrust`) when a mutant is inconclusive or the gate has an inconclusive check; every mutant carries `activated` and `duration` next to `fingerprint`, and `inconclusiveReasons` when it has a reason. `ResultMerger` reads these back, so the `MutationReport*` types are `Codable`, not only `Encodable`. Encodes a `MutationReportPayload` with `JSONEncoder` (pretty-printed, sorted keys). Each file's key is its path relative to `projectRoot` with a leading `/`, computed by a `ProjectRelativePath.Resolver` so that a root reached through a symlink still yields `/Sources/…`; a file outside the root keeps its absolute path. Each file's `source` is read from disk at report time, `""` when it cannot be.
+Writes a Stryker-compatible JSON report to `outputPath`. With an identity, the schema's free-form `config` object (`MutationReportConfig`) carries `toolVersion`, `planSha256` and, for a shard, `shard`, plus `trust` (`MutationReportTrust`) when a mutant is inconclusive or the gate has an inconclusive check, and `scoreByTier` — tier name to `RunnerSummary.score(upTo:)`, `null` for a tier without a testable mutant — when the results span more than one tier; every mutant carries `activated` and `duration` next to `fingerprint`, and `inconclusiveReasons` when it has a reason. `ResultMerger` reads these back, so the `MutationReport*` types are `Codable`, not only `Encodable`. Encodes a `MutationReportPayload` with `JSONEncoder` (pretty-printed, sorted keys). Each file's key is its path relative to `projectRoot` with a leading `/`, computed by a `ProjectRelativePath.Resolver` so that a root reached through a symlink still yields `/Sources/…`; a file outside the root keeps its absolute path. Each file's `source` is read from disk at report time, `""` when it cannot be.
 
 Fixed thresholds: `high = 80`, `low = 60`.
 
@@ -301,7 +319,7 @@ struct HtmlReporter: Sendable {
 }
 ```
 
-Writes a self-contained HTML dashboard to `outputPath`. Shows the overall score, the detection line and the totals, then a per-file score table — killed, survived, timeouts, unviable, no coverage — with `<details>` elements listing each file's survived mutants inline, by line. Score cells are colour-coded: green (100%), yellow (≥ 50%), red (< 50%); a file with no score shows `n/a` with the class `score-none`, which has no colour. Every interpolated value — the file path, the operator, the mutation description and the detection line — goes through `String.htmlEscaped` (`&`, `<`, `>`, `"`, `'`), so a `<` or `&&` mutation keeps the table intact and a string literal cannot inject markup. File paths are relative to `projectRoot`, computed by `ProjectRelativePath`, with no leading `/`.
+Writes a self-contained HTML dashboard to `outputPath`. Shows the overall score, a `tier-table` of the score by tier when the results span more than one tier (`RunnerSummary.tierScores`), the detection line and the totals, then a per-file score table — killed, survived, timeouts, unviable, no coverage — with `<details>` elements listing each file's survived mutants inline, by line. Score cells are colour-coded: green (100%), yellow (≥ 50%), red (< 50%); a file with no score shows `n/a` with the class `score-none`, which has no colour. Every interpolated value — the file path, the operator, the mutation description and the detection line — goes through `String.htmlEscaped` (`&`, `<`, `>`, `"`, `'`), so a `<` or `&&` mutation keeps the table intact and a string literal cannot inject markup. File paths are relative to `projectRoot`, computed by `ProjectRelativePath`, with no leading `/`.
 
 ---
 
@@ -471,7 +489,7 @@ struct MarkdownReporter: Sendable {
 
 Writes a Markdown summary for CI job summaries and merge request notes, under a `## Mutation testing` heading:
 
-1. The score, the detection line (`RunnerSummary.detectionLine`) and the totals; then, when there are any, the inconclusive line (`RunnerSummary.inconclusiveLine`), the integrity warnings as a count, `Activation not measured: N mutants`, and the cache line (`RunnerSummary.cacheLine`)
+1. The score, the tier scores as a list (`RunnerSummary.tierScoreLines`) when the results span more than one tier, the detection line (`RunnerSummary.detectionLine`) and the totals; then, when there are any, the inconclusive line (`RunnerSummary.inconclusiveLine`), the integrity warnings as a count, `Activation not measured: N mutants`, and the cache line (`RunnerSummary.cacheLine`)
 2. The quality gate, when a result is given: passed or failed, its checks, the informational lines (`GateResult.notes`), and a table of its new undetected mutants
 3. `Results by file`, one table row per file as in `TextReporter` — omitted for an empty run
 4. The undetected mutants, sorted by location — the first `listedLimit` (20), with a count of the rest
@@ -634,6 +652,7 @@ struct MutationReportConfig: Sendable, Codable, Equatable {
     let planSha256: String
     let shard: String?
     let trust: MutationReportTrust?
+    let scoreByTier: [String: Double?]?
 }
 
 struct MutationReportTrust: Sendable, Codable, Equatable {
@@ -651,7 +670,7 @@ struct MutationReportTrust: Sendable, Codable, Equatable {
 }
 ```
 
-Root JSON object for the Stryker report format. `schemaVersion` is always `"1"`. `config` is the run's `RunIdentity` — the schema leaves the object free-form — with `toolVersion` from `Version.number` and `shard` as `i/n`; `nil`, and omitted, when the report is written without an identity. `ResultMerger` refuses a report without it. `trust` holds `RunnerSummary.inconclusiveCount` and `inconclusiveReasonCounts`, and `check`, the gate's `.inconclusive` check, when there is one; the initializer returns `nil`, and the key is omitted, when no mutant is inconclusive and the gate has no such check.
+Root JSON object for the Stryker report format. `schemaVersion` is always `"1"`. `config` is the run's `RunIdentity` — the schema leaves the object free-form — with `toolVersion` from `Version.number` and `shard` as `i/n`; `nil`, and omitted, when the report is written without an identity. `ResultMerger` refuses a report without it. `scoreByTier` is `RunnerSummary.tierScores` keyed by tier name, and absent for a run of one tier; `ResultMerger` ignores it and the merge computes its own from the merged results. `trust` holds `RunnerSummary.inconclusiveCount` and `inconclusiveReasonCounts`, and `check`, the gate's `.inconclusive` check, when there is one; the initializer returns `nil`, and the key is omitted, when no mutant is inconclusive and the gate has no such check.
 
 ---
 
