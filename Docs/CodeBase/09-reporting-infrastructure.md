@@ -1239,7 +1239,7 @@ Compiled only where `Darwin` can be imported. The table comes from `sysctl(KERN_
 
 ```swift
 struct LinuxProcessInspector: ProcessInspecting {
-    var root: URL
+    let root: URL
     static func entry(of pid: pid_t, stat: String) -> ProcessEntry?
 }
 ```
