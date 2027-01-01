@@ -63,10 +63,11 @@ before trusting the result.
 ## Linux
 
 The package builds and its whole test suite passes on Linux (Ubuntu 24.04,
-Swift 6.3). Running the tool against a project on Linux is not supported yet:
-`--scheme`, `--destination`, `--workspace`, `--project` and a detected Xcode
-project stop with `Xcode projects are only supported on macOS`, and the
-SwiftPM runner still looks for the macOS product layout.
+Swift 6.3), and a SwiftPM package can be mutation-tested there: the run
+builds the tests with `swift build --build-tests` and tests each mutant with
+`swift test --skip-build`, against the whole suite, reading the result shapes
+Linux prints. `--scheme`, `--destination`, `--workspace`, `--project` and a
+detected Xcode project stop with `Xcode projects are only supported on macOS`.
 
 Everything Apple-only lives in `Sources/SwiftMutationTesting/Platform/` and
 behind `#if canImport(Darwin)` / `#if canImport(IOKit)`: the process table

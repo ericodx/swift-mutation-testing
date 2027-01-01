@@ -115,7 +115,7 @@ Scans stdout/stderr for known failure and crash patterns: the whole verdict for 
 
 | Framework | Pattern |
 |---|---|
-| XCTest | `Test Case '-[…]' failed` |
+| XCTest | `Test Case '-[…]' failed` (macOS), or `Test Case 'Class.test' failed` as Linux prints it, without the module and the `-[…]` wrapper |
 | Swift Testing | `Test <name>` at the start of the line — after indentation and at most one status symbol (`✘`, `✗`, or the one it prints to a terminal) — followed by `recorded an issue` or `failed`; a line a test printed that mentions a failed test further in (`INFO: Test connect() failed, retrying`) names nothing, since it would otherwise stop a passing run and report its mutant killed |
 
 Swift Testing names an individual test either by its display name in quotes — `Test "a check"` — or,
@@ -132,7 +132,7 @@ known issue` is excluded too.
 
 **Crash patterns detected:**
 
-`Fatal error`, `EXC_BAD_INSTRUCTION`
+`Fatal error`, `EXC_BAD_INSTRUCTION`, `Precondition failed`, `*** Program crashed` (`crashMarkers`; the last two are what a Linux process prints for a failed `precondition` and for the Swift backtracer's report of a signal)
 
 `parse(_:)` returns `.killed(by:)` with the name of the first failing test, read line by line. Without one it returns `.crashed` when a crash pattern appears or when the output shows that tests ran — `Test Suite`, `Test run started`, `Testing started`, `** TEST FAILED **`, `Executed`, `◇ Suite`, `Test run with` — and `.unviable` when it shows neither.
 

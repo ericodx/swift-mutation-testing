@@ -356,3 +356,71 @@ struct TestOutputParserTests {
         #expect(TestOutputParser().failingTests(in: output) == ["another check"])
     }
 }
+
+// MARK: - Linux shapes captured from a real run
+
+extension TestOutputParserTests {
+
+    @Test("Given Linux XCTest output with a failing test, when parsed, then returns killed with class.test")
+    func parsesLinuxXCTestFailure() throws {
+        let output = try loadTestFixture("spm_linux_xctest_failure")
+
+        #expect(TestOutputParser().parse(output) == .killed(by: "ProbeXCTests.testAssertionFailure"))
+    }
+
+    @Test("Given Linux Swift Testing output with a failing test, when parsed, then returns killed with its name")
+    func parsesLinuxSwiftTestingFailure() throws {
+        let output = try loadTestFixture("spm_linux_swift_testing_failure")
+
+        #expect(TestOutputParser().parse(output) == .killed(by: "Named failing test"))
+    }
+
+    @Test(
+        "Given Linux XCTest output ending in a precondition failure, when parsed, then it crashed and no test is named"
+    )
+    func parsesLinuxPreconditionAsCrash() throws {
+        let output = try loadTestFixture("spm_linux_xctest_precondition")
+
+        #expect(TestOutputParser().parse(output) == .crashed)
+        #expect(TestOutputParser().failingTests(in: output).isEmpty)
+    }
+
+    @Test("Given Linux XCTest output cut short by a signal, when parsed, then returns crashed")
+    func parsesLinuxSignalExitAsCrash() throws {
+        let output = try loadTestFixture("spm_linux_xctest_signal")
+
+        #expect(TestOutputParser().parse(output) == .crashed)
+    }
+
+    @Test(
+        "Given a Linux crash marker alone, when parsed, then returns crashed",
+        arguments: [
+            "Probe/Probe.swift:6: Precondition failed: expected positive result",
+            "*** Program crashed: System trap at 0x0000ffffad56ec50 ***",
+        ]
+    )
+    func eachLinuxCrashMarkerAloneIsACrash(line: String) {
+        #expect(TestOutputParser().parse(line) == .crashed)
+    }
+
+    @Test(
+        "Given Linux XCTest lines that are not a failure, when parsed, then no test is named",
+        arguments: [
+            "Test Case 'ProbeXCTests.testAdd' started at 2027-01-01 07:44:11.019",
+            "Test Case 'ProbeXCTests.testAdd' passed (0.0 seconds)",
+            "Test Suite 'ProbeXCTests' failed at 2027-01-01 07:44:11.248",
+            "Test Case 'failed' failed (0.0 seconds)",
+            "Test Case 'Probe XCTests.testAdd' failed (0.0 seconds)",
+        ]
+    )
+    func doesNotNameATestForLinuxNonFailureLines(line: String) {
+        #expect(TestOutputParser().failingTests(in: line).isEmpty)
+    }
+
+    @Test("Given Linux XCTest output with a failing test, when the stop rule reads it, then the run stops")
+    func theStopRuleSeesALinuxXCTestFailure() throws {
+        let output = try loadTestFixture("spm_linux_xctest_failure")
+
+        #expect(OutputStopRule.firstTestFailure.matches(output))
+    }
+}

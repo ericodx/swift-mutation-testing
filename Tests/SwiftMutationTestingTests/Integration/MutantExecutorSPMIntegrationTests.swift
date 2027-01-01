@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
 struct MutantExecutorSPMIntegrationTests {
 
     @Test("Given SPM fixture with partial coverage, when executed, then each verdict and its activation match")

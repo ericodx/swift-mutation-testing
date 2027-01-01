@@ -1,0 +1,9 @@
+Test Suite 'Selected tests' started at 2027-01-01 07:44:11.247
+Test Suite 'ProbeXCTests' started at 2027-01-01 07:44:11.248
+Test Case 'ProbeXCTests.testAssertionFailure' started at 2027-01-01 07:44:11.248
+/work/Tests/ProbeXCTests/ProbeXCTests.swift:6: error: ProbeXCTests.testAssertionFailure : XCTAssertEqual failed: ("5") is not equal to ("6") - deliberate
+Test Case 'ProbeXCTests.testAssertionFailure' failed (0.0 seconds)
+Test Suite 'ProbeXCTests' failed at 2027-01-01 07:44:11.248
+	 Executed 1 test, with 1 failure (0 unexpected) in 0.0 (0.0) seconds
+Test Suite 'Selected tests' failed at 2027-01-01 07:44:11.249
+	 Executed 1 test, with 1 failure (0 unexpected) in 0.0 (0.0) seconds

@@ -4,7 +4,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
 struct InterruptedRunIntegrationTests {
     @Test(
         "Given the tool interrupted by SIGINT after its first verdicts, when run again, then nothing reached is lost or rerun"

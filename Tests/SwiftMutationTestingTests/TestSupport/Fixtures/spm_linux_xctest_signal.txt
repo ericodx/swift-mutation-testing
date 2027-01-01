@@ -1,0 +1,3 @@
+Test Suite 'Selected tests' started at 2027-01-01 07:45:47.959
+Test Suite 'ProbeXCTests' started at 2027-01-01 07:45:47.960
+Test Case 'ProbeXCTests.testSegfault' started at 2027-01-01 07:45:47.960
