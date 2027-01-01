@@ -58,16 +58,14 @@ struct MutantExecutor: Sendable {
     }
 
     func execute(_ input: RunnerInput) async throws -> [ExecutionResult] {
-        let reporter: any ProgressReporter =
-            environment.reporter
-            ?? (configuration.reporting.quiet ? SilentProgressReporter() : ConsoleProgressReporter())
+        let reporter = environment.reporter ?? Self.progressReporter(for: configuration.reporting)
 
         let (cacheStore, metadata, testFiles) = try await prepareCacheStore(input: input)
         try await cacheStore.persist()
         try await cacheStore.persistMetadata(metadata)
 
         if let cached = await allCached(mutants: input.mutants, cacheStore: cacheStore) {
-            await reporter.report(.loadedFromCache(mutantCount: cached.count))
+            await reporter.report(.loadedFromCache(results: cached))
             try await cacheStore.persist()
             try await cacheStore.persistMetadata(metadata)
             return cached
@@ -399,6 +397,18 @@ struct MutantExecutor: Sendable {
         guard !killed.isEmpty, !measured.contains(where: { $0.activated == true }) else { return }
 
         throw IntegrityError.activationNeverObserved(killed: killed.count)
+    }
+
+    static func progressReporter(for reporting: RunnerConfiguration.ReportingOptions) -> any ProgressReporter {
+        var reporters: [any ProgressReporter] = reporting.quiet ? [] : [ConsoleProgressReporter()]
+        if reporting.diagnostics == .xcode {
+            reporters.append(DiagnosticsProgressReporter())
+        }
+        switch reporters.count {
+        case 0: return SilentProgressReporter()
+        case 1: return reporters[0]
+        default: return CompositeProgressReporter(reporters: reporters)
+        }
     }
 
     private func allCached(

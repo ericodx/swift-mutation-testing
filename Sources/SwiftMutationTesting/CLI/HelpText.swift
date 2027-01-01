@@ -48,6 +48,8 @@ enum HelpText {
           --keep-logs <directory>       Write each mutant's captured test output to <directory>
           --quiet                       Suppress progress output
           --timing                      Print how the run's time splits between its phases
+          --diagnostics <style>         Print one warning per undetected mutant as its verdict arrives, in a
+                                        style an editor reads as an issue: xcode
           --sources-path <path>         Root directory to discover Swift source files (default: project path)
           --exclude <pattern>           Leave out files matching a glob (**/Generated/**) or containing a
                                         path fragment (/Generated/) (repeatable)

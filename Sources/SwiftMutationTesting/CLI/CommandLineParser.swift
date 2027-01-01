@@ -256,6 +256,9 @@ struct CommandLineParser: Sendable {
         case "--timing":
             values.reporting.timing = true
 
+        case "--diagnostics":
+            values.reporting.diagnostics = try nextValue(for: flag, at: &index, in: arguments)
+
         default:
             return false
         }

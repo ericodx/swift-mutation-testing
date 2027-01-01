@@ -44,6 +44,7 @@ struct RunnerConfiguration: Sendable {
         var keepLogsPath: String?
         var quiet: Bool
         var timing: Bool = false
+        var diagnostics: DiagnosticsStyle?
     }
 
     struct FilterOptions: Sendable {

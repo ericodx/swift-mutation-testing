@@ -208,14 +208,15 @@ struct ConsoleProgressReporterTests {
         #expect(output.contains("Beta.swift:2"))
     }
 
-    @Test("Given loadedFromCache event, when reported, then output contains mutant count")
+    @Test("Given loadedFromCache event, when reported, then output contains the number of verdicts")
     func loadedFromCachePrintsMutantCount() async {
+        let results = (0 ..< 42).map { makeExecutionResult(id: "m\($0)", status: .survived) }
+
         let output = await captureOutput {
-            await reporter.report(.loadedFromCache(mutantCount: 42))
+            await reporter.report(.loadedFromCache(results: results))
         }
 
-        #expect(output.contains("42"))
-        #expect(output.contains("cache"))
+        #expect(output == "  ✓ Loaded 42 mutants from cache\n")
     }
 
     @Test("Given buildStarted event, when reported, then output contains building message")

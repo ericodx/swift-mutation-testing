@@ -1,6 +1,6 @@
 enum RunnerEvent: Sendable {
     case discoveryFinished(mutantCount: Int, schematizableCount: Int, incompatibleCount: Int, duration: Double)
-    case loadedFromCache(mutantCount: Int)
+    case loadedFromCache(results: [ExecutionResult])
 
     case schemaBatchStarted(index: Int, count: Int, limit: Int)
     case buildStarted

@@ -314,6 +314,7 @@ The file is read line by line, not by a full YAML parser:
 | `markdown-output` | String | — | Path for a Markdown summary, for CI job summaries |
 | `keep-logs` | String | — | Directory for per-mutant test output logs, for `baseline.log` when the unmutated project does not build or its suite fails, and for `timing.json` |
 | `timing` | Boolean | `false` | Print how the run's time splits between its phases after the summary. See [Time by phase](#time-by-phase) |
+| `diagnostics` | String | — | `xcode`: print one Xcode-readable warning per undetected mutant as its verdict arrives. See [Xcode diagnostics](#xcode-diagnostics---diagnostics-xcode) |
 | `sources-path` | String | project root | Directory for Swift source file discovery, or a single `.swift` file to mutate alone |
 | `exclude` | List | `[]` | Files to skip: globs, or fragments of the path. See [Excluding files](#excluding-files). `exclude-patterns` is read as the same key |
 | `include` | List | `[]` | Mutate only the files a pattern matches; the exclusions still apply. See [Including files](#including-files) |
@@ -466,6 +467,7 @@ swift-mutation-testing [project-path] [options]
 | `--disable-mutator <id>` | Leave this operator out of the tier's set (repeatable) |
 | `--quiet` | Suppress progress output |
 | `--timing` | Print how the run's time splits between its phases, after the summary. See [Time by phase](#time-by-phase) |
+| `--diagnostics <style>` | Print one warning per undetected mutant as its verdict arrives, in a style an editor reads as an issue; only `xcode` exists. See [Xcode diagnostics](#xcode-diagnostics---diagnostics-xcode) |
 | `--min-score <0-100>` | Fail the run (exit code 2) when the score is below this |
 | `--baseline <path>` | Baseline to compare with, relative to the project |
 | `--max-score-drop <points>` | Fail when the score is more than this many points below the baseline's |
@@ -853,7 +855,30 @@ A mutant killed by a crash counts as killed. Unviable mutants are excluded from 
 
 ### Quiet mode (`--quiet`)
 
-Suppresses all progress output. At the end the text summary, the `--timing` table when asked for, the lines naming each report written (`  ✓ JSON report: mutation-report.json`), the quality gate and the `  ✓ Baseline: <path>` line of `--write-baseline` are still printed, in that order.
+Suppresses all progress output. At the end the text summary, the `--timing` table when asked for, the lines naming each report written (`  ✓ JSON report: mutation-report.json`), the quality gate and the `  ✓ Baseline: <path>` line of `--write-baseline` are still printed, in that order. The lines of [`--diagnostics`](#xcode-diagnostics---diagnostics-xcode) are not progress and are printed all the same.
+
+### Xcode diagnostics (`--diagnostics xcode`)
+
+Xcode turns a line of the form `path:line:column: warning: message` printed by a Run Script phase into a clickable issue. `--diagnostics xcode` (or `diagnostics: xcode` in the file) prints one such line for each undetected mutant the moment its verdict is known, so a run started from a build phase fills the issue navigator while it goes, and a click opens the file and line of the mutant:
+
+```
+/Users/me/App/Sources/Calculator.swift:4:43: warning: Mutant survived [RelationalOperatorReplacement]: > → >=
+/Users/me/App/Sources/Logic.swift:2:46: warning: Mutant not covered by any test [RelationalOperatorReplacement]: == → !=
+```
+
+- A survivor is `Mutant survived`, a mutant no test reaches is `Mutant not covered by any test`; killed, timed-out, crashed and unviable mutants print nothing. The operator is in brackets and the change is the mutant's description.
+- The path is the project's own file, never the sandbox copy.
+- Verdicts taken from the cache print the same lines, so a run that has nothing to build still lists its survivors.
+- The lines go to standard output, between the progress lines, and `--quiet` keeps them. A message never holds a line break nor an `error:`, `warning:` or `note:` keyword, which Xcode would read as another diagnostic.
+- Nothing else changes: the summary, the reports, the gate and the exit code are those of the same run without the option; a failing gate still exits with `2`, and Xcode then shows the build as failed.
+
+In a Run Script phase of an aggregate target, name the binary by its full path, since the phase's `PATH` has no Homebrew, and turn off *User Script Sandboxing* (`ENABLE_USER_SCRIPT_SANDBOXING`) on that target, or the phase cannot write the sandboxes and the cache:
+
+```sh
+/opt/homebrew/bin/swift-mutation-testing "$SRCROOT" --scheme App --destination "platform=macOS" --diagnostics xcode --quiet
+```
+
+The build settings a script phase exports as environment variables (`SDKROOT`, `BUILD_DIR`, `TOOLCHAINS`, …) are inherited by the `xcodebuild` the run starts, and do not change its verdicts: a run under the full environment of a phase gives the same results as one from a terminal. Other styles may follow; only `xcode` exists today.
 
 ### JSON report (`--output`)
 

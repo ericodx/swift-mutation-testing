@@ -18,6 +18,7 @@ func makeRunnerConfiguration(
     keepLogsPath: String? = nil,
     quiet: Bool = true,
     timing: Bool = false,
+    diagnostics: DiagnosticsStyle? = nil,
     excludePatterns: [String] = [],
     includePatterns: [String] = [],
     excludeCalls: [String] = [],
@@ -41,7 +42,8 @@ func makeRunnerConfiguration(
             ].compactMapValues { $0 },
             keepLogsPath: keepLogsPath,
             quiet: quiet,
-            timing: timing
+            timing: timing,
+            diagnostics: diagnostics
         ),
         filter: .init(
             excludePatterns: excludePatterns, includePatterns: includePatterns, excludeCalls: excludeCalls,

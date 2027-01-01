@@ -9,8 +9,8 @@ actor ConsoleProgressReporter: ProgressReporter {
             let dur = String(format: "%.1f", duration)
             StandardOutput.write("  ✓ Discovery: \(mutantCount) mutants (\(schema)\(extra)) in \(dur)s")
 
-        case .loadedFromCache(let mutantCount):
-            StandardOutput.write("  ✓ Loaded \(mutantCount) mutants from cache")
+        case .loadedFromCache(let results):
+            StandardOutput.write("  ✓ Loaded \(results.count) mutants from cache")
 
         case .schemaBatchStarted(let index, let count, let limit):
             StandardOutput.write("")

@@ -12,7 +12,7 @@ protocol ProgressReporter: Sendable {
 }
 ```
 
-Adopted by `ConsoleProgressReporter` and `SilentProgressReporter`. The async requirement allows actor-isolated implementations without `nonisolated` boilerplate.
+Adopted by `ConsoleProgressReporter`, `SilentProgressReporter`, `DiagnosticsProgressReporter` and `CompositeProgressReporter`. The async requirement allows actor-isolated implementations without `nonisolated` boilerplate.
 
 ---
 
@@ -31,7 +31,7 @@ Serialises progress output to stdout. Each `RunnerEvent` case maps to one or two
 | Event | Output |
 |---|---|
 | `.discoveryFinished` | `✓ Discovery: N mutants (M schematizable[, K incompatible]) in X.Xs` |
-| `.loadedFromCache` | `✓ Loaded N mutants from cache` |
+| `.loadedFromCache` | `✓ Loaded N mutants from cache`, N the number of results |
 | `.schemaBatchStarted` | blank line + `Schema batch I of N (at most K mutants per function):` |
 | `.buildStarted` | blank line + `Building for testing...` |
 | `.buildFinished` | `✓ Built in X.Xs` |
@@ -52,7 +52,46 @@ struct SilentProgressReporter: Sendable, ProgressReporter {
 }
 ```
 
-No-op reporter. Used when `--quiet` is active.
+No-op reporter. Used when `--quiet` is active and no diagnostics style is set.
+
+---
+
+## Reporting/DiagnosticsProgressReporter.swift
+
+```swift
+struct DiagnosticsProgressReporter: Sendable, ProgressReporter {
+    func report(_ event: RunnerEvent) async
+    static func line(for descriptor: MutantDescriptor, status: ExecutionStatus) -> String?
+}
+```
+
+The reporter behind `--diagnostics xcode`. On `.mutantFinished`, and for each result of `.loadedFromCache`, it writes `line(for:status:)` to `StandardOutput` when there is one: `<filePath>:<line>:<column>: warning: Mutant survived [<operator>]: <description>` for `.survived`, `Mutant not covered by any test` for `.noCoverage`, and nothing for the killed, crashed, timed-out and unviable. `filePath` is the project's file (the descriptor never points into a sandbox). The description is folded onto one line and loses the colon of `error:`, `warning:` and `note:`, so Xcode reads exactly one diagnostic per line. Every other event is ignored, and `--quiet` does not silence it: it is built next to, or instead of, the console reporter.
+
+---
+
+## Reporting/CompositeProgressReporter.swift
+
+```swift
+struct CompositeProgressReporter: Sendable, ProgressReporter {
+    let reporters: [any ProgressReporter]
+    func report(_ event: RunnerEvent) async
+}
+```
+
+Hands every event to each reporter in order. `MutantExecutor.progressReporter(for:)` uses it when the console and the diagnostics reporters are both wanted.
+
+---
+
+## Reporting/DiagnosticsStyle.swift
+
+```swift
+enum DiagnosticsStyle: String, Sendable, CaseIterable {
+    case xcode
+    static let usage: String
+}
+```
+
+The styles `--diagnostics` accepts; `usage` is the `UsageError` message for any other value. Only `xcode` exists.
 
 ---
 
@@ -61,7 +100,7 @@ No-op reporter. Used when `--quiet` is active.
 ```swift
 enum RunnerEvent: Sendable {
     case discoveryFinished(mutantCount: Int, schematizableCount: Int, incompatibleCount: Int, duration: Double)
-    case loadedFromCache(mutantCount: Int)
+    case loadedFromCache(results: [ExecutionResult])
     case schemaBatchStarted(index: Int, count: Int, limit: Int)
     case buildStarted
     case buildFinished(duration: Double)
@@ -75,7 +114,7 @@ enum RunnerEvent: Sendable {
 }
 ```
 
-Lifecycle events emitted by `MutantExecutor` and its stages to the `ProgressReporter`.
+Lifecycle events emitted by `MutantExecutor` and its stages to the `ProgressReporter`. `.loadedFromCache` carries the cached verdicts themselves, not only their count, so a reporter that prints per-mutant lines can do so for a run that builds nothing.
 
 ---
 

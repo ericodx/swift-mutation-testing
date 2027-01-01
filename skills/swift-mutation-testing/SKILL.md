@@ -51,6 +51,7 @@ Narrowing the scope:
 | Keep `RemoveSideEffects` off logging and metrics calls | `--exclude-call log --exclude-call Analytics.track`, or `exclude-calls:` in the config file; a plain name matches the call on any receiver, a dotted one the callee that ends with it |
 | A few operators | `--operator RelationalOperatorReplacement --operator NegateConditional` |
 | Every operator, including the experimental ones | `--operator-tier experimental`; the default tier is `default` — `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` — see `Docs/OPERATORS.md` |
+| Survivors as issues inside Xcode | `--diagnostics xcode` prints `path:line:column: warning: Mutant survived […]` per undetected mutant as it finishes; from a Run Script phase of an aggregate target (full path to the binary, User Script Sandboxing off), Xcode lists them in the issue navigator. `--quiet` keeps these lines |
 | Which operators exist, in which tier, and what each one does | `swift-mutation-testing operators` lists them; `swift-mutation-testing operators <identifier>` describes one. Reads nothing from the project |
 | One test target | `--target MyPackageTests` |
 
