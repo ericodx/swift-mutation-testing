@@ -321,7 +321,8 @@ enum DeveloperToolchain {
     }
 
     static var frameworksPath: String {
-        "\(developerPath)/Platforms/MacOSX.platform/Developer/Library/Frameworks"
+        let library = "\(developerPath)/Platforms/MacOSX.platform/Developer/Library"
+        return "\(library)/Frameworks:\(library)/PrivateFrameworks"
     }
 
     static var librariesPath: String {
