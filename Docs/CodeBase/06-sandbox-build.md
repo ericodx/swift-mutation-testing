@@ -348,7 +348,7 @@ Passes the resolved container as `-workspace <path>` or `-project <path>`, relat
 
 Nor is the first `.xctestrun`. A scheme with test plans gets one `.xctestrun` per plan from `build-for-testing` (`<Scheme>_<Plan>_<platform>.xctestrun`, with a `TestPlan` block naming the plan and whether it is the scheme's default), and a kept sandbox may hold files of earlier builds. `xctestrun(in:testPlan:)` reads every one, sorted by name, and takes the one whose plan `-testPlan` names among the arguments (`ToolRequests.testPlan(in:)`), else the only one, else the one marked default; several with no single default end the run with `BuildError.severalXctestruns(names:)`, whose message lists them and says to pass `-testPlan`.
 
-**SPM path (`buildSPM`):** Runs `swift build --build-tests --disable-index-store` in the sandbox directory, through `run` like the Xcode build. Returns a `BuildArtifact` whose `derivedDataPath` is `<sandbox>/.build`, with no `.xctestrun` and no plist.
+**SPM path (`buildSPM`):** Runs `swift build --build-tests` (with `--disable-index-store` on macOS) in the sandbox directory, through `run` like the Xcode build. Returns a `BuildArtifact` whose `derivedDataPath` is `<sandbox>/.build`, with no `.xctestrun` and no plist.
 
 On both paths the timeout exit code (`SPMResultParser.timedOutExitCode`) becomes `BuildError.timedOut(seconds:output:)` and any other non-zero exit `BuildError.compilationFailed(output:)`, each carrying the build output.
 
@@ -383,7 +383,7 @@ Every `swift` and `xcodebuild` invocation a run builds and tests a sandbox with,
 
 | Method | Invocation | Used by |
 |---|---|---|
-| `swiftBuildTests` | `swift build --build-tests --disable-index-store` | `BuildStage.buildSPM`, `IncompatibleMutantExecutor` (warm and per-mutant SPM builds) |
+| `swiftBuildTests` | `swift build --build-tests`, plus `--disable-index-store` on macOS (`noSPMIndexStore`) | `BuildStage.buildSPM`, `IncompatibleMutantExecutor` (warm and per-mutant SPM builds) |
 | `swiftTest` | `swift test --skip-build [--filter <filter>]` | `TestExecutionStage` (SPM without bundles), `IncompatibleMutantExecutor` (SPM tests), `BaselineProbe` |
 | `buildForTesting` | `xcodebuild build-for-testing -scheme -destination -derivedDataPath -skipPackagePluginValidation -skipMacroValidation COMPILER_INDEX_STORE_ENABLE=NO`, then the given arguments — `BuildOptions.xcodeArguments`, the container's and the user's `--xcodebuild-arg` ones, so a user's repeated setting wins (`xcodebuild` takes the last) | `BuildStage.build` (the schematized build, `FallbackExecutor`'s, `UnmutatedBuildCheck`'s and `UnmutatedSuiteCheck`'s), `IncompatibleMutantExecutor` (the Xcode workers' warm builds, each mutant's incremental build, and a reproduction's cold ones) |
 | `xcodebuild` | `xcodebuild` with the given arguments | `TestExecutionStage` (`test-without-building`), `IncompatibleMutantExecutor.testXcode` |
@@ -391,7 +391,7 @@ Every `swift` and `xcodebuild` invocation a run builds and tests a sandbox with,
 | `testPlan(in:)` | the value after `-testPlan` in the given arguments, if any | `BuildStage.build`, to choose that plan's `.xctestrun` |
 | `withoutTestPlan` | the given arguments minus `-testPlan` and its value | `TestExecutionStage` (`test-without-building -xctestrun`, which `xcodebuild` refuses with `-testPlan`; the builds and `IncompatibleMutantExecutor.testXcode` keep it, since they pass `-scheme`) |
 | `skipPackageValidation` | `-skipPackagePluginValidation -skipMacroValidation` | appended to every `build-for-testing`: a package's build tool plugins (SwiftLint's, `swift-openapi-generator`'s) and macros need a trust prompt that a headless build cannot answer, so without them every build of such a project fails at `Validate plug-in` |
-| `noIndexStore` | `COMPILER_INDEX_STORE_ENABLE=NO` | appended to every `build-for-testing` after `skipPackageValidation` and before the given arguments, so a user's own `COMPILER_INDEX_STORE_ENABLE` wins; `swiftBuildTests` passes `--disable-index-store` for the same reason: nothing reads a sandbox's index store, and skipping it took 1.1 s off a 15 s cold build of swift-cpd |
+| `noIndexStore` | `COMPILER_INDEX_STORE_ENABLE=NO` | appended to every `build-for-testing` after `skipPackageValidation` and before the given arguments, so a user's own `COMPILER_INDEX_STORE_ENABLE` wins; `swiftBuildTests` passes `--disable-index-store` on macOS for the same reason: nothing reads a sandbox's index store, and skipping it took 1.1 s off a 15 s cold build of swift-cpd. On Linux the flag is left out (`noSPMIndexStore` is empty there), because SwiftPM's test discovery reads the index store and fails without it |
 | `noTestDiagnostics` | `-collect-test-diagnostics never` | appended to every `test-without-building`, in `TestExecutionStage` and `IncompatibleMutantExecutor.testXcode`; see [Execution](07-execution.md#executionincompatiblemutantexecutorxcodeswift) for why |
 
 Before, each caller built its own `ProcessRequest`, and the incompatible Xcode path put its derived data in `.derived-data` while the schematized build used `.xmr-derived-data`; there is now one directory.
