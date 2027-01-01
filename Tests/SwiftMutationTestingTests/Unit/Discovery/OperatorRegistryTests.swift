@@ -9,15 +9,12 @@ struct OperatorRegistryTests {
         #expect(OperatorRegistry.operatorNames(upTo: .experimental) == OperatorRegistry.allOperatorNames)
     }
 
-    @Test("Given the tiers of the record campaign, when each is listed, then it holds the operators assigned to it")
+    @Test("Given the tiers of the campaigns, when each is listed, then it holds the operators assigned to it")
     func theTiersAreTheCampaignsAssignments() {
         #expect(
-            OperatorRegistry.operatorNames(upTo: .conservative) == [
+            OperatorRegistry.operatorNames(upTo: .standard) == [
                 "LogicalOperatorReplacement", "NegateConditional", "SwapTernary",
             ]
-        )
-        #expect(
-            OperatorRegistry.operatorNames(upTo: .standard) == OperatorRegistry.operatorNames(upTo: .conservative)
         )
         #expect(OperatorRegistry.operatorNames(upTo: .experimental).count == 11)
         #expect(
@@ -27,14 +24,13 @@ struct OperatorRegistryTests {
         )
     }
 
-    @Test("Given each tier, when its operators are listed, then the lower tier's set is inside the higher one's")
-    func lowerTiersAreInsideHigherOnes() {
-        let conservative = OperatorRegistry.operatorNames(upTo: .conservative)
+    @Test("Given the two tiers, when their operators are listed, then the default set is inside the experimental one")
+    func theDefaultTierIsInsideTheExperimentalOne() {
         let standard = OperatorRegistry.operatorNames(upTo: .standard)
         let experimental = OperatorRegistry.operatorNames(upTo: .experimental)
 
-        #expect(conservative.allSatisfy { standard.contains($0) })
         #expect(standard.allSatisfy { experimental.contains($0) })
+        #expect(standard.count < experimental.count)
     }
 
     @Test("Given every registered operator, when its SARIF rule is made, then the operator's own texts describe it")
@@ -68,9 +64,9 @@ struct OperatorRegistryTests {
             let tier = try #require(OperatorRegistry.description(named: name)?.tier)
 
             #expect(OperatorRegistry.operatorNames(upTo: tier).contains(name))
-            #expect(tier == .conservative || !OperatorRegistry.operatorNames(upTo: .conservative).contains(name))
+            #expect(tier == .standard || !OperatorRegistry.operatorNames(upTo: .standard).contains(name))
         }
-        #expect(OperatorRegistry.description(named: "SwapTernary")?.tier == .conservative)
+        #expect(OperatorRegistry.description(named: "SwapTernary")?.tier == .standard)
         #expect(OperatorRegistry.description(named: "RemoveSideEffects")?.tier == .experimental)
         #expect(OperatorRegistry.description(named: "SwapRangeOperator")?.tier == .experimental)
         #expect(OperatorRegistry.description(named: "RemoveVoidFunctionBody")?.tier == .experimental)

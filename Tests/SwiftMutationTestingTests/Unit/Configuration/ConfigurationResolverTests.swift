@@ -456,10 +456,10 @@ struct ConfigurationResolverTests {
     func operatorTierFromFile() throws {
         let result = try resolver.resolve(
             cliArguments: ParsedArguments(build: .init(scheme: "App", destination: "d")),
-            fileValues: ["operator-tier": "conservative"]
+            fileValues: ["operator-tier": "experimental"]
         )
 
-        #expect(result.filter.operators == OperatorRegistry.operatorNames(upTo: .conservative))
+        #expect(result.filter.operators == OperatorRegistry.operatorNames(upTo: .experimental))
     }
 
     @Test("Given --operator-tier via CLI and operator-tier in file, when resolved, then the CLI tier wins")
@@ -469,13 +469,13 @@ struct ConfigurationResolverTests {
                 build: .init(scheme: "App", destination: "d"),
                 filter: .init(operatorTier: "experimental")
             ),
-            fileValues: ["operator-tier": "conservative"]
+            fileValues: ["operator-tier": "default"]
         )
 
         #expect(result.filter.operators == OperatorRegistry.operatorNames(upTo: .experimental))
     }
 
-    @Test("Given a tier that does not exist, when resolved, then throws UsageError naming the three tiers")
+    @Test("Given a tier that does not exist, when resolved, then throws UsageError naming the two tiers")
     func anUnknownOperatorTierIsAUsageError() throws {
         let error = #expect(throws: UsageError.self) {
             try resolver.resolve(
@@ -484,7 +484,7 @@ struct ConfigurationResolverTests {
             )
         }
 
-        #expect(error?.message == "--operator-tier must be 'conservative', 'default' or 'experimental'")
+        #expect(error?.message == "--operator-tier must be 'default' or 'experimental'")
     }
 
     @Test("Given --operator and --operator-tier, when resolved, then the explicit list runs, whatever its tier")
@@ -492,7 +492,7 @@ struct ConfigurationResolverTests {
         let result = try resolver.resolve(
             cliArguments: ParsedArguments(
                 build: .init(scheme: "App", destination: "d"),
-                filter: .init(operators: ["RemoveSideEffects"], operatorTier: "conservative")
+                filter: .init(operators: ["RemoveSideEffects"], operatorTier: "default")
             ),
             fileValues: [:]
         )
@@ -734,7 +734,7 @@ struct ConfigurationResolverTests {
     }
 }
 
-private struct IsolatedResolver {
+struct IsolatedResolver {
     static let emptyRoot: String = {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("swift-mutation-testing-empty-root")
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
