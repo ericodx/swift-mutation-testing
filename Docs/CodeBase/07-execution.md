@@ -727,6 +727,8 @@ enum DeveloperToolchain {
 
     static var testingHelperPath: String { get }
     static var frameworksPath: String { get }
+    static var privateFrameworksPath: String { get }
+    static var frameworkSearchPath: String { get }
     static var librariesPath: String { get }
 }
 ```

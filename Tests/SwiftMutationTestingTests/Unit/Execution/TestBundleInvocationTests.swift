@@ -116,7 +116,7 @@ struct TestBundleInvocationTests {
         #expect(
             request.arguments == [
                 "/usr/bin/env",
-                "DYLD_FRAMEWORK_PATH=\(DeveloperToolchain.frameworksPath)",
+                "DYLD_FRAMEWORK_PATH=\(DeveloperToolchain.frameworkSearchPath)",
                 "DYLD_LIBRARY_PATH=\(DeveloperToolchain.librariesPath)",
                 plain.executableURL.path,
             ] + plain.arguments
@@ -236,6 +236,7 @@ struct TestBundleInvocationTests {
         #expect(!DeveloperToolchain.developerPath.isEmpty)
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.testingHelperPath))
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.frameworksPath))
+        #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.privateFrameworksPath))
         #expect(FileManager.default.fileExists(atPath: DeveloperToolchain.librariesPath))
     }
 
