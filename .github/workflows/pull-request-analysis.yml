@@ -47,18 +47,29 @@ jobs:
         run: |
           swift test --no-parallel > test.log 2>&1 &
           pid=$!
-          for _ in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 10; done
-          if kill -0 "$pid" 2>/dev/null; then
+          post() {
             {
-              echo '## Test run stalled after 20 minutes'
+              echo "## Test run heartbeat $(date -u +%H:%M:%S) ($1)"
               echo '```'
-              ps -axo pid,ppid,stat,etime,command | grep -v grep | grep -iE "swift|xctest|sleep|python|flock|marker|sh -c" || true
+              uptime
+              vm_stat | head -6
+              sysctl vm.swapusage
+              ps -axo pid,ppid,stat,%cpu,%mem,etime,command | grep -v grep | grep -iE "swift|xctest|sleep|python|flock|marker|sh -c" | cut -c1-300 || true
               echo '```'
               echo '```'
-              tail -150 test.log
+              tail -60 test.log | cut -c1-300
               echo '```'
-            } > stall.md
-            gh pr comment "$PR_NUMBER" --body-file stall.md || true
+            } > beat.md
+            gh pr comment "$PR_NUMBER" --body-file beat.md || true
+          }
+          elapsed=0
+          while kill -0 "$pid" 2>/dev/null && [ "$elapsed" -lt 1320 ]; do
+            sleep 10
+            elapsed=$((elapsed + 10))
+            if [ $((elapsed % 180)) -eq 0 ]; then post "${elapsed}s"; fi
+          done
+          if kill -0 "$pid" 2>/dev/null; then
+            post stalled
             pkill -9 -P "$pid" || true
             kill -9 "$pid" || true
             exit 1
