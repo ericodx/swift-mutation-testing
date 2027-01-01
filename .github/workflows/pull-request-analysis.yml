@@ -52,12 +52,16 @@ jobs:
               echo "## Test run heartbeat $(date -u +%H:%M:%S) ($1)"
               echo '```'
               uptime
-              vm_stat | head -6
-              sysctl vm.swapusage
-              ps -axo pid,ppid,stat,%cpu,%mem,etime,command | grep -v grep | grep -iE "swift|xctest|sleep|python|flock|marker|sh -c" | cut -c1-300 || true
+              df -h / | tail -1
+              vm_stat | sed -n '2,4p'
+              echo "processes: $(ps -ax | wc -l)"
+              ps -axo pid,ppid,pgid,stat,%cpu,%mem,etime,command | grep -v grep | grep -iE "Runner\.|bash|swift|xctest|xcodebuild|sleep|python|flock|marker|sh -c" | cut -c1-240 || true
               echo '```'
               echo '```'
-              tail -60 test.log | cut -c1-300
+              ls -d /private/var/folders/*/*/T/swift-mutation-testing/* 2>/dev/null | head -20 || true
+              echo '```'
+              echo '```'
+              tail -25 test.log | cut -c1-240
               echo '```'
             } > beat.md
             gh pr comment "$PR_NUMBER" --body-file beat.md || true
@@ -66,7 +70,7 @@ jobs:
           while kill -0 "$pid" 2>/dev/null && [ "$elapsed" -lt 1320 ]; do
             sleep 10
             elapsed=$((elapsed + 10))
-            if [ $((elapsed % 180)) -eq 0 ]; then post "${elapsed}s"; fi
+            if [ "$elapsed" -ge 600 ] && [ $((elapsed % 60)) -eq 0 ]; then post "${elapsed}s"; fi
           done
           if kill -0 "$pid" 2>/dev/null; then
             post stalled
