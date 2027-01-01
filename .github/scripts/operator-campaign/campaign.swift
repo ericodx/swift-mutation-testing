@@ -163,7 +163,7 @@ struct Reviews {
 // MARK: - Tiers
 
 enum Tier: String {
-    case conservative, `default`, experimental
+    case `default`, experimental
 
     static func assign(
         medianKillRate: Double?, unviable: Double?, equivalent: Double?, qualifiedProjects: Int
@@ -171,11 +171,9 @@ enum Tier: String {
         guard qualifiedProjects >= 3, let medianKillRate, let unviable else {
             return "experimental (insufficient data)"
         }
-        if medianKillRate < 40 || unviable > 15 { return "experimental" }
+        if medianKillRate < 70 || unviable > 5 { return "experimental" }
         guard let equivalent else { return "pending review" }
-        if medianKillRate >= 70, unviable <= 5, equivalent <= 10 { return "conservative" }
-        if equivalent <= 25 { return "default" }
-        return "experimental"
+        return equivalent <= 10 ? "default" : "experimental"
     }
 }
 

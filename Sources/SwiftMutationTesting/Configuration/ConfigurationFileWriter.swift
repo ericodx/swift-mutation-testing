@@ -194,7 +194,7 @@ struct ConfigurationFileWriter: Sendable {
     private func mutatorsSection() -> [String] {
         var lines = [
             "",
-            "# Operators up to this tier run: conservative, default or experimental.",
+            "# Operators up to this tier run: default or experimental.",
             "# See https://github.com/ericodx/swift-mutation-testing/blob/main/Docs/OPERATORS.md",
             "# operator-tier: default",
             "",
