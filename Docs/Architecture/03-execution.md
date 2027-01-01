@@ -341,7 +341,7 @@ Every verdict, whichever path reached it, goes through `ResultRecorder.record(..
 
 ### Progress Reporting
 
-`ConsoleProgressReporter` (actor) streams discovery, build, worker and per-mutant events (`RunnerEvent`) to stdout during execution. `SilentProgressReporter` is a no-op substitute used when `--quiet` is active.
+`ConsoleProgressReporter` (actor) streams discovery, build, worker and per-mutant events (`RunnerEvent`) to stdout during execution. `SilentProgressReporter` is a no-op substitute used when `--quiet` is active. `DiagnosticsProgressReporter` prints one `path:line:column: warning: …` line per undetected mutant as its verdict arrives, for `--diagnostics xcode`; when both are wanted, `CompositeProgressReporter` hands every event to each in turn (`MutantExecutor.progressReporter(for:)`).
 
 ### Final Reports
 
