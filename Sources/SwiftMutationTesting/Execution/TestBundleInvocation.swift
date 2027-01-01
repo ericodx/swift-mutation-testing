@@ -268,7 +268,7 @@ struct TestBundleInvocation: Sendable {
             executable = URL(fileURLWithPath: DeveloperToolchain.testingHelperPath)
             arguments = ["--test-bundle-path", bundleBinaryURL.path, bundleBinaryURL.path] + library
             loader = [
-                ("DYLD_FRAMEWORK_PATH", DeveloperToolchain.frameworksPath),
+                ("DYLD_FRAMEWORK_PATH", DeveloperToolchain.frameworkSearchPath),
                 ("DYLD_LIBRARY_PATH", DeveloperToolchain.librariesPath),
             ]
         case .executable:
@@ -321,8 +321,15 @@ enum DeveloperToolchain {
     }
 
     static var frameworksPath: String {
-        let library = "\(developerPath)/Platforms/MacOSX.platform/Developer/Library"
-        return "\(library)/Frameworks:\(library)/PrivateFrameworks"
+        "\(developerPath)/Platforms/MacOSX.platform/Developer/Library/Frameworks"
+    }
+
+    static var privateFrameworksPath: String {
+        "\(developerPath)/Platforms/MacOSX.platform/Developer/Library/PrivateFrameworks"
+    }
+
+    static var frameworkSearchPath: String {
+        "\(frameworksPath):\(privateFrameworksPath)"
     }
 
     static var librariesPath: String {
