@@ -115,7 +115,7 @@ Scans stdout/stderr for known failure and crash patterns: the whole verdict for 
 
 | Framework | Pattern |
 |---|---|
-| XCTest | `Test Case '-[…]' failed` (macOS), or `Test Case 'Class.test' failed` as Linux prints it, without the module and the `-[…]` wrapper |
+| XCTest | `Test Case '-[…]' failed` (macOS), or `Test Case 'Class.test' failed` as Linux prints it, without the module and the `-[…]` wrapper; the SPM path then gives that name its module back from the product's test listing (`TestExecutionContext.qualified`), so the result and the cache hold `Module.Class.test` on both platforms |
 | Swift Testing | `Test <name>` at the start of the line — after indentation and at most one status symbol (`✘`, `✗`, or the one it prints to a terminal) — followed by `recorded an issue` or `failed`; a line a test printed that mentions a failed test further in (`INFO: Test connect() failed, retrying`) names nothing, since it would otherwise stop a passing run and report its mutant killed |
 
 Swift Testing names an individual test either by its display name in quotes — `Test "a check"` — or,

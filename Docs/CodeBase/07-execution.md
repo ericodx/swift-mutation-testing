@@ -258,12 +258,15 @@ struct BaselineProbe: Sendable {
     func probeTestBundles(
         in sandbox: Sandbox, collectingCoverage: Bool = false, reaching: [TestReference]? = nil
     ) async throws -> Probed
+    func bundles(for urls: [URL], in sandbox: Sandbox) async throws -> [TestBundle]
 
     func requirePassing(_ outcome: TestRunOutcome, output: String) throws
 }
 ```
 
 Runs the unmutated suite on the SPM path before any mutant: each test bundle with each testing library, or `swift test --skip-build` (`ToolRequests.swiftTest`) when the build left no bundle. Each request goes through `--test-launcher` when one is configured (`TestBundleInvocation.launcher`). A library that reports no tests is dropped from the bundle; one that has tests must pass them, or the run ends with a `BaselineError` (the output goes to the logs directory when `--keep-logs` is set). Returns the probed bundles and the filter `TestTargetSelection` settled on; when no bundle reported any test, every bundle is kept with both libraries. With `collectingCoverage` every request is built with a `coverageDirectory` (the temporary directory) — its output captured in the file the coverage variable names, Swift Testing serialized with its event stream on stderr — and each passing output is parsed by `CoverageOutputParser` and merged into `Probed.coverage`, with the per-test seconds it measured (unless `--timeout-factor 0` or a reproduction) kept in `Probed.baselineDurations` by bundle URL, which `TestExecutionContext` hands on for the measured first-pass limit; the `swift test` fallback collects nothing. See the probe under `TestExecutionStage` below for why it exists.
+
+`bundles(for:in:)` turns the product URLs into `TestBundle`s before anything runs, and `FallbackExecutor` builds its list with it too. A product that is one executable file — the `<Package>PackageTests.xctest` SwiftPM builds on Linux — is asked for its XCTest tests with `-l` (`TestBundleInvocation.listingRequest`), and the qualified `Module.Class/test` ids it prints stay on the bundle as `xctestListing`; a bundle directory gets none. A product whose listing is empty is not probed with XCTest at all; one whose listing failed — a non-zero exit — is probed without selection and its ids stay as XCTest prints them. On that layout Swift Testing's event stream cannot share the capture file: the library opens `--event-stream-output-path` with `fopen`, so `/dev/fd/2` would start a new description at offset 0 and overwrite what was captured. The probe makes a `CoverageStream` — a FIFO in the temporary directory — names it as the event stream path and as the coverage file (`Options.coverageStreamURL`), drains it while the request runs and appends what it read to the captured console once the process has ended; the FIFO is removed when the bundle's probe is over. With `reaching`, each bundle runs `TestBundle.tests(_:in:among:)`: the tests of its own module and those whose module names no bundle, the rule the mutants' runs apply.
 
 With `reaching`, each bundle runs only those of its module's tests, as the mutants' own coverage runs do. `MutantExecutor.reachingTestsLeft` passes them when a stored coverage map is adopted and every mutant of the batch left to run (not cached) is schematizable, kept in the schema and either unreached or reached by known tests: each of those verdicts then comes from its reaching tests alone, so only they need to pass unmutated. Any other mutant left — one of unknown reach, an incompatible one, one the schema build excluded — keeps the whole suite, as do a run that collects coverage, `--no-cache` and the Xcode path. An incremental run with one mutant left no longer runs the whole suite before it (measured: 64 s of a 169 s run, for a 66-mutant file with 65 verdicts cached).
 
@@ -580,6 +583,7 @@ struct TestExecutionContext: Sendable {
     var baselineDurations: [URL: [TestReference: Double]] = [:]
 
     func bundles(declaring suite: TargetedSuite) -> [TestBundle]
+    func qualified(_ status: ExecutionStatus) -> ExecutionStatus
 }
 ```
 
@@ -591,13 +595,13 @@ Bundles the execution-time dependencies required by `TestExecutionStage` and the
 | `sandbox` | The sandbox directory hosting derived data and temporary files |
 | `pool` | Simulator slot pool for acquiring/releasing parallel slots |
 | `configuration` | Full runner configuration (timeout, concurrency, testTarget, etc.) |
-| `bundles` | The test bundles a mutant's run invokes, each with the libraries the probe found tests in. Empty when the package produced no bundle, in which case `swift test --skip-build` runs instead |
+| `bundles` | The test bundles a mutant's run invokes, each with the libraries the probe found tests in — on Linux the one executable product, with the XCTest tests it listed. Empty when the package produced no bundle, in which case `swift test --skip-build` runs instead |
 | `testFilter` | The filter of the SPM full run, as `TestTargetSelection` left it — `nil` when `--target` named a bundle. The Xcode path reads `--target` from `configuration` instead, as `-only-testing` |
 | `targetedSuites` | The test suites that exist and are named after a source file, by name, each with the test target that declares it, so a mutant in `Foo.swift` can run `FooTests` first |
 | `baselineDurations` | Seconds per test reference and bundle URL from this passing SwiftPM coverage probe. Empty on all other paths |
 | `coverage` | The coverage map of the run, from `CacheStore.coverage` — adopted from `metadata.json` or collected by this run's whole-schema baseline — or `nil`: under `--no-cache`, when none was adopted and none collected (a schema batch never collects), and on the fallback path, whose context is built without one |
 
-`bundles(declaring:)` picks the bundle named after the suite's test target, and every bundle when the target is unknown or no bundle matches.
+`bundles(declaring:)` picks the bundle named after the suite's test target, and every bundle when the target is unknown or no bundle matches. `qualified(_:)` gives a `.killed(by:)` whose name is the `Class.test` Linux's XCTest prints its module back, when exactly one listed test of the bundles is `Module.Class/test`; `TestExecutionStage.recordResult` applies it before `classify`, so a report names the same test on both platforms. Any other status, and an ambiguous or unlisted name, is returned as it is.
 
 ---
 
@@ -633,8 +637,12 @@ struct TestBundleInvocation: Sendable {
     static let maximumArguments = 2_048
     static let maximumArgumentBytes = 512 * 1_024
 
+    static let productsDirectory: String
     static func reportsNoTests(exitCode: Int32, output: String) -> Bool
     static func bundleURLs(in sandbox: Sandbox) -> [URL]
+    static func listingRequest(of productURL: URL, workingDirectory: URL, timeout: Double) -> ProcessRequest
+    static func parseListing(_ output: String) -> [String]
+    static func tests(matching filter: String, in listing: [String]) -> [String]
 
     struct Options: Sendable {
         var libraries: Set<TestingFramework> = TestBundle.allLibraries
@@ -642,11 +650,19 @@ struct TestBundleInvocation: Sendable {
         var activationFile: String?
         var reaching: [TestReference]?
         var coverageDirectory: URL?
+        var coverageStreamURL: URL?
     }
 
     let bundleURL: URL
     let framework: TestingFramework
     var launcher: String?
+    let layout: TestProductLayout
+    var xctestListing: [String]?
+
+    init(
+        bundleURL: URL, framework: TestingFramework, launcher: String? = nil,
+        layout: TestProductLayout? = nil, xctestListing: [String]? = nil
+    )
 
     func requests(
         filter: String?,
@@ -669,7 +685,7 @@ struct TestBundleInvocation: Sendable {
     static func environment(
         mutantID: String, activationFile: String?, coverageFile: String? = nil
     ) -> [String: String]
-    static let coverageEventStreamArguments: [String]
+    static func eventStreamArguments(to path: String) -> [String]
     static func tests(of library: TestingFramework, in reaching: [TestReference]) -> [String]
     static func swiftTestingFilter(for id: String) -> String
     static func collecting(_ request: ProcessRequest, in directory: URL) -> ProcessRequest
@@ -685,12 +701,16 @@ Builds the process requests that run a package's test bundle directly, skipping 
 |---|---|
 | Swift Testing | `swiftpm-testing-helper --test-bundle-path <binary> <binary> --testing-library swift-testing [--filter <name>]` |
 | XCTest | `xcrun xctest [-XCTest <name>] <bundle>` |
+| Swift Testing, executable product | `<product> --testing-library swift-testing [--filter <name>]` |
+| XCTest, executable product | `<product> [<Module.Class/test>…]` |
+
+**`layout`** is `TestProductLayout(of: bundleURL)` unless the caller passes one: a directory is a macOS `.xctest` bundle, run through `xctest` and SwiftPM's helper; a regular file is the executable test product SwiftPM builds on Linux, which runs itself, with no `DYLD_*` variable. There XCTest takes each selected test as its own argument, and only the qualified `Module.Class/test` form selects anything — `Class/test` or `Class` runs zero tests — so with a filter the ids come from `xctestListing` (`tests(matching:)`: the filter names a module, a type, or `Module.Type`), and a filter no listed test matches makes no request; without a listing the filter is passed through as it is. `Options.coverageStreamURL` replaces the capture file for the Swift Testing request: its events and the coverage records go to that path and the request has no `outputURL`; the XCTest request of the same bundle keeps the file.
 
 `environment(mutantID:activationFile:coverageFile:)` is what both requests, and the `swift test` fallback of `TestExecutionStage`, add to the inherited environment: `__SWIFT_MUTATION_TESTING_ACTIVE` carries the mutant id, and `ActivationMarker.environmentVariable` the marker path when there is one. With a `coverageFile` — only `XCTestRunPlist.activating`, for the Xcode baseline that collects the map, passes one — it also sets `__SWIFT_MUTATION_TESTING_COVERAGE_FILE` to it and `__SWIFT_MUTATION_TESTING_COVERAGE_REDIRECT` to `1`; the SPM requests set only the file, through `collecting`. The Swift Testing request adds `DYLD_FRAMEWORK_PATH` and `DYLD_LIBRARY_PATH`, pointing at the platform's frameworks so the helper can load the bundle; the two lists are joined with `Uniquing.keepingFirst`, so a key the mutant's environment already sets is not overwritten.
 
 **`launcher`** is `--test-launcher`, a program of the project that every test process starts through, for a package whose tests need a wrapper such as a sandbox or a resource limit. With one, `launching` turns each request into `<launcher> /usr/bin/env DYLD_FRAMEWORK_PATH=… DYLD_LIBRARY_PATH=… <helper or xcrun> <arguments>`: the loader variables become arguments because macOS removes `DYLD_*` from the environment of its own programs (`bash`, `sandbox-exec`), and the rest of the environment, the working directory, the timeout, the stop rule and the output file stay on the request. `BaselineProbe` and `TestExecutionStage` both pass it, so the probes and every mutant run alike. The build, the `swift test` fallback used when no bundle was found, and `IncompatibleMutantExecutor`, which runs `swift test`, do not go through it.
 
-`bundleURLs(in:)` lists every `.xctest` under `.build/out/Products/Debug` in name order, one per test target; the order is what makes a run's output and its first failing test reproducible. On Linux that directory does not exist — SwiftPM writes one executable test product under `.build/<triple>/debug` — so the list is empty and the `swift test --skip-build` fallback carries the whole run.
+`bundleURLs(in:)` lists every `.xctest` entry under `productsDirectory` — `.build/out/Products/Debug` on macOS, `.build/debug` on Linux, a symlink to `.build/<triple>/debug` read with `contentsOfDirectory(atPath:)`, since the URL variant returns nothing for it on swift-corelibs — in name order: a bundle directory per test target on macOS, one executable product, `<Package>PackageTests.xctest`, on Linux. The order is what makes a run's output and its first failing test reproducible. `listingRequest(of:workingDirectory:timeout:)` is `<product> -l`, whose output `parseListing` reduces to the `Module.Class/test` lines (`XCTestIdentifier`), dropping the `Listing N tests in …:` header.
 
 `reportsNoTests` recognises a library that has nothing to run — exit code 69 from SwiftPM's helper, or `Executed 0 tests` from `xctest` — which is what `BaselineProbe` uses to drop a library from every mutant's run. `Options.stoppingAtFirstFailure` attaches `OutputStopRule.firstTestFailure` to each request; the probe passes `false`, because its job is to run the suite to the end.
 
@@ -712,6 +732,22 @@ enum DeveloperToolchain {
 ```
 
 `resolveDeveloperPath` takes the executable to run so a test can point it at something that fails or prints bytes that are not text; both return `""`, and the paths built from it simply do not resolve.
+
+---
+
+## Execution/CoverageStream.swift
+
+```swift
+struct CoverageStream: Sendable {
+    let url: URL
+    static func make(in directory: URL) throws -> CoverageStream
+    func drain() -> Task<String, Never>
+    func release()
+    func remove()
+}
+```
+
+A FIFO, `coverage-<UUID>.fifo` with mode 0600 in the given directory, that carries Swift Testing's event stream and the coverage records of an executable test product on Linux, where `/dev/fd/2` cannot be the event stream path (see `BaselineProbe`). `make` fails with `CocoaError(.fileWriteUnknown)` when `mkfifo` does. `drain` reads the FIFO on a utility queue, non-blocking, until a writer that connected has closed it, or until `release` is called and nothing is left to read — so a process that never opens it, or exits before writing, does not hang the probe — and the task's value is everything read, decoded as UTF-8. `remove` unlinks the FIFO; the probe calls it in a `defer`.
 
 ---
 
@@ -741,7 +777,7 @@ extension TestCoverage? {
 }
 
 struct CoverageOutputParser: Sendable {
-    init(xcodeTargets: [String: String]? = nil)
+    init(xcodeTargets: [String: String]? = nil, xctestListing: [String]? = nil)
     func parse(_ output: String) -> TestCoverage
     func parse(_ output: String, measuring library: TestingFramework?) -> (coverage: TestCoverage, durations: [TestReference: Double])
     static func testID(withoutLocation id: String) -> String?
@@ -754,6 +790,8 @@ When collecting coverage for a whole SwiftPM schema, `BaselineProbe` measures on
 
 `CoverageOutputParser` walks the captured output line by line: a `Test Case '-[Module.Suite test]' started.` line opens an XCTest window and its `passed`/`failed` line closes it; a `{"kind":"event",…}` line of the Swift Testing event stream with `"kind":"testStarted"` and a `testID` holding a `/` opens a window for that test — the id without its trailing `/File.swift:line:column`, which a top-level `@Test func` outside any suite has too (`Module.test()/File.swift:line:column` becomes `Module.test()`) — and `testEnded` closes it; a suite's events, with no `/`, are passed over. A `__swiftMutationTestingReached <key>` line inside a window adds the window's test to the key once; outside every window it adds the key to `outside`. Order is all it needs: both libraries write to stderr unbuffered, stderr is the capture file, and the schema appends to that file by name, from the test process and from any child that inherited the variable.
 
+On Linux XCTest prints `Test Case 'Class.test' started at <date>` and `Test Case 'Class.test' passed (<seconds> seconds)`, without the module and the `-[…]` wrapper; such a line opens and closes a window too (`linuxXCTestBoundary`). The window's test is the listing's qualified id for `Class/test` when `xctestListing` holds exactly one — when two modules declare the type, every candidate is recorded, the first as the window's test and the rest as `alternates`, since the output cannot tell them apart — or `Class/test` itself without a listing; a name with an empty or spaced part opens nothing. Its seconds come from the `passed (… seconds)` line: `0.0` is a rounded-down millisecond, counted as 0.001, and a bare `0` is invalid.
+
 With `xcodeTargets` — the xctestrun's module and bundle names mapped to target names (`XCTestRunPlist.targetNames`) — the parser reads what an Xcode test host wrote with its fd 2 redirected to the records file, after removing the `XCTestOutputBarrier` tokens the runner glues to lines, and makes `-only-testing` identifiers: a `Test Suite '<Bundle>.xctest' started` line sets the current target (XCTest prints it only for a bundle with XCTest tests; without one the ids start with `/` and `TestCoverage.resolvingTargets(identifiers:targets:)` fills the target in from the `.xcresult`'s test identifiers — one id per target that has the path, the xctestrun's only target when none has it, dropped when several targets exist and none has it); an XCTest window is `Target/Class/test`, the module of `-[Module.Class test]` mapped to its target (the current bundle, or the module itself, when the map has no entry); a Swift Testing window opens on `◇ Test f() started.` and closes on the `✔`/`✘`/`⏭ Test …` line that says `passed after`, `failed after` or `skipped` (a `recorded an issue` line does not close it), its id `Target/` + the suites opened by `◇ Suite X started.` and not yet closed by a `✔`/`✘ Suite X …` line + `f()`; `◇ Test run started.` is not a test. A display-named test (`◇ Test "name" started.`) has no function name, so its window is its enclosing suite's id, or the target's at top level, and a display-named suite (`◇ Suite "name" started.`) ends the path, so tests under it are the last named ancestor's: never fewer tests than reach the site. `TestExecutionStage.onlyTesting` turns these ids into arguments.
 
 ---
@@ -761,16 +799,39 @@ With `xcodeTargets` — the xctestrun's module and bundle names mapped to target
 ## Execution/TestBundle.swift
 
 ```swift
+enum TestProductLayout: Sendable, Equatable {
+    case bundle
+    case executable
+    init(of url: URL)
+}
+
+struct XCTestIdentifier {
+    let scope: Substring
+    let module: Substring
+    let type: Substring
+    let method: Substring
+    init?(_ id: String)
+    var unqualified: String { get }
+    func matches(_ filter: String) -> Bool
+}
+
 struct TestBundle: Sendable, Equatable {
     static let allLibraries: Set<TestingFramework>
 
     let url: URL
     var libraries: Set<TestingFramework>
+    let layout: TestProductLayout
+    var xctestListing: [String]?
     var name: String { get }
+
+    init(url: URL, libraries: Set<TestingFramework>, xctestListing: [String]? = nil)
+    static func tests(_ reaching: [TestReference]?, in name: String, among names: Set<String>) -> [TestReference]?
 }
 ```
 
-One built test bundle and the libraries a mutant's run invokes it with. `name` is the bundle's file name without `.xctest`, which is the test target's name; `TestTargetSelection` and `TestExecutionContext.bundles(declaring:)` match on it. The fallback path, which does not probe, builds the same kind of list from the bundles `TestTargetSelection` keeps, each with `allLibraries`, and so does `BaselineProbe` when no bundle reported any test.
+`TestProductLayout(of:)` reads what is on disk: a directory — or nothing yet — is a `.bundle`, the macOS `.xctest` with its `Contents/MacOS` binary; a regular file is an `.executable`, the one test product SwiftPM builds on Linux. `XCTestIdentifier` splits a `Module.Outer.Inner/method` id as the Linux product lists it: `scope` is everything before the `/`, `module` its first component, `type` its last, `unqualified` is `Inner/method`, the form XCTest's own output gives, and `matches` says whether a `--target` filter — a module, a type or the whole scope — selects it.
+
+One built test bundle and the libraries a mutant's run invokes it with, its `layout`, and on the executable layout the XCTest tests the probe listed with `-l` (`xctestListing`: `nil` when the listing failed or the product is a bundle, empty when the product has no XCTest test). `tests(_:in:among:)` is the reaching rule both the probe and the mutants' runs apply: a bundle runs the tests of its own module and those whose module names no bundle. `name` is the bundle's file name without `.xctest`, which is the test target's name; `TestTargetSelection` and `TestExecutionContext.bundles(declaring:)` match on it. The fallback path, which does not probe, builds the same kind of list from the bundles `TestTargetSelection` keeps, each with `allLibraries`, and so does `BaselineProbe` when no bundle reported any test.
 
 ---
 
