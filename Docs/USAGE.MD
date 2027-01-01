@@ -46,7 +46,27 @@ swift-mutation-testing
 swift-mutation-testing /path/to/my-package
 ```
 
-On Linux a package runs the same way: the tests are built with `swift build --build-tests`, the test product runs each mutant's tests directly, and the per-mutant coverage map is collected as on macOS, so a mutant runs only the tests that reach it and one no test reaches is reported without running anything. Under `--no-cache` there is no map and every mutant runs the whole suite, so give `--timeout` room for it under `--concurrency`, or mutants the tests never reach are reported as timeouts. Xcode projects stop there with `Xcode projects are only supported on macOS`.
+### Run on Linux
+
+A SwiftPM package runs on Linux the same way, with the same command, from a static binary or a build from source ([Installation Guide](INSTALLATION.MD#download-a-pre-built-binary)); a Swift 6.2 or later toolchain must be on `PATH`, since the run calls `swift build`.
+
+```bash
+swift-mutation-testing /path/to/my-package
+```
+
+What runs there: the tests are built with `swift build --build-tests`, the one test product SwiftPM builds on Linux runs each mutant's tests directly, and the per-mutant coverage map is collected as on macOS, so a mutant runs only the tests that reach it and one no test reaches is reported without running anything. Under `--no-cache` there is no map and every mutant runs the whole suite, so give `--timeout` room for it under `--concurrency`, or mutants the tests never reach are reported as timeouts. The sandboxes are kept under `$TMPDIR/swift-mutation-testing`, which is `/tmp/swift-mutation-testing` on a Linux where `TMPDIR` is unset ([Kept sandboxes](#kept-sandboxes)). A timeout kills the whole process tree of the mutant's run through `/proc`.
+
+What does not: Xcode projects and workspaces, simulators and schemes. The run stops before building, with exit code `1`, when the directory holds an `.xcodeproj` or `.xcworkspace` and no `Package.swift`, or when any of `--scheme`, `--destination`, `--workspace` or `--project` (or its field in the configuration file) is given:
+
+```text
+Xcode projects are only supported on macOS
+```
+
+and `--xcodebuild-arg` stops with the message it gives for a package on any platform:
+
+```text
+--xcodebuild-arg applies to Xcode projects only
+```
 
 ### Run on macOS without a simulator
 
@@ -1329,6 +1349,38 @@ The mutation testing step records the exit code instead of failing, so the steps
 - Drop the `--baseline` flags, or use `--min-score`, if the project has no baseline yet — see [Quality Gate](#quality-gate).
 
 The shorter recipes below cover one piece each.
+
+### GitHub Actions — a package on a Linux runner
+
+A package needs no macOS runner. On `ubuntu-latest` install the static Linux binary of a release next to a Swift toolchain — the `swift:6.2` container image brings one — and run the same command; the reports and the quality gate are the same as on macOS:
+
+```yaml
+jobs:
+  mutation-testing:
+    runs-on: ubuntu-latest
+    container:
+      image: swift:6.2
+      options: --init
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install swift-mutation-testing
+        env:
+          VERSION: "1.9.0"
+        run: |
+          curl -L "https://github.com/ericodx/swift-mutation-testing/releases/download/v${VERSION}/swift-mutation-testing-v${VERSION}-linux-$(uname -m).tar.gz" \
+            | tar -xz
+          mv swift-mutation-testing /usr/local/bin/
+
+      - name: Mutation testing
+        run: swift-mutation-testing --quiet --markdown-output mutation-summary.md
+
+      - name: Write the job summary
+        if: always() && hashFiles('mutation-summary.md') != ''
+        run: cat mutation-summary.md >> "$GITHUB_STEP_SUMMARY"
+```
+
+`--init` gives the container an init process that reaps the processes a timed-out mutant leaves behind. The `swift:6.2` image has `curl`; a plain Ubuntu runner needs a Swift toolchain installed first (for instance with [swiftly](https://www.swift.org/install/linux/)).
 
 ### GitHub Actions — run on every push
 

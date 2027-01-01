@@ -2,16 +2,24 @@
 
 ## Requirements
 
-- macOS 15 or later, or Linux (tested on Ubuntu 22.04 and 24.04) for SwiftPM packages; Xcode projects need macOS
-- Xcode, whose toolchain builds and tests the projects the tool runs on. The tool calls `/usr/bin/xcodebuild`, `/usr/bin/xcrun` and `/usr/bin/swift`, so it uses the Xcode that `xcode-select` (or `DEVELOPER_DIR`) selects
-- Free disk space under `$TMPDIR`: the tool keeps a built copy of each project it runs on in `$TMPDIR/swift-mutation-testing` between runs (see [Kept sandboxes](USAGE.MD#kept-sandboxes))
-- Swift 6.2 or later, which comes with Xcode 26 (for building from source; `Package.swift` declares `swift-tools-version: 6.2`). On Linux the tool runs `swift` from `PATH` to build and test the package under test, so a toolchain is needed there even with the pre-built binary
+| | macOS | Linux |
+|---|---|---|
+| Projects | SwiftPM packages, Xcode projects and workspaces | SwiftPM packages only (see [Run on Linux](USAGE.MD#run-on-linux)) |
+| System | macOS 15 or later, with Xcode 26 or later: the tool calls `/usr/bin/xcodebuild`, `/usr/bin/xcrun` and `/usr/bin/swift`, so it uses the Xcode that `xcode-select` (or `DEVELOPER_DIR`) selects | any distribution, x86_64 or aarch64 (tested on Ubuntu 22.04 and 24.04); no Xcode, and the pre-built binary is fully static, so it needs no particular glibc or shared library |
+| Swift | comes with Xcode | a Swift 6.2 or later toolchain on `PATH`, as a `swift:6.2` or newer image provides: the tool runs `swift build` and the test product it builds, for the package under test, even when the tool itself is the pre-built binary |
+| Simulators | simulator destinations, one clone of the simulator per worker | not applicable |
+| Installation | Homebrew, mise, pre-built binary, build from source | mise, pre-built binary, build from source |
+
+On either platform:
+
+- Free disk space under `$TMPDIR`: the tool keeps a built copy of each project it runs on in `$TMPDIR/swift-mutation-testing` between runs (`/tmp/swift-mutation-testing` on a Linux where `TMPDIR` is unset; see [Kept sandboxes](USAGE.MD#kept-sandboxes))
+- Swift 6.2 or later to build from source (`Package.swift` declares `swift-tools-version: 6.2`)
 
 ---
 
 ## Homebrew (recommended)
 
-The fastest way to install `swift-mutation-testing` on macOS.
+The fastest way to install `swift-mutation-testing` on macOS. The tap has no Linux bottle; on Linux install with [mise](#mise) or the [pre-built binary](#download-a-pre-built-binary).
 
 ```bash
 brew tap ericodx/homebrew-tools
@@ -186,3 +194,5 @@ swift-mutation-testing --version   # print version
 swift-mutation-testing --help      # print all available options and flags
 swift-mutation-testing init /path/to/project  # generate a starter .swift-mutation-testing.yml
 ```
+
+`--version` names the platform the binary runs on after the version: `swift-mutation-testing 1.9.0 [arm64-macos26]` on a Mac (the macOS major version of the machine), `swift-mutation-testing 1.9.0 [x86_64-linux]` or `[arm64-linux]` on Linux.

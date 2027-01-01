@@ -76,7 +76,9 @@ behind `#if canImport(Darwin)` / `#if canImport(IOKit)`: the process table
 comes from `sysctl` on macOS and `/proc` on Linux, SHA-256 is the package's
 own, the sleep assertion is a no-op off macOS. Tests that need Xcode, the
 simulator or a running `xcodebuild` carry the `.macOSOnly` trait and are
-skipped, not failed, on Linux; tests that need Linux carry `.linuxOnly`.
+skipped, not failed, on Linux, each as a `➜ Test "…" skipped: "requires macOS"`
+line of the test output; tests that need Linux carry `.linuxOnly` and are
+skipped the same way on macOS.
 
 Every pull request builds and tests the package on Linux as well
 (`validate-and-test-linux` in `pull-request-analysis.yml`): `ubuntu-latest`
