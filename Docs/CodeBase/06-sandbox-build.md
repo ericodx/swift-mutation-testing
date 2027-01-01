@@ -162,7 +162,9 @@ The one place that knows how a sandbox directory is named and where it lives, so
 struct WarmSandboxes: Sendable {
     static let prefix: String
     static let lockName: String
+    static let projectName: String
     static let keptDirectories: Set<String>
+    static let keptFiles: Set<String>
     var directory: URL = SandboxName.directory
 
     struct Slot: Sendable {
@@ -174,10 +176,12 @@ struct WarmSandboxes: Sendable {
     struct LockError: Error, LocalizedError { let path: String }
 
     static func key(for projectPath: String) -> String
+    static func canonicalPath(of projectPath: String) -> String
     static func name(for projectPath: String, slot: Int) -> String
     func claim(projectPath: String, from index: Int = 0) throws -> (URL, Slot)
     func slots(of projectPath: String) -> [URL]
     func removeAll(projectPath: String)
+    func removeAbandoned()
     func prune(_ sandboxURL: URL, keeping kept: Set<String>) throws
 }
 ```
@@ -186,14 +190,15 @@ The sandboxes a project keeps between runs, so that the schema build and the war
 
 | Method | Description |
 |---|---|
-| `key(for:)` | The first 16 hex digits of the SHA-256 of the project's resolved path: one family of slots per project, whatever path spelling or symlink the run was started with |
+| `key(for:)` | The first 16 hex digits of the SHA-256 of the project's canonical path (`canonicalPath(of:)`, symlinks resolved): one family of slots per project, whatever path spelling or symlink the run was started with |
 | `name(for:slot:)` | `warm-<key>-<slot>` |
-| `claim(projectPath:from:)` | Walks the slots from `index` up (0 by default), creates each directory if needed, and takes the first whose lock it can get, calling itself with the next index when a lock is held: the `lock` file inside the slot is opened `O_WRONLY \| O_CREAT \| O_CLOEXEC` and `flock`ed exclusively without waiting (`LOCK_EX \| LOCK_NB`); a held lock means a live run of the same project owns that slot, and the next one is tried. The owner's pid replaces the file's content, for anyone looking. The lock lives with the open descriptor — closed on `unlock`, or by the kernel when the process ends, however it ends — so a crashed or killed run leaves nothing stale and no staleness check is needed; `O_CLOEXEC` keeps the test and build processes from inheriting it. A lock file that cannot be opened, a directory in its place say, throws `LockError` naming its path |
+| `claim(projectPath:from:)` | Walks the slots from `index` up (0 by default), creates each directory if needed, and takes the first whose lock it can get, calling itself with the next index when a lock is held: the `lock` file inside the slot is opened `O_WRONLY \| O_CREAT \| O_CLOEXEC` and `flock`ed exclusively without waiting (`LOCK_EX \| LOCK_NB`); a held lock means a live run of the same project owns that slot, and the next one is tried. The owner's pid replaces the file's content, for anyone looking. The lock lives with the open descriptor — closed on `unlock`, or by the kernel when the process ends, however it ends — so a crashed or killed run leaves nothing stale and no staleness check is needed; `O_CLOEXEC` keeps the test and build processes from inheriting it. A lock file that cannot be opened, a directory in its place say, throws `LockError` naming its path. Once the slot is taken, its `project` file (`projectName`) is written with the project's canonical path, for `removeAbandoned` |
 | `slots(of:)` | The project's slot directories, in order |
 | `removeAll(projectPath:)` | Removes every slot of the project whose lock can be taken — what `--no-warm-sandbox` does before its run; a slot a live run holds stays |
-| `prune(_:keeping:)` | Empties a slot for a refresh, keeping `.build` and `.xmr-derived-data` (`keptDirectories`), the lock, and the files in `kept` with the directories that lead to them; see **Kept sandboxes** under `SandboxFactory` |
+| `removeAbandoned()` | Removes every `warm-` slot of the directory whose lock can be taken and whose project is gone: when the slot has a `project` file, the path in it no longer exists; when it has none (a slot from before 1.9.0), no symlink in the slot outside `.build` and `.xmr-derived-data` resolves any more, walking into the slot's directories since an Xcode project's Swift files link from below its top level. A slot a live run holds, one whose project still exists, and an entry that is not a directory (its lock cannot be opened) stay. Run by `SandboxCleaner.removeOrphaned` on every `run` and `reproduce` (#334) |
+| `prune(_:keeping:)` | Empties a slot for a refresh, keeping `.build` and `.xmr-derived-data` (`keptDirectories`), the lock and the project file (`keptFiles`), and the files in `kept` with the directories that lead to them; see **Kept sandboxes** under `SandboxFactory` |
 
-Every claim walks from slot 0, so the schema sandbox takes the first free slot — slot 0 unless another run of the project holds it — and the warm sandboxes `IncompatibleMutantExecutor` creates with `createClean` the free slots after it, in the order they are claimed; the schema sandbox is also the first warm sandbox, as before, so after the first run no build of a run is cold. Two runs of the same project at once take disjoint slots. The sweep of `SandboxCleaner.removeOrphaned` matches only `xmr-` names and leaves the kept slots alone; macOS removes entries of `$TMPDIR` unused for three days, and `--no-warm-sandbox` removes a project's at once. Each slot holds a full build — about 520 MB for swift-cpd with its tests.
+Every claim walks from slot 0, so the schema sandbox takes the first free slot — slot 0 unless another run of the project holds it — and the warm sandboxes `IncompatibleMutantExecutor` creates with `createClean` the free slots after it, in the order they are claimed; the schema sandbox is also the first warm sandbox, as before, so after the first run no build of a run is cold. Two runs of the same project at once take disjoint slots. The sweep of `SandboxCleaner.removeOrphaned` leaves the kept slots of a project that still exists alone and removes those of projects that are gone (`removeAbandoned`); `--no-warm-sandbox` removes a project's at once, and macOS removes entries of `$TMPDIR` unused for three days. Before 1.9.0 nothing removed a slot once its project was deleted or moved, and a machine that ran the test suite gathered tens of thousands of them (#334); the tests now point `WarmSandboxes` at a temporary directory or remove their slots with the project copy, so `swift test` leaves nothing under `$TMPDIR/swift-mutation-testing`. Each slot holds a full build — about 520 MB for swift-cpd with its tests.
 
 Not used by a reproduction (`Reproducer` builds its executor with the default factory), which keeps the cold sandbox it prints the path of.
 
