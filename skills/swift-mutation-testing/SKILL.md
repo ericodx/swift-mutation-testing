@@ -114,6 +114,7 @@ What each operator's survivor usually means:
 | `SwapRangeOperator` | The last element of the range (`...` vs `..<`) is never checked |
 | `RemoveVoidFunctionBody` | Nothing observes what the function does; on a one-call function it overlaps with `RemoveSideEffects` |
 | `CompoundAssignmentReplacement` | The accumulated value (`total += x`) is not asserted exactly |
+| `SwapSwitchCaseBodies` | Only one of the two adjacent cases is exercised, or neither outcome is checked |
 
 ## 5. Killing a survivor
 

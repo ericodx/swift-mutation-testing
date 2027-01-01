@@ -292,6 +292,7 @@ Returns the mutant's `mutatedSourceContent` with a call that records activation,
 
 - **An expression mutation** is wrapped whole: the file is parsed, its operators folded with `OperatorTable.standardOperators`, and from the token at `utf8Offset` the first enclosing expression that covers the whole mutated text and can stand as an argument is wrapped in `activatingCall(for:)`. An operator, an assignment, an arrow, `&x`, `_`, a type or a pattern cannot, so the search goes on to its parent; folding makes that parent the operator's own `InfixOperatorExprSyntax`, not the whole sequence. The search stops at the statement or member that holds the mutation. The argument is the expression's own text (`trimmedDescription`) from the folded tree, spliced over the expression's range without its trivia.
 - **A removed statement** (`.removeStatement`) gets `activationCall(for:)` in its place.
+- **Swapped switch cases** (`.swapCaseBodies`) get `activationCall(for:)` and a `;` at the start of **both** bodies, found from the token at `utf8Offset`: its enclosing `SwitchCaseSyntax` and the next case of the list. With one marker only, a test that runs through the other case would count as not activating the mutant.
 - **`nil`**, leaving the mutant unmeasured, when there is no content, no expression qualifies, a splice answers `nil`, or the mutation is inside an attribute, a macro expansion, an enum case (a raw value must stay a literal), or an `#if` condition.
 
 ## Discovery/Schematization/ImportStyle.swift

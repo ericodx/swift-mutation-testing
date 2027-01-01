@@ -43,7 +43,7 @@ struct RemoveSideEffects: MutationOperator {
 }
 ```
 
-All ten mutation operators conform to `MutationOperator`, and nine are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
+All eleven mutation operators conform to `MutationOperator`, and ten are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
 
 `OperatorOptions` is what a run can configure on its operators — today only the calls `RemoveSideEffects` leaves alone. `OperatorRegistry.operators(named:options:)` passes it to every selected operator through `configured(with:)`, which returns the operator itself unless it overrides the default; `RemoveSideEffects` returns a copy carrying the set. The registry's entries themselves are built without options, so the identifiers, tiers and loop-risk flags do not depend on a run.
 
@@ -95,6 +95,7 @@ enum ReplacementKind: String, Sendable, Codable {
     case swapTernary
     case removeStatement
     case wrapWithNegation
+    case swapCaseBodies
 }
 ```
 
@@ -108,6 +109,7 @@ Classifies the structural shape of the replacement, independent of the specific 
 | `swapTernary` | `SwapTernary` |
 | `removeStatement` | `RemoveSideEffects`, `RemoveVoidFunctionBody` |
 | `wrapWithNegation` | `NegateConditional` |
+| `swapCaseBodies` | `SwapSwitchCaseBodies` |
 
 ---
 
@@ -347,6 +349,28 @@ A separate operator from `ArithmeticOperatorReplacement`, whose table never held
 Two guards keep out mutants that could only be `unviable`: `+=` and `-=` next to a string, array or dictionary literal (an interpolation is a string literal), since `-=` does not exist for those types; and `*=` or `/=` whose right operand is the literal `0`, since `/= 0` does not compile for integers. The `*` of an availability argument is skipped as in the arithmetic visitor. Both visitors find a neighbouring operand through `OperandNeighbours`, which walks the unfolded `ExprListSyntax` around the operator token. Discovery is syntactic: a `+=` on a `String` variable still produces a mutant, and `SchemaNarrower` makes it `unviable`.
 
 Loop-risky: a compound assignment that moves a counter towards its bound (`i += 1`) turned into its inverse never gets there. The loop-condition rule applies where it fits; in a loop body the mutant runs and times out, bounded by `--timeout-factor`, and counts as inconclusive. Summary `Compound assignment replacement`; `ReplacementKind.binaryOperator`; description `<original> → <mutated>`. Registered last, in the `experimental` tier, until a campaign measures it.
+
+---
+
+## SwapSwitchCaseBodies
+
+```swift
+typealias SwapSwitchCaseBodies = VisitorOperator<SwapSwitchCaseBodiesVisitor>
+
+final class SwapSwitchCaseBodiesVisitor: MutationSyntaxVisitor, OperatorVisitor {
+    static let operatorIdentifier: String
+    static let summary: String
+    static let explanation: String
+    required init(source: ParsedSource)
+    override func visit(_ node: SwitchExprSyntax) -> SyntaxVisitorContinueKind
+}
+```
+
+Swaps the bodies of two adjacent cases of a `switch`: one mutant per eligible adjacent pair, `default` excluded. A survivor usually means only one of the two cases is exercised, or neither outcome is checked.
+
+A case is eligible when its label has one pattern, the pattern binds nothing (no `let` or `var` inside it) and has no `where` clause, its body is not empty and holds no `fallthrough`; a pair whose two bodies read the same produces nothing, since the swap would be the program itself. A case with several patterns is skipped: one body for several patterns changes what "swapping" means. Nested switches are each handled on their own, and a `switch` used as an expression is mutated like a statement, each body being one expression; when the two expressions differ in type the mutant does not compile and `SchemaNarrower` makes it `unviable`.
+
+The mutation stays one contiguous splice: `utf8Offset` is the start of the first body, `originalText` runs from there to the end of the second body, label of the second case and the trivia between them included, and `mutatedText` is the second body, the same trivia and label, then the first body. The visitor keeps the file's UTF-8 bytes from `init(source:)` to copy that trivia exactly, so comments stay with the body they belong to and the text matches the file as plan validation requires. `ReplacementKind.swapCaseBodies` is its own kind because `ActivationInstrumenter` must mark **both** swapped bodies: a marker in one body only would report a test that runs through the other as "not activated". Summary `Swap the bodies of two adjacent switch cases`; description `swap the bodies of case <pattern> and case <pattern>`. Not loop-risky. Registered last, in the `experimental` tier, until a campaign measures it.
 
 ---
 

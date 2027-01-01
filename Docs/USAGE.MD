@@ -363,6 +363,8 @@ mutators:
     active: true
   - name: CompoundAssignmentReplacement
     active: true
+  - name: SwapSwitchCaseBodies
+    active: true
 ```
 
 ### File syntax
@@ -430,6 +432,7 @@ The file is read line by line, not by a full YAML parser:
 | `SwapRangeOperator` | `...` ↔ `..<` between two operands |
 | `RemoveVoidFunctionBody` | empties the body of a function that returns nothing |
 | `CompoundAssignmentReplacement` | `+=` ↔ `-=`, `*=` ↔ `/=` |
+| `SwapSwitchCaseBodies` | swaps the bodies of two adjacent `switch` cases whose patterns bind nothing |
 
 ### Operator tiers
 
@@ -507,6 +510,7 @@ RemoveSideEffects              experimental  Remove side effects
 SwapRangeOperator              experimental  Swap closed and half-open ranges
 RemoveVoidFunctionBody         experimental  Remove the body of a Void function
 CompoundAssignmentReplacement  experimental  Compound assignment replacement
+SwapSwitchCaseBodies           experimental  Swap the bodies of two adjacent switch cases
 ```
 
 With an identifier, it describes that operator: tier, summary, what it changes and what a survivor usually means, and whether it is left out of `while` and `repeat` bodies because it could keep a loop from ending:
