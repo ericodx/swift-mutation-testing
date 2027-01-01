@@ -7,25 +7,47 @@ struct HostBuildConfiguration: BuildConfiguration {
         case undecidable(module: String)
     }
 
-    static let modulesPresent: Set<String> = [
-        "Swift", "_Concurrency", "Darwin", "Foundation", "CoreFoundation", "Dispatch", "ObjectiveC", "os", "OSLog",
-        "Combine", "Observation", "Synchronization", "System", "Security", "Network", "CryptoKit", "Accelerate",
-        "CoreGraphics", "AppKit", "SwiftUI", "Metal", "XCTest", "Testing",
-    ]
+    #if os(macOS)
+        static let modulesPresent: Set<String> = [
+            "Swift", "_Concurrency", "Darwin", "Foundation", "CoreFoundation", "Dispatch", "ObjectiveC", "os", "OSLog",
+            "Combine", "Observation", "Synchronization", "System", "Security", "Network", "CryptoKit", "Accelerate",
+            "CoreGraphics", "AppKit", "SwiftUI", "Metal", "XCTest", "Testing",
+        ]
 
-    static let modulesAbsent: Set<String> = [
-        "Glibc", "Musl", "Bionic", "Android", "WinSDK", "CRT", "ucrt", "WASILibc", "UIKit", "WatchKit", "TVUIKit",
-    ]
+        static let modulesAbsent: Set<String> = [
+            "Glibc", "Musl", "Bionic", "Android", "WinSDK", "CRT", "ucrt", "WASILibc", "UIKit", "WatchKit", "TVUIKit",
+            "FoundationEssentials", "FoundationXML", "FoundationNetworking",
+        ]
+
+        static let targetOSs: Set<String> = ["macOS", "OSX"]
+        static let targetRuntimes: Set<String> = ["_ObjC", "_multithreaded"]
+        static let targetObjectFileFormats: Set<String> = ["MachO"]
+    #else
+        static let modulesPresent: Set<String> = [
+            "Swift", "_Concurrency", "Glibc", "Foundation", "FoundationEssentials", "FoundationXML",
+            "FoundationNetworking", "CoreFoundation", "Dispatch", "Observation", "Synchronization", "XCTest", "Testing",
+        ]
+
+        static let modulesAbsent: Set<String> = [
+            "Darwin", "Musl", "Bionic", "Android", "WinSDK", "CRT", "ucrt", "WASILibc", "ObjectiveC", "os", "OSLog",
+            "Combine", "System", "Security", "Network", "CryptoKit", "Accelerate", "CoreGraphics", "AppKit", "UIKit",
+            "WatchKit", "TVUIKit", "SwiftUI", "Metal",
+        ]
+
+        static let targetOSs: Set<String> = ["Linux"]
+        static let targetRuntimes: Set<String> = ["_Native", "_multithreaded"]
+        static let targetObjectFileFormats: Set<String> = ["ELF"]
+    #endif
 
     private let base: StaticBuildConfiguration
 
     init(compilerVersion: VersionTuple = Self.hostCompilerVersion) {
         base = StaticBuildConfiguration(
             customConditions: ["DEBUG", "SWIFT_PACKAGE"],
-            targetOSs: ["macOS", "OSX"],
+            targetOSs: Self.targetOSs,
             targetArchitectures: [Self.hostArchitecture],
-            targetRuntimes: ["_ObjC", "_multithreaded"],
-            targetObjectFileFormats: ["MachO"],
+            targetRuntimes: Self.targetRuntimes,
+            targetObjectFileFormats: Self.targetObjectFileFormats,
             targetPointerBitWidth: 64,
             targetAtomicBitWidths: [8, 16, 32, 64, 128],
             languageVersion: VersionTuple(6),
