@@ -17,6 +17,7 @@ concurrency:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   validate-and-test:
@@ -40,20 +41,29 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-spm-
 
       - name: Run tests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           swift test --no-parallel > test.log 2>&1 &
           pid=$!
-          for _ in $(seq 1 138); do kill -0 "$pid" 2>/dev/null || break; sleep 10; done
+          for _ in $(seq 1 120); do kill -0 "$pid" 2>/dev/null || break; sleep 10; done
           if kill -0 "$pid" 2>/dev/null; then
-            echo "::error::the test run exceeded 23 minutes"
-            ps -axo pid,ppid,stat,etime,command | grep -v grep | grep -iE "swift|xctest|sleep|python|flock|marker" || true
-            tail -200 test.log
+            {
+              echo '## Test run stalled after 20 minutes'
+              echo '```'
+              ps -axo pid,ppid,stat,etime,command | grep -v grep | grep -iE "swift|xctest|sleep|python|flock|marker|sh -c" || true
+              echo '```'
+              echo '```'
+              tail -150 test.log
+              echo '```'
+            } > stall.md
+            gh pr comment "$PR_NUMBER" --body-file stall.md || true
             pkill -9 -P "$pid" || true
             kill -9 "$pid" || true
             exit 1
           fi
-          wait "$pid"
-          status=$?
+          wait "$pid" && status=0 || status=$?
           cat test.log
           exit $status
 
