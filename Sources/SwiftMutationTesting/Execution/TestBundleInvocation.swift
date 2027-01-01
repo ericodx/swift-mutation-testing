@@ -7,11 +7,7 @@ struct TestBundleInvocation: Sendable {
     static let maximumArguments = 2_048
     static let maximumArgumentBytes = 512 * 1_024
 
-    #if os(macOS)
-        static let productsDirectory = ".build/out/Products/Debug"
-    #else
-        static let productsDirectory = ".build/debug"
-    #endif
+    static let productsDirectory = ".build/debug"
 
     static func reportsNoTests(exitCode: Int32, output: String) -> Bool {
         exitCode == noTestsExitCode || output.contains("Executed 0 tests")
