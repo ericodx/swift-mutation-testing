@@ -11,7 +11,7 @@ struct InconclusiveGateTests {
         defer { FileHelpers.cleanup(dir) }
         let values = ["scheme": "App", "destination": "platform=macOS", "max-inconclusive": "2"]
         let summary = RunnerSummary(results: [makeExecutionResult(status: .timeout, activated: true)], totalDuration: 0)
-        let resolver = ConfigurationResolver()
+        let resolver = ConfigurationResolver(supportsXcode: true)
         #expect(ConfigurationResolver.fileKeys.contains("max-inconclusive"))
 
         for args in [["run", dir.path], ["merge", "part.json", "--project-path", dir.path]] {
@@ -30,7 +30,7 @@ struct InconclusiveGateTests {
     }
 
     @Test(
-        "Invalid CLI and YAML limits stop both commands before execution",
+        "Invalid CLI and YAML limits stop both commands before execution", .macOSOnly,
         arguments: ["-1", "1.5", "many", "\(Int.max)0", ""]
     )
     func rejectsInvalidInconclusiveLimit(value: String) async throws {
@@ -67,7 +67,7 @@ struct InconclusiveGateTests {
         let parsed = try CommandLineParser().parse(
             ["run", dir.path, "--output", json.path, "--markdown-output", markdown.path] + flags
         )
-        let configuration = try ConfigurationResolver().resolve(
+        let configuration = try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: parsed, fileValues: ["scheme": "App", "destination": "platform=macOS"]
         )
         var results = (1 ... 8).map {
@@ -126,7 +126,7 @@ struct InconclusiveGateTests {
         let parsed = try CommandLineParser().parse([
             dir.path, "--max-integrity-warnings", "2", "--max-inconclusive", "5",
         ])
-        let configuration = try ConfigurationResolver().resolve(
+        let configuration = try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: parsed, fileValues: ["scheme": "App", "destination": "platform=macOS"]
         )
         let gate = try #require(RunConclusion.evaluateGate(summary, configuration: configuration, baseline: nil))

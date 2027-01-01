@@ -37,7 +37,7 @@ struct StandardErrorExclusionTests {
             )
         )
 
-        _ = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        _ = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         let parsed = await launcher.requests.filter {
             $0.arguments.contains("-list") || $0.arguments.starts(with: ["simctl", "list"])
@@ -56,7 +56,7 @@ struct StandardErrorExclusionTests {
         )
         let launcher = CountingLauncher(wrapping: MockProcessLauncher(exitCode: 0, output: Self.packageDump))
 
-        _ = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        _ = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         let dump = try #require(await launcher.requests.first { $0.arguments.contains("dump-package") })
         #expect(dump.discardsStandardError)

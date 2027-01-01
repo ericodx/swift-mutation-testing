@@ -37,7 +37,7 @@ struct ConfigurationResolverIncludeTests {
     private func resolve(
         filter: ParsedArguments.FilterOptions = .init(), fileValues: [String: String]
     ) throws -> RunnerConfiguration {
-        try ConfigurationResolver().resolve(
+        try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: ParsedArguments(
                 projectPath: "/tmp", build: .init(scheme: "App", destination: "platform=macOS"), filter: filter
             ),

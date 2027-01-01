@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
 struct PropertyBodyIntegrationTests {
     @Test("Given three property schemas in Swift 6, when run, then only executing each body activates its mutant")
     func propertyBodiesActivateOnExecution() async throws {

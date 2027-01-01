@@ -252,7 +252,7 @@ struct MutantExecutorCoverageMapTests {
             let cli = try CommandLineParser().parse(
                 ["run", directory.path, "--timeout", "90", "--concurrency", "1", "--quiet"] + flags
             )
-            return try ConfigurationResolver().resolve(
+            return try ConfigurationResolver(supportsXcode: true).resolve(
                 cliArguments: cli, fileValues: ConfigurationFileParser().parse(at: directory.path)
             )
         }

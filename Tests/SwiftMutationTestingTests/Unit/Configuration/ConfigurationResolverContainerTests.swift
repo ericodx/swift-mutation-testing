@@ -5,7 +5,7 @@ import Testing
 
 @Suite("ConfigurationResolver Xcode container")
 struct ConfigurationResolverContainerTests {
-    private let resolver = ConfigurationResolver()
+    private let resolver = ConfigurationResolver(supportsXcode: true)
 
     @Test("Given --workspace, when resolved, then the container is that workspace")
     func theWorkspaceFlag() throws {

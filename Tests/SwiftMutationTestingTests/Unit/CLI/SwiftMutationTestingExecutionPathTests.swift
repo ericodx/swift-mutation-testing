@@ -6,7 +6,8 @@ import Testing
 @Suite("SwiftMutationTesting.run execution path")
 struct SwiftMutationTestingExecutionPathTests {
     @Test(
-        "Given valid config with macOS destination and no Swift files, when run called, then it fails: nothing was measured"
+        "Given valid config with macOS destination and no Swift files, when run called, then it fails: nothing was measured",
+        .macOSOnly
     )
     func mainExecutionPathWithEmptyProjectFails() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
@@ -23,7 +24,10 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(result == .error)
     }
 
-    @Test("Given valid config with quiet false and no Swift files, when run called, then it fails with no score")
+    @Test(
+        "Given valid config with quiet false and no Swift files, when run called, then it fails with no score",
+        .macOSOnly
+    )
     func quietFalseExecutionPathWithEmptyProjectFails() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -39,7 +43,7 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(result == .error)
     }
 
-    @Test("Given iOS Simulator destination with invalid simctl output, when run called, then returns error")
+    @Test("Given iOS Simulator destination with invalid simctl output, when run called, then returns error", .macOSOnly)
     func iOSSimulatorDestinationWithInvalidSimctlOutputReturnsError() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -55,7 +59,10 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(result == .error)
     }
 
-    @Test("Given iOS Simulator destination with valid simctl output, when run called, then SimulatorPool is created")
+    @Test(
+        "Given iOS Simulator destination with valid simctl output, when run called, then SimulatorPool is created",
+        .macOSOnly
+    )
     func iOSSimulatorPoolIsCreatedWhenDestinationRequiresSimulator() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -93,7 +100,7 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(launcher is SPMProcessLauncher)
     }
 
-    @Test("Given corrupted cache file at project path, when run called, then the run goes on without it")
+    @Test("Given corrupted cache file at project path, when run called, then the run goes on without it", .macOSOnly)
     func corruptedCacheFileIsIgnored() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -120,7 +127,7 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(result == .success)
     }
 
-    @Test("Given a project that does not build, when run called, then it fails without a score")
+    @Test("Given a project that does not build, when run called, then it fails without a score", .macOSOnly)
     func unbuildableProjectFailsWithoutAScore() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -141,7 +148,10 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(!output.contains("mutation score"))
     }
 
-    @Test("Given --no-warm-sandbox, when run called, then the project's warm sandboxes of earlier runs are removed")
+    @Test(
+        "Given --no-warm-sandbox, when run called, then the project's warm sandboxes of earlier runs are removed",
+        .macOSOnly
+    )
     func noWarmSandboxRemovesTheProjectsSlots() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         let slot = WarmSandboxes().directory.appendingPathComponent(WarmSandboxes.name(for: dir.path, slot: 0))
@@ -168,7 +178,7 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(!FileManager.default.fileExists(atPath: slot.path))
     }
 
-    @Test("Given quiet is off and the project has mutants, when run called, then discovery is reported")
+    @Test("Given quiet is off and the project has mutants, when run called, then discovery is reported", .macOSOnly)
     func quietFalseReportsWhatDiscoveryFound() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -190,7 +200,7 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(output.contains("1 mutant"))
     }
 
-    @Test("Given no launcher and no Swift files, when run called, then it stops before launching anything")
+    @Test("Given no launcher and no Swift files, when run called, then it stops before launching anything", .macOSOnly)
     func runWithoutALauncherAndNoMutantsStops() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -203,7 +213,7 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(result == .error)
     }
 
-    @Test("Given --sources-path naming one file, when run, then only that file's mutants run")
+    @Test("Given --sources-path naming one file, when run, then only that file's mutants run", .macOSOnly)
     func aSingleFileRuns() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -233,7 +243,10 @@ struct SwiftMutationTestingExecutionPathTests {
         #expect(Array(report.files.keys) == ["/Foo.swift"])
     }
 
-    @Test("Given a sources path where nothing is mutable, when run, then it fails with the reason and no report")
+    @Test(
+        "Given a sources path where nothing is mutable, when run, then it fails with the reason and no report",
+        .macOSOnly
+    )
     func noMutantsIsAFailureNotAPerfectScore() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
@@ -255,7 +268,7 @@ struct SwiftMutationTestingExecutionPathTests {
         )
     }
 
-    @Test("Given nothing mutable, when plan runs, then no plan is written")
+    @Test("Given nothing mutable, when plan runs, then no plan is written", .macOSOnly)
     func anEmptyPlanIsNotWritten() async throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }

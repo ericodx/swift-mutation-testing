@@ -26,7 +26,7 @@ struct ReportFormatTests {
         try FileHelpers.write("// swift-tools-version: 6.0", named: "Package.swift", in: dir)
         let parsed = ParsedArguments(projectPath: dir.path)
 
-        let configuration = try ConfigurationResolver().resolve(
+        let configuration = try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: parsed, fileValues: [format.fileKey: "from-file.out"]
         )
 

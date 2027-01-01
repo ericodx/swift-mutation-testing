@@ -221,7 +221,10 @@ struct ProcessRunnerTests {
         #expect(!FileManager.default.fileExists(atPath: marker))
     }
 
-    @Test("Given a capturing run cancelled while its process runs, when it ends, then it is cancelled, not timed out")
+    @Test(
+        "Given a capturing run cancelled while its process runs, when it ends, then it is cancelled, not timed out",
+        .macOSOnly
+    )
     func aCapturingRunCancelledMidwayIsCancelled() async throws {
         let runner = ProcessRunner(onTimeout: { pid in
             guard pid > 0 else { return }

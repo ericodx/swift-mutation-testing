@@ -33,7 +33,9 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: projectJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: projectJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == "MyApp")
@@ -53,7 +55,7 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json))
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json), supportsXcode: true)
         let result = await detector.detect(at: dir.path)
 
         #expect(result.testTarget == "AppUITests")
@@ -68,7 +70,9 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: workspaceJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: workspaceJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == "MyApp")
@@ -101,7 +105,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination.contains("iOS Simulator"))
     }
@@ -134,7 +138,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=iOS Simulator,OS=latest,name=iPhone 17 Pro")
     }
@@ -156,7 +160,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 1, output: "")]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
     }
@@ -173,7 +177,9 @@ struct ProjectDetectorTests {
             atomically: true, encoding: .utf8
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: projectJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: projectJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
@@ -197,7 +203,7 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json))
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json), supportsXcode: true)
         let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == "MyApp")
@@ -213,7 +219,7 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 1, output: ""))
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 1, output: ""), supportsXcode: true)
         let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == nil)
@@ -225,7 +231,9 @@ struct ProjectDetectorTests {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: projectJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: projectJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == nil)
@@ -241,7 +249,9 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "not json"))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: "not json"), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == nil)
@@ -250,14 +260,14 @@ struct ProjectDetectorTests {
 
     @Test("Given detect called with dot path, when resolved, then uses current directory")
     func resolvesDotPathToCurrentDirectory() async {
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"))
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"), supportsXcode: true)
         let result = await detector.detect(at: ".")
         #expect(result.scheme == nil)
     }
 
     @Test("Given nonexistent project path, when detect called, then returns empty project")
     func returnsEmptyForNonexistentPath() async {
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"))
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"), supportsXcode: true)
         let result = await detector.detect(at: "/nonexistent/path/that/does/not/exist")
         #expect(result.scheme == nil)
         #expect(result.allSchemes.isEmpty)
@@ -265,7 +275,7 @@ struct ProjectDetectorTests {
 
     @Test("Given detect called with empty path, when resolved, then uses current directory")
     func resolvesEmptyPathToCurrentDirectory() async {
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"))
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"), supportsXcode: true)
         let result = await detector.detect(at: "")
         #expect(result.scheme == nil)
     }
@@ -296,7 +306,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination.contains("tvOS Simulator"))
         #expect(result.destination.contains("Apple TV 4K"))
@@ -328,7 +338,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination.contains("watchOS Simulator"))
         #expect(result.destination.contains("Apple Watch"))
@@ -351,7 +361,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 1, output: "")]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
     }
@@ -373,7 +383,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 1, output: "")]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
     }
@@ -388,8 +398,8 @@ struct ProjectDetectorTests {
             withIntermediateDirectories: true
         )
 
-        let result = await ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json))
-            .detect(at: dir.path)
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json), supportsXcode: true)
+        let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == nil)
     }
@@ -424,7 +434,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=iOS Simulator,OS=latest,name=iPhone 16 Pro")
     }
@@ -456,7 +466,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
     }
@@ -487,7 +497,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=iOS Simulator,OS=latest,name=iPhone 16")
     }
@@ -518,7 +528,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=visionOS Simulator,OS=latest,name=Apple Vision Pro")
     }
@@ -540,7 +550,7 @@ struct ProjectDetectorTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 1, output: "")]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
     }
@@ -551,7 +561,7 @@ struct ProjectDetectorTests {
         defer { FileHelpers.cleanup(dir) }
         let launcher = RecordingProcessLauncher(responses: [(0, workspaceJSON)])
 
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.xcodeContainer == .workspace("MyApp.xcworkspace"))
         #expect(result.containerNote == nil)
@@ -565,7 +575,7 @@ struct ProjectDetectorTests {
         defer { FileHelpers.cleanup(dir) }
         let launcher = RecordingProcessLauncher(responses: [(0, workspaceJSON)])
 
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.xcodeContainer == nil)
         #expect(result.containerNote?.contains("found A.xcworkspace and B.xcworkspace") == true)
@@ -579,7 +589,7 @@ struct ProjectDetectorTests {
         defer { FileHelpers.cleanup(dir) }
         let launcher = RecordingProcessLauncher(responses: [(0, projectJSON)])
 
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.xcodeContainer == nil)
         #expect(result.containerNote?.contains("found App/App.xcodeproj below it") == true)
@@ -595,7 +605,8 @@ struct ProjectDetectorTests {
             to: dir.appendingPathComponent("Package.swift"), atomically: true, encoding: .utf8
         )
 
-        let result = await ProjectDetector(launcher: MockProcessLauncher(exitCode: 1)).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: MockProcessLauncher(exitCode: 1), supportsXcode: true)
+            .detect(at: dir.path)
 
         guard case .spm = result.kind else {
             Issue.record("expected a package, got \(result.kind)")
@@ -604,4 +615,31 @@ struct ProjectDetectorTests {
         #expect(result.containerNote == nil)
     }
 
+    @Test("Given a host without Xcode and a project at the root, when detected, then nothing is detected")
+    func aProjectIsNotDetectedWhereXcodeIsUnsupported() async throws {
+        let dir = try XcodeContainerLocatorTests.root(["App.xcodeproj"])
+        defer { FileHelpers.cleanup(dir) }
+        let launcher = RecordingProcessLauncher(responses: [(0, projectJSON)])
+        let detector = ProjectDetector(launcher: launcher, supportsXcode: false)
+
+        let result = await detector.detect(at: dir.path)
+
+        #expect(result.scheme == nil)
+        #expect(result.xcodeContainer == nil)
+        #expect(await launcher.requests.isEmpty)
+    }
+
+    @Test("Given a host without Xcode and a project below the root, when detected, then nothing is detected")
+    func aNestedProjectIsNotDetectedWhereXcodeIsUnsupported() async throws {
+        let dir = try XcodeContainerLocatorTests.root(["App/App.xcodeproj"])
+        defer { FileHelpers.cleanup(dir) }
+        let launcher = RecordingProcessLauncher(responses: [(0, projectJSON)])
+        let detector = ProjectDetector(launcher: launcher, supportsXcode: false)
+
+        let result = await detector.detect(at: dir.path)
+
+        #expect(result.containerCandidates.isEmpty)
+        #expect(result.containerNote == nil)
+        #expect(await launcher.requests.isEmpty)
+    }
 }

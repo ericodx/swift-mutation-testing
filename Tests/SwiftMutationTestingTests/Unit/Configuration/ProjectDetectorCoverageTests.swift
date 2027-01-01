@@ -34,7 +34,7 @@ struct ProjectDetectorCoverageTests {
             }
             """
         let launcher = MockProcessLauncher(exitCode: 0, output: dumpJSON)
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.testTarget == "MyLibTests")
     }
@@ -50,7 +50,7 @@ struct ProjectDetectorCoverageTests {
         )
 
         let launcher = MockProcessLauncher(exitCode: 1, output: "")
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.testTarget == nil)
     }
@@ -70,7 +70,9 @@ struct ProjectDetectorCoverageTests {
             atomically: true, encoding: .utf8
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: projectJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: projectJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.testingFramework == .xctest)
@@ -95,7 +97,9 @@ struct ProjectDetectorCoverageTests {
             atomically: true, encoding: .utf8
         )
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: projectJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: projectJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.testingFramework == .swiftTesting)
@@ -109,7 +113,9 @@ struct ProjectDetectorCoverageTests {
         let xcodeprojURL = dir.appendingPathComponent("MyApp.xcodeproj")
         try FileManager.default.createDirectory(at: xcodeprojURL, withIntermediateDirectories: true)
 
-        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: projectJSON))
+        let detector = ProjectDetector(
+            launcher: MockProcessLauncher(exitCode: 0, output: projectJSON), supportsXcode: true
+        )
         let result = await detector.detect(at: dir.path)
 
         #expect(result.testingFramework == .swiftTesting)
@@ -141,7 +147,7 @@ struct ProjectDetectorCoverageTests {
             output: projectJSON,
             responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination.contains("Apple TV"))
         #expect(result.destination.contains("tvOS Simulator"))
@@ -157,8 +163,8 @@ struct ProjectDetectorCoverageTests {
             withIntermediateDirectories: true
         )
 
-        let result = await ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json))
-            .detect(at: dir.path)
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: json), supportsXcode: true)
+        let result = await detector.detect(at: dir.path)
 
         #expect(result.scheme == nil)
         #expect(result.allSchemes.isEmpty)
@@ -187,7 +193,7 @@ struct ProjectDetectorCoverageTests {
             exitCode: 0, output: projectJSON, responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
 
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination == "platform=macOS")
     }
@@ -220,7 +226,7 @@ struct ProjectDetectorCoverageTests {
             exitCode: 0, output: projectJSON, responses: ["xcrun": (exitCode: 0, output: simctlJSON)]
         )
 
-        let result = await ProjectDetector(launcher: launcher).detect(at: dir.path)
+        let result = await ProjectDetector(launcher: launcher, supportsXcode: true).detect(at: dir.path)
 
         #expect(result.destination.contains("iPhone 16 Pro"))
     }
@@ -240,8 +246,8 @@ struct ProjectDetectorCoverageTests {
             at: dir.appendingPathComponent("MyApp.xcodeproj"), withIntermediateDirectories: true
         )
 
-        let result = await ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"))
-            .detect(at: dir.path)
+        let detector = ProjectDetector(launcher: MockProcessLauncher(exitCode: 0, output: "{}"), supportsXcode: true)
+        let result = await detector.detect(at: dir.path)
 
         #expect(result.testingFramework == .xctest)
     }

@@ -339,7 +339,7 @@ struct SwiftMutationTestingPlanTests {
         try Self.writeProject(in: dir)
         let planPath = dir.appendingPathComponent("plan.json").path
         _ = await SwiftMutationTesting.run(args: ["plan", dir.path, "--output", planPath, "--quiet"])
-        let configuration = try ConfigurationResolver().resolve(
+        let configuration = try ConfigurationResolver(supportsXcode: true).resolve(
             cliArguments: ParsedArguments(projectPath: dir.path), fileValues: [:]
         )
         let command = ReproduceCommand(

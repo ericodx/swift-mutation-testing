@@ -89,7 +89,7 @@ struct SPMTimeoutCleanupTests {
     )
     func aGrandchildBornAfterTheStopSignalDoesNotSurvive() async throws {
         let marker = "sleep 60\(Int.random(in: 100_000 ... 999_999))"
-        defer { _ = try? runShell("pkill -9 -f '\(marker)'") }
+        defer { _ = try? runShell("pkill -9 -f '^\(marker)'") }
 
         let script = """
             trap '' TERM
@@ -112,7 +112,7 @@ struct SPMTimeoutCleanupTests {
         try await Task.sleep(for: .seconds(1))
 
         #expect(result.exitCode == 1)
-        #expect(try runShell("pgrep -f '\(marker)' || true").isEmpty)
+        #expect(try runShell("pgrep -f '^\(marker)' || true").isEmpty)
     }
 
     private func runShell(_ command: String) throws -> String {
