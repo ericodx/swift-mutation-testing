@@ -1082,7 +1082,7 @@ enum VersionedJSON {
     }
 
     static func read<Document: Decodable>(
-        _: Document.Type, from path: String, version: Int, decoder: JSONDecoder = JSONDecoder(),
+        _: Document.Type, from path: String, versions: ClosedRange<Int>, decoder: JSONDecoder = JSONDecoder(),
         failures: Failures
     ) throws -> Document
     static func encode(_ document: some Encodable, dates: JSONEncoder.DateEncodingStrategy = .deferredToDate) throws -> Data
@@ -1090,7 +1090,7 @@ enum VersionedJSON {
 }
 ```
 
-The format shared by `PlanStore` and `BaselineStore`. `read` decodes a document carrying a `formatVersion` in two steps — the version first, then the whole document — so a file written by another version is refused with the caller's `failures.unsupported` error rather than as unreadable; a missing file throws `failures.notFound`, and a file whose header or document does not decode `failures.unreadable`. An error reading a file that exists propagates as it is. The document type is passed unnamed, `read(Plan.self, from:…)`, and `decoder` lets `BaselineStore` decode ISO 8601 dates. `encode` produces the same bytes wherever it runs: pretty-printed, sorted keys, no escaped slashes, one trailing newline. `sha256(of:)` is the lowercase hex digest the stores hash those bytes with.
+The format shared by `PlanStore` and `BaselineStore`. `read` decodes a document carrying a `formatVersion` in two steps — the version first, then the whole document — so a file whose version is outside `versions` (`Baseline.readableVersions`, or the plan's single version) is refused with the caller's `failures.unsupported` error rather than as unreadable; a missing file throws `failures.notFound`, and a file whose header or document does not decode `failures.unreadable`. An error reading a file that exists propagates as it is. The document type is passed unnamed, `read(Plan.self, from:…)`, and `decoder` lets `BaselineStore` decode ISO 8601 dates. `encode` produces the same bytes wherever it runs: pretty-printed, sorted keys, no escaped slashes, one trailing newline. `sha256(of:)` is the lowercase hex digest the stores hash those bytes with.
 
 ---
 

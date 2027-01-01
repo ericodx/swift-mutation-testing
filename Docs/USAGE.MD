@@ -666,7 +666,7 @@ Discovery runs as in a normal run — the configuration file, `--sources-path`, 
 ```json
 {
   "files" : [ { "path" : "Sources/Foo.swift", "sha256" : "…" } ],
-  "formatVersion" : 1,
+  "formatVersion" : 2,
   "mutants" : [
     {
       "column" : 17, "description" : "&& → ||", "file" : "Sources/Foo.swift", "fingerprint" : "3f2a…",
@@ -688,7 +688,7 @@ Keys are sorted, and a key with no value is left out: an Xcode plan's `project` 
 swift-mutation-testing run --plan plan.json --output result.json
 ```
 
-The project, test target and scope come from the plan; the command line and the configuration file still set the execution options. Before anything is built, every file of the plan is hashed again: if one changed, the run stops with `plan is stale: Sources/Foo.swift changed since the plan was made; make the plan again`. A plan never runs over code other than the code it describes. The `toolVersion` in the plan is information, not a requirement; the `formatVersion` is checked.
+The project, test target and scope come from the plan; the command line and the configuration file still set the execution options. Before anything is built, every file of the plan is hashed again: if one changed, the run stops with `plan is stale: Sources/Foo.swift changed since the plan was made; make the plan again`. A plan never runs over code other than the code it describes. The `toolVersion` in the plan is information, not a requirement; the `formatVersion` is checked, and a plan of format 1, from before 1.9.0, is refused with `make it again`: its fingerprints are of an older scheme.
 
 ### Sharding
 
@@ -1265,7 +1265,9 @@ Passing `--baseline` and `--write-baseline` together compares against the old ba
 
 The baseline is a JSON file meant to be committed and reviewed: the score, the scope of the run, and one entry per undetected mutant with its file, line, operator and change, sorted so its diff reads well in a pull request.
 
-Mutants are matched by a **fingerprint**, not by position: a hash of the file path relative to the project, the declaration that contains the mutant (such as `Parser.parse(_:)`), the operator and the change. Adding lines above a mutant or editing another function leaves its fingerprint unchanged, and so does cloning the project to another directory. Renaming the function or the file, or editing the mutated expression itself, gives the mutant a new fingerprint, and it is reviewed as new.
+Mutants are matched by a **fingerprint**, not by position: a hash of the file path relative to the project, the declaration that contains the mutant (such as `Parser.parse(_:)`), the operator, the change, and the statement the mutant sits in, taken without its nested blocks, comments and spacing. Adding lines above a mutant, editing another function, editing or adding other statements of the same function, reformatting the statement or editing the body of its `if`, and cloning the project to another directory all leave its fingerprint unchanged. Renaming the function or the file, or editing the statement itself, gives the mutant a new fingerprint, and it is reviewed as new.
+
+A baseline written by 1.8.1 or earlier has `formatVersion` 1 and fingerprints of an older scheme. It still reads: that run matches its entries to the current mutants by file, line, operator and change instead, says so (`ℹ Baseline … has format version 1: its mutants are matched by file, line and change this once`), and `--write-baseline` writes the new format. Write it again once; a mutant whose line moved since the old baseline was written is reported as new on that one run.
 
 A baseline records the scope it was made with — operators, `sources-path`, `exclude` patterns, `include` patterns and `exclude-calls`. When the current run's scope differs, the run stops with exit code `1` before any mutant runs, because comparing different scopes would report survivors that are merely out of scope as new, or hide real ones. A baseline written by a newer, incompatible version is refused the same way.
 
