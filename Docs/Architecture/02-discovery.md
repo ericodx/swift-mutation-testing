@@ -116,6 +116,7 @@ All operators implement the `MutationOperator` protocol and are registered in `O
 | `NegateConditional` | conservative | Expression conditions of `if`, `guard` and `while` (not `if let`, `case` patterns, `#available` or the `true` of `while true`) | `condition` → `!(condition)` |
 | `SwapTernary` | conservative | Ternary branches, unless the two are identical | `a ? b : c` → `a ? c : b` |
 | `RemoveSideEffects` | experimental | Standalone function call statements, except a deny-list (`print`, `assert`, `fatalError`, `super.init`, …) and the sole statement of a body | `doSomething()` → *(removed)* |
+| `SwapRangeOperator` | experimental | Range operators between two operands, in loops, subscripts, `case` patterns, arguments and assignments; partial ranges (`...5`, `5...`, `..<5`) are left alone | `...` → `..<`, `..<` → `...` |
 
 The tiers are ordered `conservative` < `default` < `experimental`, and a tier runs every operator at or below it; no operator sits in `default` today, so the `default` tier runs the conservative set. `--operator` names the operators to run, whatever their tier. Without it, the operators of `--operator-tier` run — `default` unless configured otherwise — minus those named by `--disable-mutator` or set `active: false` under `mutators:`. The tiers and the measurements behind them are in [`Docs/OPERATORS.md`](../OPERATORS.md).
 

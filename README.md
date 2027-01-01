@@ -22,7 +22,7 @@ Mutation testing introduces controlled changes to your code to verify that your 
 
 - Mutation testing for Xcode projects and workspaces and for SPM packages — every project and module of a workspace in one build
 - Supports both XCTest and Swift Testing frameworks
-- 7 mutation operators (relational, boolean, logical, arithmetic, negate conditional, swap ternary, remove side effects), in tiers measured on real packages — `--operator-tier` picks how deep a run goes, see [Operators](Docs/OPERATORS.md)
+- 8 mutation operators (relational, boolean, logical, arithmetic, negate conditional, swap ternary, remove side effects, swap range), in tiers measured on real packages — `--operator-tier` picks how deep a run goes, see [Operators](Docs/OPERATORS.md)
 - Schematization — builds once, tests all mutants via runtime switch; a coverage map from the unmutated run gives each mutant only the tests that reach its code, and reports a mutant no test reaches as no coverage without running it
 - Activation verification — every verdict records whether the mutated code actually ran; a passing suite that never reached it is reported as no coverage, and a mutant missing from the build stops the run
 - Parallel test execution with configurable concurrency
@@ -116,7 +116,7 @@ destination: platform=iOS Simulator,name=iPhone 16
 # concurrency: 4
 ```
 
-**Mutation operators** (both project types). A run takes the operators of the `default` tier — `LogicalOperatorReplacement`, `NegateConditional` and `SwapTernary`; `operator-tier: experimental` runs all seven. `active: false` leaves an operator out; `active: true` adds nothing the tier does not already run:
+**Mutation operators** (both project types). A run takes the operators of the `default` tier — `LogicalOperatorReplacement`, `NegateConditional` and `SwapTernary`; `operator-tier: experimental` runs all eight. `active: false` leaves an operator out; `active: true` adds nothing the tier does not already run:
 
 ```yaml
 # operator-tier: experimental
@@ -134,6 +134,8 @@ mutators:
   - name: SwapTernary
     active: true
   - name: RemoveSideEffects
+    active: true
+  - name: SwapRangeOperator
     active: true
 ```
 

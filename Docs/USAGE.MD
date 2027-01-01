@@ -357,6 +357,8 @@ mutators:
     active: true
   - name: RemoveSideEffects
     active: true
+  - name: SwapRangeOperator
+    active: true
 ```
 
 ### File syntax
@@ -421,6 +423,7 @@ The file is read line by line, not by a full YAML parser:
 | `NegateConditional` | wraps conditions in `!()` |
 | `SwapTernary` | swaps ternary branches |
 | `RemoveSideEffects` | removes standalone function call statements, except the ones `exclude-calls` names |
+| `SwapRangeOperator` | `...` ↔ `..<` between two operands |
 
 ### Operator tiers
 
@@ -495,6 +498,7 @@ ArithmeticOperatorReplacement  experimental  Arithmetic operator replacement
 NegateConditional              conservative  Negate conditional
 SwapTernary                    conservative  Swap ternary
 RemoveSideEffects              experimental  Remove side effects
+SwapRangeOperator              experimental  Swap closed and half-open ranges
 ```
 
 With an identifier, it describes that operator: tier, summary, what it changes and what a survivor usually means, and whether it is left out of `while` and `repeat` bodies because it could keep a loop from ending:

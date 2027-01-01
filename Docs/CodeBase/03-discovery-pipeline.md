@@ -70,8 +70,9 @@ Every mutation operator, in the order discovery runs them, with the tier it belo
 | 4 | `NegateConditional` | `conservative` |
 | 5 | `SwapTernary` | `conservative` |
 | 6 | `RemoveSideEffects` | `experimental` |
+| 7 | `SwapRangeOperator` | `experimental` |
 
-When `input.operators` is empty, all seven operators are active; a run resolved through `ConfigurationResolver` gets the `default` tier's three unless told otherwise. Otherwise only the listed identifiers are used. `ConfigurationResolver` never passes an empty list — it passes the `--operator` names, or the tier's operators minus the disabled ones, and refuses a selection that leaves none — so the empty case is for callers that build a `DiscoveryInput` by hand.
+When `input.operators` is empty, all eight operators are active; a run resolved through `ConfigurationResolver` gets the `default` tier's three unless told otherwise. Otherwise only the listed identifiers are used. `ConfigurationResolver` never passes an empty list — it passes the `--operator` names, or the tier's operators minus the disabled ones, and refuses a selection that leaves none — so the empty case is for callers that build a `DiscoveryInput` by hand.
 
 ---
 
@@ -395,7 +396,7 @@ struct ParsedSource: Sendable {
 | `functionScopes` | Every function, initializer, deinitializer and accessor body (`TypeScopeVisitor`), as `FunctionBodyScopes` — see [05 — Schematization](05-schematization.md#discoveryschematizationtypescopevisitorswift) |
 | `loopConditions` | The ranges of every `while` and `repeat` condition in the file, as `LoopConditions` |
 
-`init` builds the last three once per file. Each of the seven operator visitors used to build its own `SourceLocationConverter` over the whole file, and the suppression filter an eighth; `MutantIndexingStage` and `SchemataGenerator` each walked the file again with `TypeScopeVisitor`. They all read these now. The seven operators still walk the file once each.
+`init` builds the last three once per file. Each operator visitor used to build its own `SourceLocationConverter` over the whole file, and the suppression filter one more; `MutantIndexingStage` and `SchemataGenerator` each walked the file again with `TypeScopeVisitor`. They all read these now. The seven operators still walk the file once each.
 
 ---
 
