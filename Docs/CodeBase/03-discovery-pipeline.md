@@ -65,10 +65,10 @@ Every mutation operator, in the order discovery runs them, with the tier it belo
 |---|---|---|
 | 0 | `RelationalOperatorReplacement` | `experimental` |
 | 1 | `BooleanLiteralReplacement` | `experimental` |
-| 2 | `LogicalOperatorReplacement` | `conservative` |
+| 2 | `LogicalOperatorReplacement` | `default` |
 | 3 | `ArithmeticOperatorReplacement` | `experimental` |
-| 4 | `NegateConditional` | `conservative` |
-| 5 | `SwapTernary` | `conservative` |
+| 4 | `NegateConditional` | `default` |
+| 5 | `SwapTernary` | `default` |
 | 6 | `RemoveSideEffects` | `experimental` |
 | 7 | `SwapRangeOperator` | `experimental` |
 | 8 | `RemoveVoidFunctionBody` | `experimental` |
@@ -83,15 +83,15 @@ When `input.operators` is empty, all eleven operators are active; a run resolved
 
 ```swift
 enum OperatorTier: String, Sendable, CaseIterable, Comparable {
-    case conservative
     case standard = "default"
     case experimental
 
     static let usage: String
+    static let mergedConservative: String
 }
 ```
 
-The three tiers, ordered: `conservative < standard < experimental`. The middle one is `default` to users (`--operator-tier default`); the case is `standard` in Swift, where `default` is a keyword. A tier selects the operators up to it, so `conservative` is the smallest set and `experimental` holds every operator. `usage` is the `UsageError` message for a name that is no tier.
+The two tiers, ordered: `standard < experimental`. The first is `default` to users (`--operator-tier default`); the case is `standard` in Swift, where `default` is a keyword. A tier selects the operators up to it, so `default` is the smaller set and `experimental` holds every operator. A third tier, `conservative`, held the same operators as `default` from the first campaign to 2027-01-01 and was merged into it; `mergedConservative` is the usage error a run that still names it gets, from `ConfigurationResolver`.
 
 ---
 
