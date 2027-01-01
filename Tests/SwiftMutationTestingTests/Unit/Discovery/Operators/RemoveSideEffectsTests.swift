@@ -82,6 +82,69 @@ struct RemoveSideEffectsTests {
     }
 
     @Test(
+        "Given the call is the only statement of a block that must exit or yield a value, when visited, then it stays",
+        arguments: [
+            "func f(_ x: Int?) { guard let x else { fail() }\nuse(x) }",
+            "func f() -> Int {\n#if DEBUG\nfoo()\n#else\ncompute()\n#endif\n}",
+            "let v: Int = {\n#if DEBUG\nfoo()\n#else\ncompute()\n#endif\n}()",
+            "var v: Int {\n#if DEBUG\nfoo()\n#else\ncompute()\n#endif\n}",
+            "var w: Int { get {\n#if DEBUG\nbar()\nfoo()\n#else\ncompute()\n#endif\n} }",
+            "func f(_ c: Bool, _ d: Bool) -> Int { if c { compute() } else if d { foo() } else { compute() } }",
+            "func f(_ c: Bool) -> Int { if c { foo() } else { bar() } }",
+            "func f(_ c: Bool) -> Int { let v = if c { foo() } else { compute() }\nreturn v }",
+            "func f(_ c: Bool) -> Int { return if c { foo() } else { compute() } }",
+            "var v: Int { if c { foo() } else { compute() } }",
+            "var w: Int { get { if c { foo() } else { compute() } } }",
+            "let g: (Bool) -> Int = { c -> Int in if c { foo() } else { compute() } }",
+            "func f(_ c: Bool, _ d: Bool) -> Int { if c { if d { foo() } else { compute() } } else { compute() } }",
+        ]
+    )
+    func soleStatementOfAnExitingOrValueBlockIsNotRemoved(code: String) {
+        let removed = op.mutations(in: makeParsedSource(code)).map(\.description)
+        #expect(!removed.contains { $0.hasPrefix("remove foo") }, "\(removed)")
+    }
+
+    @Test(
+        "Given the call is the last statement of a body that declares a value, when visited, then it stays",
+        arguments: [
+            "func f(_ x: Int) -> Int { if x > 0 { return x }\nfoo() }",
+            "func f(_ x: Int) -> Int? { bar()\nfoo() }",
+            "let g: (Int) -> Int = { x -> Int in bar()\nfoo() }",
+        ]
+    )
+    func lastStatementOfAValueBodyIsNotRemoved(code: String) {
+        let removed = op.mutations(in: makeParsedSource(code)).map(\.description)
+        #expect(!removed.contains { $0.hasPrefix("remove foo") }, "\(removed)")
+    }
+
+    @Test(
+        "Given a call in a body that declares no value, or not the last one, when visited, then it is still removed",
+        arguments: [
+            "func f() -> Void { bar()\nfoo() }",
+            "func f() -> () { bar()\nfoo() }",
+            "func f() { bar()\nfoo() }",
+            "func f(_ x: Int) -> Int { foo()\nreturn x }",
+            "let g: (Int) -> Void = { x in bar()\nfoo() }",
+            "let h = { bar()\nfoo() }",
+            "func f(_ c: Bool) { if c { foo() } else { bar() } }",
+            "func f(_ c: Bool) { let v = 1\nif c { foo() } else { bar() } }",
+            "func f(_ x: Int?) { guard let x else { foo()\nreturn }\nuse(x) }",
+            "func f() {\n#if DEBUG\nfoo()\nbar()\n#endif\nbar() }",
+            "func f() {\n#if DEBUG\nfoo()\n#endif\nbar() }",
+            "func f() {\n#if DEBUG\nbar()\n#else\nfoo()\n#endif\n}",
+            "func f() { debugOnly {\n#if DEBUG\nfoo()\n#endif\n} }",
+            "let v = {\n#if DEBUG\nfoo()\n#endif\n}",
+            "func f(_ c: Bool, _ d: Bool) { if c { compute() } else if d { foo() } else { compute() } }",
+            "func f(_ xs: [Int]) { for x in xs { if x > 0 { foo() } else { bar() } } }",
+            "func f(_ c: Bool) -> Int { switch c { case true: if c { foo() } else { bar() }\ndefault: return 1 }\nreturn 0 }",
+        ]
+    )
+    func otherCallsAreStillRemoved(code: String) {
+        let removed = op.mutations(in: makeParsedSource(code)).map(\.description)
+        #expect(removed.contains { $0.hasPrefix("remove foo") }, "\(removed)")
+    }
+
+    @Test(
         "Given the call is the only statement of a control-flow block, when visited, then it is still removed",
         arguments: [
             "func f() { if cond { foo() }\nbar() }",

@@ -62,6 +62,8 @@ struct SwapRangeOperatorTests {
             "func f(_ xs: [Int]) -> ArraySlice<Int> { xs[...5] }",
             "func f(_ xs: [Int]) -> ArraySlice<Int> { xs[..<5] }",
             "func f(_ xs: Int...) -> Int { xs.count }",
+            "func f(_ xs: [Int]) -> ArraySlice<Int> { xs[...] }",
+            "func f(_ xs: [Int]) -> ArraySlice<Int> { xs[(...)] }",
         ]
     )
     func aPartialRangeProducesNothing(code: String) {
