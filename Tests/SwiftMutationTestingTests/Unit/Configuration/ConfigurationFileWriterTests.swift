@@ -203,6 +203,18 @@ struct ConfigurationFileWriterTests {
         #expect(!content.contains("\nexclude:"))
     }
 
+    @Test("Given any project, when write called, then the diagnostics example is commented")
+    func diagnosticsExampleIsCommented() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+
+        try writer.write(to: dir.path, project: .empty)
+
+        let content = try String(contentsOf: dir.appendingPathComponent(".swift-mutation-testing.yml"), encoding: .utf8)
+        #expect(content.contains("# diagnostics: xcode"))
+        #expect(!content.contains("\ndiagnostics:"))
+    }
+
     @Test("Given any project, when write called, then the include example is commented")
     func includeExampleIsCommented() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

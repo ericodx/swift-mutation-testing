@@ -35,6 +35,15 @@ struct HelpTextTests {
         #expect(lines.contains { $0.contains("swift-mutation-testing operators [<identifier>]") })
     }
 
+    @Test("Given the help, when the diagnostics option is described, then it names the xcode style")
+    func diagnosticsIsDescribed() throws {
+        let lines = HelpText.usage.split(separator: "\n")
+        let line = try #require(lines.first { $0.contains("--diagnostics <style>") })
+
+        #expect(line.contains("undetected mutant"))
+        #expect(HelpText.usage.contains("style an editor reads as an issue: xcode"))
+    }
+
     @Test("Given the help, when the timing option is described, then it says the time is split by phase")
     func timingIsDescribed() throws {
         let line = try #require(HelpText.usage.split(separator: "\n").first { $0.contains("--timing") })

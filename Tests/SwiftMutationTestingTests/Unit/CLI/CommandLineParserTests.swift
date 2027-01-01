@@ -39,6 +39,15 @@ struct CommandLineParserTests {
         #expect(throws: UsageError.self) { try parser.parse(["operators", "--quiet"]) }
     }
 
+    @Test("Given --diagnostics, when parsed, then its value is kept as written, and a missing value is refused")
+    func parsesDiagnostics() throws {
+        let result = try parser.parse(["run", "--scheme", "App", "--destination", "d", "--diagnostics", "xcode"])
+
+        #expect(result.reporting.diagnostics == "xcode")
+        #expect(try parser.parse(["run"]).reporting.diagnostics == nil)
+        #expect(throws: UsageError.self) { try parser.parse(["run", "--diagnostics"]) }
+    }
+
     @Test("Given no command, when parsed, then the command is run")
     func noCommandIsRun() throws {
         #expect(try parser.parse(["--quiet"]).command == .run)
