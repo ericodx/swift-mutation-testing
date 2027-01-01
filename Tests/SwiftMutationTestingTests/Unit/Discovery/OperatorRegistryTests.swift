@@ -19,10 +19,10 @@ struct OperatorRegistryTests {
         #expect(
             OperatorRegistry.operatorNames(upTo: .standard) == OperatorRegistry.operatorNames(upTo: .conservative)
         )
-        #expect(OperatorRegistry.operatorNames(upTo: .experimental).count == 10)
+        #expect(OperatorRegistry.operatorNames(upTo: .experimental).count == 11)
         #expect(
-            OperatorRegistry.allOperatorNames.suffix(3) == [
-                "SwapRangeOperator", "RemoveVoidFunctionBody", "CompoundAssignmentReplacement",
+            OperatorRegistry.allOperatorNames.suffix(4) == [
+                "SwapRangeOperator", "RemoveVoidFunctionBody", "CompoundAssignmentReplacement", "SwapSwitchCaseBodies",
             ]
         )
     }
@@ -75,6 +75,7 @@ struct OperatorRegistryTests {
         #expect(OperatorRegistry.description(named: "SwapRangeOperator")?.tier == .experimental)
         #expect(OperatorRegistry.description(named: "RemoveVoidFunctionBody")?.tier == .experimental)
         #expect(OperatorRegistry.description(named: "CompoundAssignmentReplacement")?.tier == .experimental)
+        #expect(OperatorRegistry.description(named: "SwapSwitchCaseBodies")?.tier == .experimental)
     }
 
     @Test("Given the registry, when the descriptions are built, then they follow the registry's order and its metadata")

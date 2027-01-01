@@ -73,8 +73,9 @@ Every mutation operator, in the order discovery runs them, with the tier it belo
 | 7 | `SwapRangeOperator` | `experimental` |
 | 8 | `RemoveVoidFunctionBody` | `experimental` |
 | 9 | `CompoundAssignmentReplacement` | `experimental` |
+| 10 | `SwapSwitchCaseBodies` | `experimental` |
 
-When `input.operators` is empty, all ten operators are active; a run resolved through `ConfigurationResolver` gets the `default` tier's three unless told otherwise. Otherwise only the listed identifiers are used. `ConfigurationResolver` never passes an empty list — it passes the `--operator` names, or the tier's operators minus the disabled ones, and refuses a selection that leaves none — so the empty case is for callers that build a `DiscoveryInput` by hand.
+When `input.operators` is empty, all eleven operators are active; a run resolved through `ConfigurationResolver` gets the `default` tier's three unless told otherwise. Otherwise only the listed identifiers are used. `ConfigurationResolver` never passes an empty list — it passes the `--operator` names, or the tier's operators minus the disabled ones, and refuses a selection that leaves none — so the empty case is for callers that build a `DiscoveryInput` by hand.
 
 ---
 

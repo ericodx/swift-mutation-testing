@@ -58,6 +58,44 @@ struct ActivationInstrumenterTests {
         #expect(result.hasPrefix("let f = {\n    \(activated)\n    run()\n}"))
     }
 
+    @Test("Given a swapped-case mutant, when instrumented, then both bodies start with an activation call")
+    func marksBothSwappedCaseBodies() throws {
+        let original =
+            "func f(_ m: Mode) -> Int {\n    switch m {\n    case .a: return 1\n    case .b: return 2\n    }\n}"
+        let source = makeParsedSource(original, path: Self.path)
+        let point = try #require(SwapSwitchCaseBodies().mutations(in: source).first)
+        let mutated = try #require(
+            UTF8Splice.replacing(
+                from: point.utf8Offset, to: point.utf8Offset + point.originalText.utf8.count, in: original,
+                with: point.mutatedText
+            )
+        )
+        let mutant = makeMutantDescriptor(
+            filePath: Self.path, utf8Offset: point.utf8Offset, originalText: point.originalText,
+            mutatedText: point.mutatedText, replacementKind: .swapCaseBodies, mutatedSourceContent: mutated
+        )
+
+        let result = try #require(ActivationInstrumenter(importStyle: .implicit).instrument(mutant))
+
+        #expect(
+            result.hasPrefix(
+                "func f(_ m: Mode) -> Int {\n    switch m {\n    case .a: \(activated); return 2\n"
+                    + "    case .b: \(activated); return 1\n    }\n}"
+            )
+        )
+        #expect(Parser.parse(source: result).hasError == false)
+    }
+
+    @Test("Given a swapped-case mutant whose offset is outside a switch, when instrumented, then nothing is produced")
+    func aSwappedCaseMutantOutsideASwitchIsUnmeasured() {
+        let mutant = makeMutantDescriptor(
+            filePath: Self.path, utf8Offset: 0, originalText: "x", mutatedText: "y", replacementKind: .swapCaseBodies,
+            mutatedSourceContent: "y = 1"
+        )
+
+        #expect(ActivationInstrumenter(importStyle: .implicit).instrument(mutant) == nil)
+    }
+
     @Test("Given a compound assignment, when instrumented, then the whole assignment is wrapped")
     func wrapsAWholeCompoundAssignment() throws {
         let result = try #require(instrument("var x = 1\nfunc f() { x -= 1 }", at: "-="))
