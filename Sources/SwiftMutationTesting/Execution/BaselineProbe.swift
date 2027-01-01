@@ -103,15 +103,6 @@ struct BaselineProbe: Sendable {
                     captured.output += "\n" + (await drain.value)
                 }
 
-                var trace = "SMT_TRACE probe \(bundle.name) \(library) layout=\(bundle.layout) "
-                trace += "collecting=\(probed.coverage != nil) exit=\(captured.exitCode) bytes=\(captured.output.utf8.count) "
-                let markerCount = captured.output.components(separatedBy: SupportDeclarations.reachedMarker).count - 1
-                trace += "markers=\(markerCount) "
-                trace += "env=\(request.additionalEnvironment[SupportDeclarations.coverageEnvironmentVariable] ?? "-") "
-                trace += "out=\(request.outputURL?.path ?? "-") args=\(request.arguments) "
-                let head = String(captured.output.prefix(400)).replacingOccurrences(of: "\n", with: "⏎")
-                trace += "head=\(head)\n"
-                FileHandle.standardError.write(Data(trace.utf8))
                 guard !TestBundleInvocation.reportsNoTests(exitCode: captured.exitCode, output: captured.output)
                 else { continue }
 
