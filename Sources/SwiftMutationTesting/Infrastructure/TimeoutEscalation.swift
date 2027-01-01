@@ -2,7 +2,7 @@ import Foundation
 
 final class TimeoutEscalation: @unchecked Sendable {
 
-    init(gracePeriod: Double = 5, kill: @escaping SystemCalls.Kill = Darwin.kill) {
+    init(gracePeriod: Double = 5, kill: @escaping SystemCalls.Kill = SystemCalls.kill) {
         self.gracePeriod = gracePeriod
         self.kill = kill
     }

@@ -36,7 +36,7 @@ final class ProcessGroupRegistry: @unchecked Sendable {
         }
     }
 
-    func killAll(kill: SystemCalls.Kill = Darwin.kill) {
+    func killAll(kill: SystemCalls.Kill = SystemCalls.kill) {
         for index in 0 ..< capacity {
             let pid = slots[index].exchange(0, ordering: .acquiringAndReleasing)
             if pid > 0 {

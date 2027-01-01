@@ -2,10 +2,10 @@ import Foundation
 
 struct OrphanedProcessReaper: Sendable {
     var processes: @Sendable () -> [pid_t] = { ProcessTree.all() }
-    var arguments: @Sendable (pid_t) -> [String]? = { ProcessArguments.read(pid: $0) }
+    var arguments: @Sendable (pid_t) -> [String]? = { ProcessTree.arguments(of: $0) }
     var descendants: @Sendable (pid_t) -> [pid_t] = { ProcessTree.descendants(of: $0) }
     var isOwnerAlive: @Sendable (String) -> Bool = { SandboxName.isOwnerAlive(of: $0) }
-    var kill: SystemCalls.Kill = Darwin.kill
+    var kill: SystemCalls.Kill = SystemCalls.kill
 
     @discardableResult
     func reap() -> [pid_t] {
