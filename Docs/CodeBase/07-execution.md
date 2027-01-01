@@ -511,7 +511,7 @@ flowchart TD
     STORE --> REPORT2["return ExecutionResult"]
 ```
 
-A fresh `.xctestrun` file is written for each mutant (UUID-named, next to the build's own, deleted after launch). The `.xcresult` bundle is deleted after `ResultParser` extracts failure details. A timeout or an unactivated kill is not recorded here but handed to the passes below. A reproduction ignores the map's reaching tests and passes only the `--target` one.
+A fresh `.xctestrun` file is written for each mutant (UUID-named by `BuildStage.perMutantXctestrunURL(in:)`, next to the build's own because the plist's `__TESTROOT__` paths resolve against the file's directory, deleted after launch; one a killed run leaves behind is removed by the next build, see `BuildStage`). The `.xcresult` bundle is deleted after `ResultParser` extracts failure details. A timeout or an unactivated kill is not recorded here but handed to the passes below. A reproduction ignores the map's reaching tests and passes only the `--target` one.
 
 ---
 

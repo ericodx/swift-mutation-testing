@@ -321,6 +321,8 @@ struct BuildStage: Sendable {
 
     func run(_ request: ProcessRequest, in sandbox: Sandbox) async throws -> (exitCode: Int32, output: String)
     static func isStale(exitCode: Int32, output: String, in sandbox: Sandbox) -> Bool
+    static func perMutantXctestrunURL(in directory: URL) -> URL
+    static func isPerMutantXctestrun(_ url: URL) -> Bool
 }
 ```
 
@@ -338,7 +340,7 @@ flowchart TD
     R --> B
     B -- "SPMResultParser.timedOutExitCode" --> TO["throw BuildError.timedOut"]
     B -- "other non-zero" --> FAIL["throw BuildError.compilationFailed"]
-    B -- 0 --> C["every .xctestrun in Build/Products, by name,<br>each read into an XCTestRunPlist"]
+    B -- 0 --> C["every .xctestrun in Build/Products, by name,<br>each read into an XCTestRunPlist;<br>a UUID-named one is the tool's own: removed, not read"]
     C -- "none parses" --> NFE["throw BuildError.xctestrunNotFound"]
     C -- "the -testPlan plan's, else the only one,<br>else the one default test plan's" --> F["BuildArtifact"]
     C -- "several, none the default" --> SEV["throw BuildError.severalXctestruns(names:)"]
@@ -346,7 +348,7 @@ flowchart TD
 
 Passes the resolved container as `-workspace <path>` or `-project <path>`, relative to the sandbox root; with none, `xcodebuild` is given no container. It no longer scans the sandbox for one: the first `.xcworkspace` of a directory listing is not a decision.
 
-Nor is the first `.xctestrun`. A scheme with test plans gets one `.xctestrun` per plan from `build-for-testing` (`<Scheme>_<Plan>_<platform>.xctestrun`, with a `TestPlan` block naming the plan and whether it is the scheme's default), and a kept sandbox may hold files of earlier builds. `xctestrun(in:testPlan:)` reads every one, sorted by name, and takes the one whose plan `-testPlan` names among the arguments (`ToolRequests.testPlan(in:)`), else the only one, else the one marked default; several with no single default end the run with `BuildError.severalXctestruns(names:)`, whose message lists them and says to pass `-testPlan`.
+Nor is the first `.xctestrun`. A scheme with test plans gets one `.xctestrun` per plan from `build-for-testing` (`<Scheme>_<Plan>_<platform>.xctestrun`, with a `TestPlan` block naming the plan and whether it is the scheme's default), and a kept sandbox may hold files of earlier builds, and the per-mutant `.xctestrun` of a run that was killed while a mutant was under test (`TestExecutionStage` writes one next to the build's own, named by `perMutantXctestrunURL(in:)` with a UUID, and deletes it in a `defer` that a `SIGKILL` or the Stop button of an Xcode Run Script phase never reaches). `xctestrun(in:testPlan:)` first removes every file `isPerMutantXctestrun` recognises — a UUID name with the `.xctestrun` extension, which `build-for-testing` never produces — so a leftover is never mistaken for a build output (#319), then reads every other one, sorted by name, and takes the one whose plan `-testPlan` names among the arguments (`ToolRequests.testPlan(in:)`), else the only one, else the one marked default; several with no single default end the run with `BuildError.severalXctestruns(names:)`, whose message lists them and says to pass `-testPlan`.
 
 **SPM path (`buildSPM`):** Runs `swift build --build-tests` (with `--disable-index-store` on macOS) in the sandbox directory, through `run` like the Xcode build. Returns a `BuildArtifact` whose `derivedDataPath` is `<sandbox>/.build`, with no `.xctestrun` and no plist.
 

@@ -464,7 +464,7 @@ struct TestExecutionStage: Sendable {
         let baseURL =
             context.artifact.xctestrunURL?.deletingLastPathComponent()
             ?? context.sandbox.rootURL
-        let xctestrunURL = baseURL.appendingPathComponent("\(UUID().uuidString).xctestrun")
+        let xctestrunURL = BuildStage.perMutantXctestrunURL(in: baseURL)
         let xcresultPath = context.sandbox.rootURL
             .appendingPathComponent("\(UUID().uuidString).xcresult").path
 

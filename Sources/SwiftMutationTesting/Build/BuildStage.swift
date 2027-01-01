@@ -76,13 +76,25 @@ struct BuildStage: Sendable {
         return SchemaNarrower.errorLocations(in: output, under: root).isEmpty
     }
 
+    static func perMutantXctestrunURL(in directory: URL) -> URL {
+        directory.appendingPathComponent("\(UUID().uuidString).xctestrun")
+    }
+
+    static func isPerMutantXctestrun(_ url: URL) -> Bool {
+        url.pathExtension == "xctestrun" && UUID(uuidString: url.deletingPathExtension().lastPathComponent) != nil
+    }
+
     private func xctestrun(in directory: URL, testPlan: String?) throws -> (URL, XCTestRunPlist) {
         let items =
             (try? FileManager.default.contentsOfDirectory(
                 at: directory,
                 includingPropertiesForKeys: nil
             )) ?? []
-        let candidates = items.filter { $0.pathExtension == "xctestrun" }
+        let xctestruns = items.filter { $0.pathExtension == "xctestrun" }
+        for stray in xctestruns where Self.isPerMutantXctestrun(stray) {
+            try? FileManager.default.removeItem(at: stray)
+        }
+        let candidates = xctestruns.filter { !Self.isPerMutantXctestrun($0) }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
             .compactMap { url in (try? Data(contentsOf: url)).flatMap(XCTestRunPlist.init).map { (url, $0) } }
 

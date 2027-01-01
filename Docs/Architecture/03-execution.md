@@ -96,7 +96,7 @@ Runs a single build for all schematizable mutants. Each mutant adds a copy of it
 
 That sandbox is the only one a run creates with the schema, and the only one it builds cold. `SchemaSandbox` keeps track of which schemas are in it: `install` writes a batch's files over the copies and links the files it leaves out back to their originals, `restore` links every file back. The unmutated checks, the fallback and the incompatible path all run in it, restored to the unmutated project and rebuilt incrementally, instead of each building a clean sandbox of its own cold — on swift-cpd 8.7 s against 17.6 s, and far more on a project that compiles swift-syntax from source. Only the warm sandboxes the incompatible path adds beside it are still built cold.
 
-**Xcode path:** `xcodebuild build-for-testing` → choose the `.xctestrun` in `Build/Products` (the one of the `-testPlan` plan when the arguments name one, else the only one, else the default test plan's) → parse plist → `BuildArtifact`
+**Xcode path:** `xcodebuild build-for-testing` → remove the UUID-named `.xctestrun` files a killed run left in `Build/Products`, then choose the build's own (the one of the `-testPlan` plan when the arguments name one, else the only one, else the default test plan's) → parse plist → `BuildArtifact`
 
 **SPM path:** `swift build --build-tests` → `BuildArtifact` (no `.xctestrun` needed)
 
