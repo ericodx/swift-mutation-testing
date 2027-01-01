@@ -2,7 +2,7 @@ import Foundation
 
 struct LinuxProcessInspector: ProcessInspecting {
 
-    var root = URL(fileURLWithPath: "/proc", isDirectory: true)
+    let root = URL(fileURLWithPath: "/proc", isDirectory: true)
 
     func snapshot() -> [ProcessEntry] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
