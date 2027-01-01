@@ -2,10 +2,10 @@
 
 ## Requirements
 
-- macOS 15 or later
+- macOS 15 or later, or Linux (tested on Ubuntu 22.04 and 24.04) for SwiftPM packages; Xcode projects need macOS
 - Xcode, whose toolchain builds and tests the projects the tool runs on. The tool calls `/usr/bin/xcodebuild`, `/usr/bin/xcrun` and `/usr/bin/swift`, so it uses the Xcode that `xcode-select` (or `DEVELOPER_DIR`) selects
 - Free disk space under `$TMPDIR`: the tool keeps a built copy of each project it runs on in `$TMPDIR/swift-mutation-testing` between runs (see [Kept sandboxes](USAGE.MD#kept-sandboxes))
-- Swift 6.2 or later, which comes with Xcode 26 (for building from source; `Package.swift` declares `swift-tools-version: 6.2`)
+- Swift 6.2 or later, which comes with Xcode 26 (for building from source; `Package.swift` declares `swift-tools-version: 6.2`). On Linux the tool runs `swift` from `PATH` to build and test the package under test, so a toolchain is needed there even with the pre-built binary
 
 ---
 
@@ -57,7 +57,7 @@ To pin a version to one project instead, run the command at the project root wit
 "github:ericodx/swift-mutation-testing" = "1.8.1"
 ```
 
-`latest` is resolved when the tool is installed or upgraded, and when mise's `minimum_release_age` setting is on it skips any release younger than that age; an exact version is installed either way. mise downloads the same `swift-mutation-testing-v<version>-macos.tar.gz` that the [next section](#download-a-pre-built-binary) describes, so it serves Apple silicon only; on an Intel Mac, [build from source](#build-from-source).
+`latest` is resolved when the tool is installed or upgraded, and when mise's `minimum_release_age` setting is on it skips any release younger than that age; an exact version is installed either way. mise downloads the archives the [next section](#download-a-pre-built-binary) describes: `swift-mutation-testing-v<version>-macos.tar.gz` on a Mac, which serves Apple silicon only — on an Intel Mac, [build from source](#build-from-source) — and `swift-mutation-testing-v<version>-linux-<arch>.tar.gz` on Linux, where its `github` backend picks the archive of the machine's architecture.
 
 ### Updating
 
@@ -73,17 +73,29 @@ mise unuse --global github:ericodx/swift-mutation-testing   # drop --global for 
 
 ## Download a pre-built binary
 
-Pre-built binaries are published with every release on the [GitHub Releases page](https://github.com/ericodx/swift-mutation-testing/releases): one archive per release, `swift-mutation-testing-v<version>-macos.tar.gz`, holding the single `swift-mutation-testing` executable. It is built by the release workflow with `swift build -c release` on a `macos-26` GitHub runner, which is Apple silicon, so the binary is arm64 only; on an Intel Mac, [build from source](#build-from-source).
+Pre-built binaries are published with every release on the [GitHub Releases page](https://github.com/ericodx/swift-mutation-testing/releases), each archive holding the single `swift-mutation-testing` executable:
+
+| Archive | Built by the release workflow | Runs on |
+|---|---|---|
+| `swift-mutation-testing-v<version>-macos.tar.gz` | `swift build -c release` on a `macos-26` runner, which is Apple silicon | arm64 Macs only; on an Intel Mac, [build from source](#build-from-source) |
+| `swift-mutation-testing-v<version>-linux-x86_64.tar.gz` | the Static Linux SDK (`--swift-sdk x86_64-swift-linux-musl`) in a `swift:6.2` container | any x86_64 Linux: the binary is fully static, with no glibc, ICU or libxml2 requirement |
+| `swift-mutation-testing-v<version>-linux-aarch64.tar.gz` | the same, for `aarch64-swift-linux-musl` | any aarch64 Linux |
 
 ```bash
 # Replace X.Y.Z with the desired version
-VERSION="1.7.1"
+VERSION="1.9.0"
 curl -L "https://github.com/ericodx/swift-mutation-testing/releases/download/v${VERSION}/swift-mutation-testing-v${VERSION}-macos.tar.gz" \
+  | tar -xz
+
+# On Linux, take the archive of the machine's architecture instead
+curl -L "https://github.com/ericodx/swift-mutation-testing/releases/download/v${VERSION}/swift-mutation-testing-v${VERSION}-linux-$(uname -m).tar.gz" \
   | tar -xz
 
 # Move to a directory in your PATH
 sudo mv swift-mutation-testing /usr/local/bin/
 ```
+
+The Linux binaries are stripped, so a crash prints addresses rather than symbol names. The Linux run still needs a Swift toolchain on `PATH` to build and test the package under test, as a `swift:6.2` or newer image provides.
 
 Verify:
 

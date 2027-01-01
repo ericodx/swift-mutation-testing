@@ -78,6 +78,20 @@ own, the sleep assertion is a no-op off macOS. Tests that need Xcode, the
 simulator or a running `xcodebuild` carry the `.macOSOnly` trait and are
 skipped, not failed, on Linux; tests that need Linux carry `.linuxOnly`.
 
+Every pull request builds and tests the package on Linux as well
+(`validate-and-test-linux` in `pull-request-analysis.yml`): `ubuntu-latest`
+(x86_64) and `ubuntu-24.04-arm` (aarch64), in the `swift:6.2` container that
+is the minimum Swift the package declares, with `--init` as the container's
+PID 1 so the processes the tests leave behind are reaped. The suite runs as an
+unprivileged user there, because a container's root bypasses the permission
+checks the sandbox tests rely on (a read-only directory is writable to root)
+and those tests fail. The release workflow's `build-linux` job builds the
+Linux binaries with the Static Linux SDK (`swift sdk install` of the matching
+`swift-<version>-RELEASE_static-linux` bundle, then
+`swift build -c release --swift-sdk <arch>-swift-linux-musl`), strips them and
+`upload-linux` adds them to the release; `--static-swift-stdlib` is not enough,
+since Foundation would still load the host's libxml2, ICU and glibc 2.38.
+
 The quickest way to try it without a Linux machine is a container with a
 clean clone mounted; the build of swift-syntax needs several gigabytes of
 memory, so give the container enough:

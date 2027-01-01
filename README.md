@@ -47,7 +47,7 @@ brew tap ericodx/homebrew-tools
 brew install swift-mutation-testing
 ```
 
-Other installation methods — mise, pre-built binary, build from source — are covered in the [Installation Guide](Docs/INSTALLATION.MD).
+Other installation methods — mise, pre-built binary, build from source — are covered in the [Installation Guide](Docs/INSTALLATION.MD). Every release ships a macOS (Apple silicon) binary and static Linux binaries for x86_64 and aarch64; Linux runs SwiftPM packages, Xcode projects need macOS.
 
 ## Quick start
 

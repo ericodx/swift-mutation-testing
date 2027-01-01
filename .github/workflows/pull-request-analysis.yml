@@ -4,12 +4,14 @@ on:
   pull_request:
     branches: [ main ]
     types: [ opened, synchronize, reopened ]
-    paths-ignore:
-      - '**/*.md'
-      - '**/*.MD'
-      - 'Docs/Assets/**'
-      - '**/*.yml'
-      - '**/*.yaml'
+    paths:
+      - '**'
+      - '!**/*.md'
+      - '!**/*.MD'
+      - '!Docs/Assets/**'
+      - '!**/*.yml'
+      - '!**/*.yaml'
+      - '.github/workflows/**'
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -44,3 +46,41 @@ jobs:
 
       - name: Check the campaign aggregation
         run: swift .github/scripts/operator-campaign/campaign.swift check
+
+  validate-and-test-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    container:
+      image: swift:6.2
+      options: --init
+
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Verify Swift version
+        run: swift --version
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v5
+        with:
+          path: .build
+          key: linux-${{ matrix.arch }}-spm-${{ hashFiles('**/Package.resolved', '**/Package.swift') }}
+          restore-keys: |
+            linux-${{ matrix.arch }}-spm-
+
+      - name: Build and run the tests as an unprivileged user
+        run: |
+          useradd --create-home tester
+          chown -R tester "$PWD"
+          su tester --shell /bin/bash --command \
+            'swift build --build-tests && swift test --skip-build --no-parallel'
