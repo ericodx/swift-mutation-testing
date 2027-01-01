@@ -45,35 +45,41 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
-          swift test --no-parallel > test.log 2>&1 &
-          pid=$!
-          post() {
+          cat > watchdog.sh <<'WATCHDOG'
+          #!/bin/bash
+          elapsed=0
+          while true; do
+            sleep 30
+            elapsed=$((elapsed + 30))
+            [ "$elapsed" -lt 540 ] && continue
             {
-              echo "## Test run heartbeat $(date -u +%H:%M:%S) ($1)"
+              echo "## Watchdog $(date -u +%H:%M:%S) (${elapsed}s)"
               echo '```'
               uptime
-              df -h / | tail -1
-              vm_stat | sed -n '2,4p'
               echo "processes: $(ps -ax | wc -l)"
-              ps -axo pid,ppid,pgid,stat,%cpu,%mem,etime,command | grep -v grep | grep -iE "Runner\.|bash|swift|xctest|xcodebuild|sleep|python|flock|marker|sh -c" | cut -c1-240 || true
+              echo "--- stopped processes"
+              ps -axo pid,ppid,pgid,stat,etime,command | awk 'NR == 1 || $4 ~ /T/' | cut -c1-200
+              echo "--- runner, shells and test processes"
+              ps -axo pid,ppid,pgid,stat,%cpu,etime,command | grep -v grep | grep -iE "Runner\.|bash|swift|xctest|xcodebuild|sleep " | cut -c1-200
               echo '```'
               echo '```'
-              ls -d /private/var/folders/*/*/T/swift-mutation-testing/* 2>/dev/null | head -20 || true
-              echo '```'
-              echo '```'
-              tail -25 test.log | cut -c1-240
+              tail -15 test.log | cut -c1-200
               echo '```'
             } > beat.md
-            gh pr comment "$PR_NUMBER" --body-file beat.md || true
-          }
+            gh pr comment "$PR_NUMBER" --body-file beat.md > /dev/null 2>&1 || true
+          done
+          WATCHDOG
+          chmod +x watchdog.sh
+          perl -e 'use POSIX; POSIX::setsid(); exec @ARGV' ./watchdog.sh > /dev/null 2>&1 &
+          swift test --no-parallel > test.log 2>&1 &
+          pid=$!
           elapsed=0
           while kill -0 "$pid" 2>/dev/null && [ "$elapsed" -lt 1320 ]; do
             sleep 10
             elapsed=$((elapsed + 10))
-            if [ "$elapsed" -ge 600 ] && [ $((elapsed % 60)) -eq 0 ]; then post "${elapsed}s"; fi
           done
           if kill -0 "$pid" 2>/dev/null; then
-            post stalled
+            echo "::error::the test run exceeded 22 minutes"
             pkill -9 -P "$pid" || true
             kill -9 "$pid" || true
             exit 1
