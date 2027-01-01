@@ -51,9 +51,7 @@ struct RunnerSummary: Sendable {
             if result.activated == nil, result.status != .unviable { activationNotMeasured.append(result) }
         }
 
-        let detectedCount = killed.count + timeouts.count
-        let validCount = detectedCount + survived.count + noCoverage.count
-        self.score = validCount > 0 ? Double(detectedCount) / Double(validCount) * 100.0 : nil
+        self.score = Self.score(of: results)
         self.resultsByFile = resultsByFile
         self.fromCache = fromCache
         self.integrityWarnings = integrityWarnings

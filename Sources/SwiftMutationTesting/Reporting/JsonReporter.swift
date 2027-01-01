@@ -34,7 +34,8 @@ struct JsonReporter: Sendable {
             config: identity.map {
                 MutationReportConfig(
                     toolVersion: Version.number, planSha256: $0.planSha256, shard: $0.shard?.description,
-                    trust: MutationReportTrust(summary: summary, gate: gate)
+                    trust: MutationReportTrust(summary: summary, gate: gate),
+                    scoreByTier: scoreByTier(of: summary)
                 )
             }
         )
@@ -61,6 +62,12 @@ struct JsonReporter: Sendable {
             activated: result.activated,
             inconclusiveReasons: result.inconclusiveReasons.isEmpty ? nil : result.inconclusiveReasons.map(\.rawValue)
         )
+    }
+
+    private func scoreByTier(of summary: RunnerSummary) -> [String: Double?]? {
+        let tiers = summary.tierScores
+        guard !tiers.isEmpty else { return nil }
+        return Dictionary(uniqueKeysWithValues: tiers.map { ($0.tier.rawValue, $0.score) })
     }
 
     private func milliseconds(of seconds: Double) -> Int? {

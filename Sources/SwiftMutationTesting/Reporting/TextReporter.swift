@@ -47,6 +47,7 @@ struct TextReporter: Sendable {
 
         lines.append("")
         lines.append("Overall mutation score: \(summary.formattedScore)")
+        lines.append(contentsOf: summary.tierScoreLines)
         lines.append(summary.detectionLine)
         lines.append(
             "Killed: \(summary.killed.count)"
