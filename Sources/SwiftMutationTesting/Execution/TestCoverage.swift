@@ -278,36 +278,25 @@ struct CoverageOutputParser: Sendable {
 
     private func swiftTestingBoundary(in line: Substring, intervals: inout Intervals?) -> TestReference?? {
         guard
-            let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any],
-            object["kind"] as? String == "event",
-            let payload = object["payload"] as? [String: Any],
-            let kind = payload["kind"] as? String,
-            let testID = payload["testID"] as? String,
-            let test = Self.testID(withoutLocation: testID)
+            let event = try? JSONDecoder().decode(SwiftTestingEvent.self, from: Data(line.utf8)), event.kind == "event",
+            let testID = event.payload.testID, let test = Self.testID(withoutLocation: testID)
         else { return nil }
 
         let reference = TestReference(library: .swiftTesting, id: test)
         if intervals?.library == .swiftTesting, test.hasSuffix(")") {
-            switch kind {
-            case "testStarted": intervals?.start(reference, id: testID, time: Self.absoluteTime(payload))
-            case "testEnded": intervals?.end(reference, id: testID, time: Self.absoluteTime(payload))
+            switch event.payload.kind {
+            case "testStarted": intervals?.start(reference, id: testID, time: event.payload.instant?.absolute)
+            case "testEnded": intervals?.end(reference, id: testID, time: event.payload.instant?.absolute)
             case "testSkipped": intervals?.invalidate(reference)
             default: break
             }
         }
 
-        switch kind {
+        switch event.payload.kind {
         case "testStarted": return .some(reference)
         case "testEnded": return .some(nil)
         default: return nil
         }
-    }
-
-    private static func absoluteTime(_ payload: [String: Any]) -> Double? {
-        guard let instant = payload["instant"] as? [String: Any],
-            let number = instant["absolute"] as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID()
-        else { return nil }
-        return number.doubleValue
     }
 
     static func testID(withoutLocation id: String) -> String? {
@@ -325,4 +314,28 @@ extension TestCoverage? {
         guard case .tests(let tests) = self?.reach(of: mutant), !tests.isEmpty else { return nil }
         return tests
     }
+}
+
+private struct SwiftTestingEvent: Decodable {
+    let kind: String
+    let payload: Payload
+
+    struct Payload: Decodable {
+        let kind: String
+        let testID: String?
+        let instant: Instant?
+    }
+
+    struct Instant: Decodable {
+        let absolute: Double?
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: InstantKey.self)
+            absolute = try? container.decode(Double.self, forKey: .absolute)
+        }
+    }
+}
+
+private enum InstantKey: String, CodingKey {
+    case absolute
 }
