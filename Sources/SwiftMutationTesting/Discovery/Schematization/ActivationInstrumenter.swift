@@ -17,11 +17,12 @@ struct ActivationInstrumenter: Sendable {
             !Self.isInForbiddenContext(token)
         else { return nil }
 
+        let call = SupportDeclarations.activationCall(for: mutant.filePath)
         let instrumented: String?
         if mutant.replacementKind == .removeStatement {
-            instrumented = UTF8Splice.inserting(
-                SupportDeclarations.activationCall(for: mutant.filePath), at: mutant.utf8Offset, in: content
-            )
+            instrumented = UTF8Splice.inserting(call, at: mutant.utf8Offset, in: content)
+        } else if mutant.replacementKind == .swapCaseBodies {
+            instrumented = Self.markingBothCases(from: token, in: content, with: call)
         } else {
             guard let expression = Self.smallestWrappable(around: token, from: mutant.utf8Offset, length: length)
             else { return nil }
@@ -36,6 +37,21 @@ struct ActivationInstrumenter: Sendable {
     }
 
     // MARK: - Private
+
+    private static func markingBothCases(from token: TokenSyntax, in content: String, with call: String) -> String? {
+        guard let first = token.ancestorOrSelf(mapping: { $0.as(SwitchCaseSyntax.self) }),
+            let list = first.parent?.as(SwitchCaseListSyntax.self),
+            let index = list.firstIndex(where: { $0.id == Syntax(first).id }),
+            let second = list[list.index(after: index)...].first?.as(SwitchCaseSyntax.self)
+        else { return nil }
+
+        let starts = [first, second].map(\.statements.positionAfterSkippingLeadingTrivia.utf8Offset).sorted(by: >)
+        var marked: String? = content
+        for start in starts {
+            marked = marked.flatMap { UTF8Splice.inserting(call + "; ", at: start, in: $0) }
+        }
+        return marked
+    }
 
     private static func smallestWrappable(around token: TokenSyntax, from offset: Int, length: Int) -> ExprSyntax? {
         var node: Syntax? = Syntax(token)
