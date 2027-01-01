@@ -62,3 +62,102 @@ jobs:
         run: gh release upload ${{ steps.version.outputs.version }} release/${{ steps.version.outputs.artifact_name }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  build-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    container: swift:6.2
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Install the Static Linux SDK
+        run: >
+          swift sdk install
+          https://download.swift.org/swift-6.2.4-release/static-sdk/swift-6.2.4-RELEASE/swift-6.2.4-RELEASE_static-linux-0.1.0.artifactbundle.tar.gz
+          --checksum 24bdf84495dd31a6de2eb679647c1982b747bfbfe1a2060c779d84dcecd902a4
+
+      - name: Verify Swift version
+        run: swift --version
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v5
+        with:
+          path: .build
+          key: linux-${{ matrix.arch }}-spm-release-${{ hashFiles('**/Package.resolved', '**/Package.swift') }}
+          restore-keys: |
+            linux-${{ matrix.arch }}-spm-release-
+            linux-${{ matrix.arch }}-spm-
+
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            [[ ! $VERSION =~ ^v ]] && VERSION="v$VERSION"
+          else
+            VERSION="${{ github.ref_name }}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=swift-mutation-testing-$VERSION-linux-${{ matrix.arch }}.tar.gz" >> "$GITHUB_OUTPUT"
+
+      - name: Inject version
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          VERSION="${VERSION#v}"
+          sed -i "s/0.0.0-dev/$VERSION/" Sources/SwiftMutationTesting/Version.swift
+
+      - name: Build
+        run: swift build -c release --swift-sdk ${{ matrix.arch }}-swift-linux-musl
+
+      - name: Package
+        run: |
+          mkdir -p release
+          cp "$(swift build -c release --swift-sdk ${{ matrix.arch }}-swift-linux-musl --show-bin-path)/swift-mutation-testing" release/
+          strip release/swift-mutation-testing
+          cd release && tar -czf "${{ steps.version.outputs.artifact_name }}" swift-mutation-testing
+
+      - name: Upload the archive for the release job
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-${{ matrix.arch }}
+          path: release/${{ steps.version.outputs.artifact_name }}
+          retention-days: 1
+          if-no-files-found: error
+
+  upload-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: build-linux
+    permissions:
+      contents: write
+    steps:
+      - name: Determine version
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            VERSION="${{ github.event.inputs.version }}"
+            [[ ! $VERSION =~ ^v ]] && VERSION="v$VERSION"
+          else
+            VERSION="${{ github.ref_name }}"
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Download the archives
+        uses: actions/download-artifact@v8
+        with:
+          pattern: linux-*
+          merge-multiple: true
+          path: release
+
+      - name: Upload the archives to the release
+        run: gh release upload ${{ steps.version.outputs.version }} release/*.tar.gz --repo ${{ github.repository }}
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
