@@ -68,6 +68,13 @@ struct LinuxProcessInspectorTests {
         #expect(LinuxProcessInspector(root: root).snapshot() == [ProcessEntry(pid: 30, parentPID: 0, groupID: 30)])
     }
 
+    @Test("Given a root that does not exist, when snapshotted, then there are no processes")
+    func anUnreadableRootHasNoProcesses() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("no-proc-\(UUID().uuidString)")
+
+        #expect(LinuxProcessInspector(root: root).snapshot().isEmpty)
+    }
+
     @Test("Given no root, when an inspector is made, then it reads the system's proc file system")
     func theDefaultRootIsProc() {
         #expect(LinuxProcessInspector().root.path == "/proc")
