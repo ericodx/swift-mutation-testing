@@ -47,13 +47,17 @@ struct ToolRequestsTests {
         #expect(request.arguments.dropLast().suffix(2) == ["-skipMacroValidation", "COMPILER_INDEX_STORE_ENABLE=NO"])
     }
 
-    @Test("Given an SPM build, when requested, then the index store is off")
-    func swiftBuildTestsTurnsTheIndexStoreOff() {
+    @Test("Given an SPM build, when requested, then the index store is off on macOS and untouched elsewhere")
+    func swiftBuildTestsTurnsTheIndexStoreOffOnMacOS() {
         let request = ToolRequests.swiftBuildTests(
             in: Sandbox(rootURL: URL(fileURLWithPath: "/tmp/sandbox")), timeout: 60
         )
 
-        #expect(request.arguments == ["build", "--build-tests", "--disable-index-store"])
+        #if os(macOS)
+            #expect(request.arguments == ["build", "--build-tests", "--disable-index-store"])
+        #else
+            #expect(request.arguments == ["build", "--build-tests"])
+        #endif
     }
 
     @Test("Given an Xcode build, when requested, then the index store is off, before the given arguments")

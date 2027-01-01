@@ -1,0 +1,10 @@
+◇ Test run started.
+↳ Testing Library Version: 6.3.3 (48d727cc1cf4eda)
+↳ Target Platform: aarch64-unknown-linux-gnu
+◇ Suite "Probe suite" started.
+◇ Test "Named failing test" started.
+✘ Test "Named failing test" recorded an issue at ProbeSwiftTests.swift:6:59: Expectation failed: (Probe.add(2, 3) → 5) == 6
+↳ deliberate
+✘ Test "Named failing test" failed after 0.001 seconds with 1 issue.
+✘ Suite "Probe suite" failed after 0.001 seconds with 1 issue.
+✘ Test run with 1 test in 1 suite failed after 0.001 seconds with 1 issue.

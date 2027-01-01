@@ -3,7 +3,7 @@ import Testing
 
 @testable import SwiftMutationTesting
 
-@Suite(.tags(.integration), .serialized, .notInsideAMutationRun, .macOSOnly)
+@Suite(.tags(.integration), .serialized, .notInsideAMutationRun)
 struct PlanShardMergeIntegrationTests {
     @Test(
         "Given a package planned on one copy and run as 4 shards on 4 others, when merged, then the report is the single run's"
