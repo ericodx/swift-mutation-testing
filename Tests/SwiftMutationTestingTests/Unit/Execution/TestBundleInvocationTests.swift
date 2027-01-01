@@ -209,7 +209,8 @@ struct TestBundleInvocationTests {
             ).first
         )
 
-        #expect(request.additionalEnvironment["DYLD_FRAMEWORK_PATH"]?.hasSuffix("Library/Frameworks") == true)
+        #expect(request.additionalEnvironment["DYLD_FRAMEWORK_PATH"]?.hasSuffix("Library/PrivateFrameworks") == true)
+        #expect(request.additionalEnvironment["DYLD_FRAMEWORK_PATH"]?.contains("Library/Frameworks:") == true)
         #expect(request.additionalEnvironment["DYLD_LIBRARY_PATH"]?.hasSuffix("Developer/usr/lib") == true)
     }
 
