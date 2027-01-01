@@ -5,6 +5,8 @@ struct TestOutputParser: Sendable {
         case unviable
     }
 
+    static let crashMarkers = ["Fatal error", "EXC_BAD_INSTRUCTION", "Precondition failed", "*** Program crashed"]
+
     func parse(_ output: String) -> Result {
         var hasTestOutput = false
         var crashed = false
@@ -14,7 +16,7 @@ struct TestOutputParser: Sendable {
                 return .killed(by: name)
             }
 
-            if line.contains("Fatal error") || line.contains("EXC_BAD_INSTRUCTION") {
+            if Self.crashMarkers.contains(where: { line.contains($0) }) {
                 crashed = true
             }
 
@@ -57,18 +59,25 @@ struct TestOutputParser: Sendable {
     }
 
     private func extractXCTestFailure(from line: String) -> String? {
-        let prefix = "Test Case '-["
-        let suffix = "]' failed"
+        let prefix = "Test Case '"
+        let suffix = "' failed"
         let line = line.drop(while: { $0 == " " || $0 == "\t" })
 
         guard line.hasPrefix(prefix), let end = line.range(of: suffix)?.lowerBound else { return nil }
 
-        let inner = String(line[line.index(line.startIndex, offsetBy: prefix.count) ..< end])
-        let parts = inner.split(separator: " ", maxSplits: 1)
+        let inner = line[line.index(line.startIndex, offsetBy: prefix.count) ..< end]
 
-        guard parts.count == 2 else { return nil }
+        if inner.hasPrefix("-["), inner.hasSuffix("]") {
+            let parts = inner.dropFirst(2).dropLast().split(separator: " ", maxSplits: 1)
 
-        return "\(parts[0]).\(parts[1])"
+            guard parts.count == 2 else { return nil }
+
+            return "\(parts[0]).\(parts[1])"
+        }
+
+        guard inner.contains("."), !inner.contains(" ") else { return nil }
+
+        return String(inner)
     }
 
     private func extractSwiftTestingFailure(from line: String) -> String? {
