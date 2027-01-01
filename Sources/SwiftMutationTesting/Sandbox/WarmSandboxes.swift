@@ -3,7 +3,9 @@ import Foundation
 struct WarmSandboxes: Sendable {
     static let prefix = "warm-"
     static let lockName = "lock"
+    static let projectName = "project"
     static let keptDirectories: Set<String> = [".build", ".xmr-derived-data"]
+    static let keptFiles: Set<String> = [lockName, projectName]
 
     var directory: URL = SandboxName.directory
 
@@ -25,8 +27,12 @@ struct WarmSandboxes: Sendable {
     }
 
     static func key(for projectPath: String) -> String {
-        let canonical = URL(fileURLWithPath: projectPath).resolvingSymlinksInPath().path
-        return SHA256.hash(data: Data(canonical.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+        SHA256.hash(data: Data(canonicalPath(of: projectPath).utf8)).prefix(8).map { String(format: "%02x", $0) }
+            .joined()
+    }
+
+    static func canonicalPath(of projectPath: String) -> String {
+        URL(fileURLWithPath: projectPath).resolvingSymlinksInPath().path
     }
 
     static func name(for projectPath: String, slot: Int) -> String {
@@ -39,6 +45,10 @@ struct WarmSandboxes: Sendable {
         guard let descriptor = try Self.lock(url.appendingPathComponent(Self.lockName)) else {
             return try claim(projectPath: projectPath, from: index + 1)
         }
+        _ = FileManager.default.createFile(
+            atPath: url.appendingPathComponent(Self.projectName).path,
+            contents: Data(Self.canonicalPath(of: projectPath).utf8)
+        )
         return (url, Slot(index: index, lockDescriptor: descriptor))
     }
 
@@ -57,11 +67,41 @@ struct WarmSandboxes: Sendable {
         }
     }
 
+    func removeAbandoned() {
+        let contents =
+            (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)) ?? []
+        for url in contents where url.lastPathComponent.hasPrefix(Self.prefix) {
+            guard let descriptor = try? Self.lock(url.appendingPathComponent(Self.lockName)) else { continue }
+            if Self.isAbandoned(url) { try? FileManager.default.removeItem(at: url) }
+            close(descriptor)
+        }
+    }
+
     func prune(_ sandboxURL: URL, keeping kept: Set<String>) throws {
         try prune(sandboxURL, relativePath: "", keeping: kept)
     }
 
     // MARK: - Private
+
+    private static func isAbandoned(_ slot: URL) -> Bool {
+        if let recorded = try? String(contentsOf: slot.appendingPathComponent(projectName), encoding: .utf8) {
+            return !FileManager.default.fileExists(atPath: recorded)
+        }
+        return !holdsAResolvingLink(slot, atTopLevel: true)
+    }
+
+    private static func holdsAResolvingLink(_ directory: URL, atTopLevel: Bool) -> Bool {
+        let items =
+            (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey]
+            )) ?? []
+        return items.contains { item in
+            if atTopLevel, keptDirectories.contains(item.lastPathComponent) { return false }
+            let values = try? item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            if values?.isSymbolicLink == true { return FileManager.default.fileExists(atPath: item.path) }
+            return values?.isDirectory == true && holdsAResolvingLink(item, atTopLevel: false)
+        }
+    }
 
     private static func lock(_ url: URL) throws -> Int32? {
         let descriptor = open(url.path, O_WRONLY | O_CREAT | O_CLOEXEC, 0o644)
@@ -85,7 +125,7 @@ struct WarmSandboxes: Sendable {
             let name = item.lastPathComponent
             let itemRelativePath = relativePath.isEmpty ? name : relativePath + "/" + name
 
-            if relativePath.isEmpty, Self.keptDirectories.contains(name) || name == Self.lockName { continue }
+            if relativePath.isEmpty, Self.keptDirectories.contains(name) || Self.keptFiles.contains(name) { continue }
             if kept.contains(itemRelativePath) { continue }
 
             let values = try item.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])

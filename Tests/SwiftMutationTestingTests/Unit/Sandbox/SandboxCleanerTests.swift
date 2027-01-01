@@ -101,6 +101,25 @@ struct SandboxCleanerTests {
         #expect(FileManager.default.fileExists(atPath: asAnotherRunSeesIt.path))
     }
 
+    @Test("Given a kept slot whose project is gone, when removeOrphaned called, then the slot goes with the xmr ones")
+    func removeOrphanedSweepsTheAbandonedSlots() throws {
+        let baseDir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(baseDir) }
+        let project = baseDir.appendingPathComponent("project")
+        try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
+        let warm = WarmSandboxes(directory: baseDir)
+        let (slot, lock) = try warm.claim(projectPath: project.path)
+        lock.unlock()
+        let orphan = baseDir.appendingPathComponent("\(SandboxName.prefix)999999-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: orphan, withIntermediateDirectories: true)
+        try FileManager.default.removeItem(at: project)
+
+        SandboxCleaner.removeOrphaned(in: baseDir)
+
+        #expect(!FileManager.default.fileExists(atPath: slot.path))
+        #expect(!FileManager.default.fileExists(atPath: orphan.path))
+    }
+
     @Test("Given non-xmr directories, when removeOrphaned called, then they are preserved")
     func removeOrphanedPreservesNonXmrDirectories() throws {
         let baseDir = try FileHelpers.makeTemporaryDirectory()

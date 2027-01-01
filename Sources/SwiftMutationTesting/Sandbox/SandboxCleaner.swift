@@ -52,6 +52,7 @@ enum SandboxCleaner {
             guard !SandboxName.isOwnerAlive(of: url.lastPathComponent) else { continue }
             try? FileManager.default.removeItem(at: url)
         }
+        WarmSandboxes(directory: directory).removeAbandoned()
     }
 
     static func register(_ sandbox: Sandbox, in registry: SandboxRegistry = .shared) {

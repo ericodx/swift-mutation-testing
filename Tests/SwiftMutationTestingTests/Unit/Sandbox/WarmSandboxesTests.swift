@@ -29,6 +29,10 @@ struct WarmSandboxesTests {
             try String(contentsOf: first.appendingPathComponent(WarmSandboxes.lockName), encoding: .utf8)
                 == "\(getpid())\n"
         )
+        #expect(
+            try String(contentsOf: first.appendingPathComponent(WarmSandboxes.projectName), encoding: .utf8)
+                == project.resolvingSymlinksInPath().path
+        )
     }
 
     @Test("Given a slot whose lock cannot be created, when claimed, then the error names the lock's path")
@@ -123,6 +127,65 @@ struct WarmSandboxesTests {
         #expect(warm.slots(of: project.path).map(\.lastPathComponent) == [held.lastPathComponent])
     }
 
+    @Test("Given slots whose recorded project is gone or kept, when abandoned ones removed, then only the gone go")
+    func removeAbandonedFollowsTheRecordedProject() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let project = try makeProject(in: dir)
+        let gone = try makeProject(in: dir, named: "gone")
+        let held = try makeProject(in: dir, named: "held")
+        let warm = WarmSandboxes(directory: dir.appendingPathComponent("sandboxes"))
+        let (alive, aliveSlot) = try warm.claim(projectPath: project.path)
+        aliveSlot.unlock()
+        let (abandoned, abandonedSlot) = try warm.claim(projectPath: gone.path)
+        abandonedSlot.unlock()
+        let (locked, lockedSlot) = try warm.claim(projectPath: held.path)
+        defer { lockedSlot.unlock() }
+        let other = warm.directory.appendingPathComponent("other")
+        try FileManager.default.createDirectory(at: other, withIntermediateDirectories: true)
+        try FileManager.default.removeItem(at: gone)
+        try FileManager.default.removeItem(at: held)
+
+        warm.removeAbandoned()
+
+        #expect(FileManager.default.fileExists(atPath: alive.path))
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+        #expect(FileManager.default.fileExists(atPath: locked.path))
+        #expect(FileManager.default.fileExists(atPath: other.path))
+    }
+
+    @Test("Given slots without a project file, when abandoned ones removed, then those with no live link go")
+    func removeAbandonedFollowsTheLinksOfASlotWithoutAProjectFile() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let project = try makeProject(in: dir)
+        let warm = WarmSandboxes(directory: dir.appendingPathComponent("sandboxes"))
+        let linked = try makeLegacySlot(in: warm.directory, named: "warm-linked-0")
+        try FileManager.default.createDirectory(
+            at: linked.appendingPathComponent("Sources/App"), withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: linked.appendingPathComponent("Sources/App/A.swift"),
+            withDestinationURL: project.appendingPathComponent("A.swift")
+        )
+        let dangling = try makeLegacySlot(in: warm.directory, named: "warm-dangling-0")
+        try FileManager.default.createSymbolicLink(
+            at: dangling.appendingPathComponent("B.swift"),
+            withDestinationURL: dir.appendingPathComponent("missing/B.swift")
+        )
+        let bare = try makeLegacySlot(in: warm.directory, named: "warm-bare-0")
+        try FileHelpers.write("built", named: "App.o", in: bare.appendingPathComponent(".build"))
+        let unlockable = warm.directory.appendingPathComponent("warm-file-0")
+        try "not a directory".write(to: unlockable, atomically: true, encoding: .utf8)
+
+        warm.removeAbandoned()
+
+        #expect(FileManager.default.fileExists(atPath: linked.path))
+        #expect(!FileManager.default.fileExists(atPath: dangling.path))
+        #expect(!FileManager.default.fileExists(atPath: bare.path))
+        #expect(FileManager.default.fileExists(atPath: unlockable.path))
+    }
+
     @Test(
         "Given a sandbox from an earlier run, when pruned, then the build directories, the lock and the kept files stay"
     )
@@ -131,7 +194,7 @@ struct WarmSandboxesTests {
         defer { FileHelpers.cleanup(dir) }
         let sandbox = dir.appendingPathComponent("sandbox")
         for path in [
-            ".build/debug/App.o", ".xmr-derived-data/Build/x", "lock", "Sources/App/Kept.swift",
+            ".build/debug/App.o", ".xmr-derived-data/Build/x", "lock", "project", "Sources/App/Kept.swift",
             "Sources/App/Stale.swift", "Sources/Other/Old.swift", "Package.swift",
         ] {
             let url = sandbox.appendingPathComponent(path)
@@ -147,18 +210,27 @@ struct WarmSandboxesTests {
         #expect(
             remaining == [
                 ".build", ".build/debug", ".build/debug/App.o", ".xmr-derived-data", ".xmr-derived-data/Build",
-                ".xmr-derived-data/Build/x", "Sources", "Sources/App", "Sources/App/Kept.swift", "lock",
+                ".xmr-derived-data/Build/x", "Sources", "Sources/App", "Sources/App/Kept.swift", "lock", "project",
             ]
         )
     }
 
     // MARK: - Private
 
-    private func makeProject(in dir: URL) throws -> URL {
-        let project = dir.appendingPathComponent("project")
+    private func makeProject(in dir: URL, named name: String = "project") throws -> URL {
+        let project = dir.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: project, withIntermediateDirectories: true)
         try FileHelpers.write("let a = 1", named: "A.swift", in: project)
         return project
+    }
+
+    private func makeLegacySlot(in directory: URL, named name: String) throws -> URL {
+        let slot = directory.appendingPathComponent(name)
+        try FileManager.default.createDirectory(
+            at: slot.appendingPathComponent(".build"), withIntermediateDirectories: true
+        )
+        try FileHelpers.write("0\n", named: WarmSandboxes.lockName, in: slot)
+        return slot
     }
 
     private static func holdLock(at url: URL) throws -> Process {
