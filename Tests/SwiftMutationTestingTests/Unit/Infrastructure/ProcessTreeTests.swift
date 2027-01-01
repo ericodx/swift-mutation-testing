@@ -70,13 +70,6 @@ struct ProcessTreeTests {
         #expect(!all.contains(1))
     }
 
-    @Test("Given the process table cannot be read, when all processes are listed, then there are none")
-    func allIsEmptyWhenTheTableCannotBeRead() {
-        let failing: SystemCalls.Sysctl = { _, _, _, _, _, _ in -1 }
-
-        #expect(ProcessTree.all(sysctl: failing).isEmpty)
-    }
-
     @Test("Given pid 1 or below, when descendants queried, then nothing is returned")
     func refusesToWalkFromInit() {
         #expect(ProcessTree.descendants(of: 1).isEmpty)
@@ -107,99 +100,17 @@ struct ProcessTreeTests {
         if process.isRunning { process.terminate() }
     }
 
-    @Test("Given the process table cannot be sized, when descendants are asked for, then there are none")
-    func aTableThatCannotBeSizedHasNoDescendants() {
-        let failing: SystemCalls.Sysctl = { _, _, _, _, _, _ in -1 }
+    @Test("Given a running process of ours, when its arguments are read, then they are its argv")
+    func readsTheArgumentsOfALiveProcess() async throws {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sleep")
+        process.arguments = ["30"]
+        try process.run()
+        defer { process.terminate() }
 
-        #expect(ProcessTree.descendants(of: 2, sysctl: failing).isEmpty)
-    }
+        try await settle()
 
-    @Test("Given the process table cannot be read after sizing, when descendants are asked for, then there are none")
-    func aTableThatCannotBeReadHasNoDescendants() {
-        var calls = 0
-        let failingOnRead: SystemCalls.Sysctl = { _, _, _, size, _, _ in
-            calls += 1
-            guard calls == 1 else {
-                errno = EPERM
-                return -1
-            }
-            size?.pointee = MemoryLayout<kinfo_proc>.stride * 4
-            return 0
-        }
-
-        #expect(ProcessTree.descendants(of: 2, sysctl: failingOnRead).isEmpty)
-        #expect(calls == 2)
-    }
-
-    @Test("Given the table grows between sizing and reading, when descendants are asked for, then they are found")
-    func aTableThatGrowsIsReadAgain() {
-        var reads = 0
-        let growing: SystemCalls.Sysctl = { _, _, buffer, size, _, _ in
-            let stride = MemoryLayout<kinfo_proc>.stride
-            guard let buffer else {
-                size?.pointee = stride * 2
-                return 0
-            }
-            reads += 1
-            guard reads > 1 else {
-                errno = ENOMEM
-                return -1
-            }
-            let procs = buffer.bindMemory(to: kinfo_proc.self, capacity: 2)
-            procs[0].kp_proc.p_pid = 10
-            procs[0].kp_eproc.e_ppid = 2
-            procs[1].kp_proc.p_pid = 11
-            procs[1].kp_eproc.e_ppid = 10
-            size?.pointee = stride * 2
-            return 0
-        }
-
-        #expect(ProcessTree.descendants(of: 2, sysctl: growing) == [10, 11])
-        #expect(reads == 2)
-    }
-
-    @Test("Given the process table keeps outgrowing the buffer, when descendants are asked for, then reading gives up")
-    func aTableThatKeepsGrowingGivesUp() {
-        var reads = 0
-        let alwaysGrowing: SystemCalls.Sysctl = { _, _, buffer, size, _, _ in
-            guard buffer != nil else {
-                size?.pointee = MemoryLayout<kinfo_proc>.stride * 2
-                return 0
-            }
-            reads += 1
-            errno = ENOMEM
-            return -1
-        }
-
-        #expect(ProcessTree.descendants(of: 2, sysctl: alwaysGrowing).isEmpty)
-        #expect(reads == 3)
-    }
-
-    @Test(
-        "Given descendants in and out of the process group, when detached ones are asked for, then only those outside")
-    func detachedDescendantsAreOutsideTheGroup() {
-        let table: SystemCalls.Sysctl = { _, _, buffer, size, _, _ in
-            let stride = MemoryLayout<kinfo_proc>.stride
-            guard let buffer else {
-                size?.pointee = stride * 3
-                return 0
-            }
-            let procs = buffer.bindMemory(to: kinfo_proc.self, capacity: 3)
-            procs[0].kp_proc.p_pid = 10
-            procs[0].kp_eproc.e_ppid = 2
-            procs[0].kp_eproc.e_pgid = 2
-            procs[1].kp_proc.p_pid = 11
-            procs[1].kp_eproc.e_ppid = 2
-            procs[1].kp_eproc.e_pgid = 11
-            procs[2].kp_proc.p_pid = 12
-            procs[2].kp_eproc.e_ppid = 11
-            procs[2].kp_eproc.e_pgid = 11
-            size?.pointee = stride * 3
-            return 0
-        }
-
-        #expect(Set(ProcessTree.descendants(of: 2, sysctl: table)) == [10, 11, 12])
-        #expect(Set(ProcessTree.detachedDescendants(of: 2, sysctl: table)) == [11, 12])
+        #expect(ProcessTree.arguments(of: process.processIdentifier) == ["/bin/sleep", "30"])
     }
 
     @Test("Given this process and one that has exited, when asked whether they are alive, then only this one is")

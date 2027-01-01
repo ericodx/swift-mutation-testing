@@ -31,10 +31,10 @@ struct InactiveRegionExtractorTests {
         #expect(inactive == ["#if os(Windows)\nlet a = 1 + 2"])
     }
 
-    @Test("Given an os(macOS) branch with an else, when extracted, then the else clause is inactive")
+    @Test("Given an active branch with an else, when extracted, then the else clause is inactive")
     func elseOfActiveBranchIsInactive() {
         let code = """
-            #if os(macOS)
+            #if canImport(Foundation)
             let a = 1 + 2
             #else
             let b = 3 + 4
@@ -49,16 +49,16 @@ struct InactiveRegionExtractorTests {
     @Test("Given canImport of an absent module, when extracted, then its clause is inactive")
     func absentModuleIsInactive() {
         let code = """
-            #if canImport(Glibc)
+            #if canImport(WinSDK)
             let a = 1 + 2
-            #elseif canImport(Darwin)
+            #elseif canImport(Foundation)
             let b = 3 + 4
             #endif
             """
 
         let inactive = inactiveText(in: code)
 
-        #expect(inactive == ["#if canImport(Glibc)\nlet a = 1 + 2"])
+        #expect(inactive == ["#if canImport(WinSDK)\nlet a = 1 + 2"])
     }
 
     @Test("Given canImport of an unknown module, when extracted, then no clause is inactive")

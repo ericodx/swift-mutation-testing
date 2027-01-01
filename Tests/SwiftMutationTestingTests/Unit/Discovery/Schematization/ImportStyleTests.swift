@@ -54,7 +54,7 @@ struct ImportStyleTests {
     @Test("Given an import nested in two active #if blocks, when read, then it is seen")
     func anImportInsideNestedConditionsIsSeen() {
         let syntax = Parser.parse(
-            source: "#if canImport(Darwin)\n#if DEBUG\ninternal import Foundation\n#endif\n#endif\nfunc f() {}"
+            source: "#if canImport(Foundation)\n#if DEBUG\ninternal import Foundation\n#endif\n#endif\nfunc f() {}"
         )
 
         #expect(ImportStyle.importsFoundation(syntax))
@@ -64,7 +64,7 @@ struct ImportStyleTests {
     @Test("Given a Foundation import only in an inactive #if clause, when read, then it is not seen")
     func anImportInsideAnInactiveClauseIsIgnored() {
         let syntax = Parser.parse(
-            source: "#if os(Linux)\ninternal import Foundation\n#else\nimport Darwin\n#endif\nfunc f() {}"
+            source: "#if os(Windows)\ninternal import Foundation\n#else\nimport Darwin\n#endif\nfunc f() {}"
         )
 
         #expect(!ImportStyle.importsFoundation(syntax))
