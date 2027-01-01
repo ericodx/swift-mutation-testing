@@ -11,6 +11,7 @@ struct MutationReportConfig: Sendable, Codable, Equatable {
     let planSha256: String
     let shard: String?
     let trust: MutationReportTrust?
+    let scoreByTier: [String: Double?]?
 }
 
 struct MutationReportTrust: Sendable, Codable, Equatable {

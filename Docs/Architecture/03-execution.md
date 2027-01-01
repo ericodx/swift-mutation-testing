@@ -374,11 +374,13 @@ undetected = survived + noCoverage
 score      = detected / (detected + undetected) × 100   (none, printed n/a, when nothing is testable)
 ```
 
+When the results span more than one operator tier, every report also shows the cumulative score of each tier (`RunnerSummary.score(upTo:)`), the last being the overall score; the gate compares the overall score alone.
+
 | Reporter | Format | Activated by |
 |---|---|---|
 | `TextReporter` | Human-readable console summary | Always |
-| `JsonReporter` | Stryker mutation-testing-report schema, plus the run's identity in `config` and each mutant's `fingerprint` and `activated` | `--output <path>` |
-| `HtmlReporter` | HTML dashboard: score, totals, a row per file | `--html-output <path>` |
+| `JsonReporter` | Stryker mutation-testing-report schema, plus the run's identity and, for several tiers, `scoreByTier` in `config`, and each mutant's `fingerprint` and `activated` | `--output <path>` |
+| `HtmlReporter` | HTML dashboard: score, the score by tier for several tiers, totals, a row per file | `--html-output <path>` |
 | `SonarReporter` | SonarQube generic issue import format: survivors `MAJOR`, no-coverage `MINOR` | `--sonar-output <path>` |
 | `SarifReporter` | SARIF 2.1.0 of the undetected mutants, one rule per operator, for GitHub code scanning (at most 25,000 results) | `--sarif-output <path>` |
 | `MarkdownReporter` | Markdown summary, with the quality gate, for CI job summaries | `--markdown-output <path>` |

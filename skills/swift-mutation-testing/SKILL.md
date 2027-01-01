@@ -75,6 +75,8 @@ undetected = survived + noCoverage
 score      = detected / (detected + undetected) × 100
 ```
 
+With `--operator-tier experimental` two more lines follow the overall score, `default tier: 94.1%` and `experimental tier (all operators): 85.3%`: the first is the number a default run gives and is the one to compare with the project's usual score; the second is the overall score. The JSON report carries them as `config.scoreByTier`. A default run prints no tier line.
+
 Each mutant in the JSON report (`files["/Sources/Foo.swift"].mutants[]`) carries `mutatorName`, `originalText`, `replacement`, `location.start.line` and `.column` (both 1-based), `status`, `killedBy` when a test killed it, and a `fingerprint` that identifies the mutant across runs. Its `status` is one of:
 
 | `status` | Meaning | Action |

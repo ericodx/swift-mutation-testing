@@ -71,7 +71,7 @@ struct QualityGate: Sendable {
 
 "Undetected" is `RunnerSummary.undetected` — survived and no coverage — so a new mutant without coverage counts as a new survivor. Timeouts are detected, as in the score. A check that needs a baseline is skipped when there is none.
 
-`RunnerSummary.score` is `nil` when no mutant could be tested — every one unviable. The two score checks then carry `nil` (`.minScore(score: nil, …)`, `.scoreDrop(drop: nil, …)`) and fail: a run that measured nothing must not pass a gate that asks for a score.
+The score compared is `RunnerSummary.score`, over every operator that ran, whatever the tiers present; the score by tier of `RunnerSummary+Tiers.swift` is shown, not gated. `RunnerSummary.score` is `nil` when no mutant could be tested — every one unviable. The two score checks then carry `nil` (`.minScore(score: nil, …)`, `.scoreDrop(drop: nil, …)`) and fail: a run that measured nothing must not pass a gate that asks for a score.
 
 With a baseline, the result also lists the new undetected mutants, sorted by file and line, and counts the baseline's mutants that are no longer undetected (`fixedCount`). Both are informational.
 

@@ -930,6 +930,8 @@ Undetected mutants:
   Sources/Validator.swift:67:12   NegateConditional   survived
 
 Overall mutation score: 85.3%
+default tier: 94.1%
+experimental tier (all operators): 85.3%
 Detected: 122 (killed 122, timeout 0) / Undetected: 21 (survived 18, no coverage 3)
 Killed: 122 / Survived: 18 / Timeouts: 0 / Unviable: 4 / NoCoverage: 3
 Inconclusive: 1 (timeout: 0, activationUnknown: 1, notActivated: 0)
@@ -948,6 +950,8 @@ score      = detected / (detected + undetected) × 100
 ```
 
 A mutant killed by a crash counts as killed. Unviable mutants are excluded from both numerator and denominator. The `Detected` line shows both sides of the fraction, so a score earned by timeouts is visible. This is the formula the Stryker schema applies, so the JSON report scores the same in any Stryker-compatible viewer — see [Mutation score](MUTATION-RESULTS.md#mutation-score).
+
+When the run's operators span more than one [tier](#operator-tiers), one line per tier follows the overall score — `default tier: 94.1%`, then `experimental tier (all operators): 85.3%` — each the same formula over the mutants of the operators up to that tier, so the first is the number a `default` run would give and the last is the overall score. The HTML report shows them in a small table under the score, the Markdown summary as a list, and the JSON report as `config.scoreByTier`, a map from tier name to score (or `null` when the tier has no testable mutant). A run of one tier prints exactly what it printed before, and the JSON has no such field. `merge` recomputes the tier scores from the merged results, as it does the score. See [Score by tier](MUTATION-RESULTS.md#score-by-tier).
 
 ### Quiet mode (`--quiet`)
 
@@ -1193,6 +1197,8 @@ By default a completed run exits with `0` whatever the score. The quality gate t
 | Inconclusive mutants | `--max-inconclusive` / `max-inconclusive` | more than N mutants timed out or were killed without confirmed activation |
 
 Any combination can be set, on the command line or in `.swift-mutation-testing.yml`; the command line wins. Timeouts count as detected, as they do in the score.
+
+The score the gate compares is the run's overall score, over every operator that ran, whatever the [tiers](#operator-tiers) present. A run with `--operator-tier experimental` scores lower than a `default` run of the same project, since the experimental operators leave more survivors: choose `--min-score` for the tier you run, and keep the tier the same between a baseline and the runs measured against it.
 
 An integrity warning is a verdict the test suite gave for a reason other than the mutation: a flaky or broken test, or a fault in the environment. See [Integrity warnings](MUTATION-RESULTS.md#integrity-warnings). Unset, they are listed and never fail the run; `--max-integrity-warnings 0` makes CI fail on the first one, so a flaky suite cannot keep inflating the score. This policy needs no baseline.
 

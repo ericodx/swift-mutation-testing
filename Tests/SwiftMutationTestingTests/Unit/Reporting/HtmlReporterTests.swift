@@ -28,6 +28,42 @@ struct HtmlReporterTests {
         #expect(html.contains("Mutation Testing Report"))
     }
 
+    @Test("Given results of two tiers, when report called, then a tier table follows the score")
+    func tierTableFollowsTheScore() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("r.html").path
+        let summary = RunnerSummary(
+            results: [
+                makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional"),
+                makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects"),
+            ],
+            totalDuration: 1
+        )
+
+        try HtmlReporter(outputPath: path, projectRoot: dir.path).report(summary)
+
+        let html = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(html.contains("<table class=\"tier-table\">"))
+        #expect(html.contains("<tr><td>default tier</td><td>100.0%</td></tr>"))
+        #expect(html.contains("<tr><td>experimental tier (all operators)</td><td>50.0%</td></tr>"))
+    }
+
+    @Test("Given results of one tier, when report called, then there is no tier table")
+    func noTierTableForOneTier() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("r.html").path
+        let summary = RunnerSummary(
+            results: [makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional")],
+            totalDuration: 1
+        )
+
+        try HtmlReporter(outputPath: path, projectRoot: dir.path).report(summary)
+
+        #expect(!(try String(contentsOfFile: path, encoding: .utf8)).contains("tier-table"))
+    }
+
     @Test("Given only unviable mutants, when report called, then the score is n/a")
     func reportShowsNoScoreWithoutTestedMutants() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

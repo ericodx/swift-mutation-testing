@@ -14,6 +14,10 @@ struct MarkdownReporter: Sendable {
         var lines = ["## Mutation testing", ""]
         lines.append("**Mutation score: \(summary.formattedScore)**")
         lines.append("")
+        if !summary.tierScoreLines.isEmpty {
+            lines.append(contentsOf: summary.tierScoreLines.map { "- \($0)" })
+            lines.append("")
+        }
         lines.append(summary.detectionLine)
         lines.append("")
         lines.append(

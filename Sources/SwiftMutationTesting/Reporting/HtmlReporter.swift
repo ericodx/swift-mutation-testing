@@ -12,7 +12,20 @@ struct HtmlReporter: Sendable {
     private func buildHtml(_ summary: RunnerSummary) -> String {
         let rows = buildRows(summary)
         let totals = buildTotals(summary)
-        return htmlTemplate(score: summary.formattedScore, detection: summary.detectionLine, totals: totals, rows: rows)
+        return htmlTemplate(
+            score: summary.formattedScore, tiers: buildTierTable(summary), detection: summary.detectionLine,
+            totals: totals, rows: rows
+        )
+    }
+
+    private func buildTierTable(_ summary: RunnerSummary) -> String {
+        let tiers = summary.tierScores
+        guard !tiers.isEmpty else { return "" }
+        let rows = tiers.map {
+            "<tr><td>\($0.tier.scoreLabel.htmlEscaped)</td><td>\(RunnerSummary.formatted($0.score))</td></tr>"
+        }.joined()
+        return "<table class=\"tier-table\"><thead><tr><th>Tier</th><th>Score</th></tr></thead>"
+            + "<tbody>\(rows)</tbody></table>"
     }
 
     private func scoreColorClass(_ score: Double?) -> String {
@@ -66,7 +79,9 @@ struct HtmlReporter: Sendable {
         return pairs.map { "\($0.0): \($0.1)" }.joined(separator: " / ")
     }
 
-    private func htmlTemplate(score: String, detection: String, totals: String, rows: String) -> String {
+    private func htmlTemplate(
+        score: String, tiers: String, detection: String, totals: String, rows: String
+    ) -> String {
         """
         <!DOCTYPE html>
         <html lang="en">
@@ -94,6 +109,7 @@ struct HtmlReporter: Sendable {
         <body>
             <h1>Mutation Testing Report</h1>
             <p class="score">Score: \(score)</p>
+            \(tiers)
             <p>\(detection.htmlEscaped)</p>
             <p>\(totals)</p>
             <table>
