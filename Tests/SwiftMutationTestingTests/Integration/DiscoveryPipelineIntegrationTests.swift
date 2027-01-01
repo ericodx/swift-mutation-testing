@@ -86,6 +86,28 @@ struct DiscoveryPipelineIntegrationTests {
         #expect(!result.mutants.contains { $0.operatorIdentifier == "ArithmeticOperatorReplacement" })
     }
 
+    @Test(
+        "Given a void function of one call, when run with the experimental tier, then only the body operator mutates it"
+    )
+    func aOneCallVoidFunctionIsEmptiedNotTrimmed() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let sources = dir.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        try "final class Store {\n    var items: [Int] = []\n    func save(_ x: Int) { items.append(x) }\n}\n"
+            .write(to: sources.appendingPathComponent("Store.swift"), atomically: true, encoding: .utf8)
+        let input = makeDiscoveryInput(
+            projectPath: dir.path, sourcesPath: sources.path,
+            operators: OperatorRegistry.operatorNames(upTo: .experimental)
+        )
+
+        let result = try await pipeline.run(input: input)
+
+        #expect(result.mutants.map(\.operatorIdentifier) == ["RemoveVoidFunctionBody"])
+        #expect(result.mutants.map(\.description) == ["empty the body of save()"])
+        #expect(result.mutants.allSatisfy { $0.isSchematizable })
+    }
+
     @Test("Given CalcApp fixture with specific operators, when run, then only those operators produce mutants")
     func specificOperatorsAreRespected() async throws {
         let input = makeInput(operators: ["RelationalOperatorReplacement"])

@@ -42,6 +42,22 @@ struct SchemataGeneratorTests {
         #expect(result.contains(".activated()"))
     }
 
+    @Test("Given a mutant that empties a void body, when generated, then its case holds only the marker and parses")
+    func anEmptiedBodyIsACaseWithTheMarkerAlone() {
+        let source = makeParsedSource("func save(_ x: Int) {\n    items.append(x)\n    count += 1\n}")
+        let mutations = mutationsWithIndices(source, op: RemoveVoidFunctionBody())
+
+        let result = generator.generate(source: source, mutations: mutations).content
+
+        #expect(mutations.count == 1)
+        let caseBody = result.components(separatedBy: "case \"swift-mutation-testing_0\":\n")[1]
+            .components(separatedBy: "\ndefault:")[0]
+        #expect(caseBody.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("let _ = "))
+        #expect(caseBody.contains(".activated()"))
+        #expect(!caseBody.contains("items.append"))
+        #expect(Parser.parse(source: result).hasError == false)
+    }
+
     @Test("Given mutation, when generated, then original text appears in default body")
     func originalTextAppearsInDefaultBody() {
         let source = makeParsedSource("func f() { let x = true }")
