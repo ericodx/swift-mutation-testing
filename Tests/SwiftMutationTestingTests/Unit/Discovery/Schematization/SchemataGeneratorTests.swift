@@ -58,6 +58,21 @@ struct SchemataGeneratorTests {
         #expect(Parser.parse(source: result).hasError == false)
     }
 
+    @Test("Given a swapped-case mutant, when generated, then its case holds the swapped switch and parses")
+    func aSwappedCaseMutantIsSchematized() {
+        let source = makeParsedSource(
+            "func f(_ m: Mode) -> Int {\n    switch m {\n    case .a: return 1\n    case .b: return 2\n    }\n}"
+        )
+        let mutations = mutationsWithIndices(source, op: SwapSwitchCaseBodies())
+
+        let result = generator.generate(source: source, mutations: mutations).content
+
+        #expect(mutations.count == 1)
+        #expect(result.contains("case .a: return 2\n    case .b: return 1"))
+        #expect(result.contains("case .a: return 1\n    case .b: return 2"))
+        #expect(Parser.parse(source: result).hasError == false)
+    }
+
     @Test("Given mutation, when generated, then original text appears in default body")
     func originalTextAppearsInDefaultBody() {
         let source = makeParsedSource("func f() { let x = true }")
