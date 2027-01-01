@@ -58,6 +58,13 @@ struct ActivationInstrumenterTests {
         #expect(result.hasPrefix("let f = {\n    \(activated)\n    run()\n}"))
     }
 
+    @Test("Given a compound assignment, when instrumented, then the whole assignment is wrapped")
+    func wrapsAWholeCompoundAssignment() throws {
+        let result = try #require(instrument("var x = 1\nfunc f() { x -= 1 }", at: "-="))
+
+        #expect(result.hasPrefix("var x = 1\nfunc f() { \(wrap)(x -= 1) }"))
+    }
+
     @Test("Given a mutant that empties a body, when instrumented, then the only statement is the activation call")
     func anEmptiedBodyHoldsOnlyTheActivationCall() throws {
         let mutated = "final class S {\n    func save(_ x: Int) {\n        \n    }\n}"

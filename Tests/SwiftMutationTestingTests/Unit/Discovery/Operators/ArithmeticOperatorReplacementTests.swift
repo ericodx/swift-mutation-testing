@@ -6,6 +6,13 @@ import Testing
 struct ArithmeticOperatorReplacementTests {
     private let op = ArithmeticOperatorReplacement()
 
+    @Test("Given compound assignments, when visited by the arithmetic operator, then nothing is produced")
+    func compoundAssignmentsAreNotArithmeticOperators() {
+        let source = makeParsedSource("func f() { var x = 1; x += 1; x -= 1; x *= 2; x /= 2; x %= 2 }")
+
+        #expect(op.mutations(in: source).isEmpty)
+    }
+
     @Test("Given the wildcard of an availability check, when visited, then it is not an operator")
     func anAvailabilityWildcardIsNotAnOperator() {
         let source = makeParsedSource("func f() { if #available(macOS 10.15, *) { g() } }")

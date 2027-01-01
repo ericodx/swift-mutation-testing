@@ -51,3 +51,4 @@ typealias NegateConditional = VisitorOperator<NegateConditionalVisitor>
 typealias SwapTernary = VisitorOperator<SwapTernaryVisitor>
 typealias SwapRangeOperator = VisitorOperator<SwapRangeOperatorVisitor>
 typealias RemoveVoidFunctionBody = VisitorOperator<RemoveVoidFunctionBodyVisitor>
+typealias CompoundAssignmentReplacement = VisitorOperator<CompoundAssignmentVisitor>

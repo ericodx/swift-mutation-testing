@@ -43,7 +43,7 @@ struct RemoveSideEffects: MutationOperator {
 }
 ```
 
-All nine mutation operators conform to `MutationOperator`, and eight are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
+All ten mutation operators conform to `MutationOperator`, and nine are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
 
 `OperatorOptions` is what a run can configure on its operators — today only the calls `RemoveSideEffects` leaves alone. `OperatorRegistry.operators(named:options:)` passes it to every selected operator through `configured(with:)`, which returns the operator itself unless it overrides the default; `RemoveSideEffects` returns a copy carrying the set. The registry's entries themselves are built without options, so the identifiers, tiers and loop-risk flags do not depend on a run.
 
@@ -54,7 +54,7 @@ What an operator is comes from its visitor's statics, read through the operator:
 | `identifier` | The name reports, configuration files and `--operator` use; each visitor also stamps it on its `MutationPoint`s |
 | `summary` | A short title — the SARIF rule's `shortDescription` |
 | `explanation` | What the operator changes and what a survivor usually means — the SARIF rule's `fullDescription` |
-| `isLoopRisky` | Whether a mutation inside a loop body could keep the loop from ending; `true` only for `ArithmeticOperatorReplacement` and `RemoveSideEffects` |
+| `isLoopRisky` | Whether a mutation inside a loop body could keep the loop from ending; `true` for `ArithmeticOperatorReplacement`, `CompoundAssignmentReplacement` and `RemoveSideEffects` |
 
 `OperatorRegistry` ([03 — Discovery Pipeline](03-discovery-pipeline.md)) holds the instances and exposes them as `OperatorDescription` values (`descriptions`, `description(named:)`), each carrying its tier; `SarifRuleCatalog` and the `operators` command read the names and descriptions from there, so adding an operator to the registry is all it takes for both to know it.
 
@@ -102,7 +102,7 @@ Classifies the structural shape of the replacement, independent of the specific 
 
 | Case | Used by |
 |---|---|
-| `binaryOperator` | `RelationalOperatorReplacement`, `LogicalOperatorReplacement`, `ArithmeticOperatorReplacement`, `SwapRangeOperator` |
+| `binaryOperator` | `RelationalOperatorReplacement`, `LogicalOperatorReplacement`, `ArithmeticOperatorReplacement`, `SwapRangeOperator`, `CompoundAssignmentReplacement` |
 | `prefixOperator` | (reserved) |
 | `booleanLiteral` | `BooleanLiteralReplacement` |
 | `swapTernary` | `SwapTernary` |
@@ -326,6 +326,30 @@ Not loop-risky by its own rule, since it never touches a loop condition, but emp
 
 ---
 
+## CompoundAssignmentReplacement
+
+```swift
+typealias CompoundAssignmentReplacement = VisitorOperator<CompoundAssignmentVisitor>
+
+final class CompoundAssignmentVisitor: MutationSyntaxVisitor, OperatorVisitor {
+    static let operatorIdentifier: String
+    static let summary: String
+    static let explanation: String
+    static let isLoopRisky: Bool
+    override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind
+}
+```
+
+Swaps a compound assignment operator for its inverse: `+=` → `-=`, `-=` → `+=`, `*=` → `/=`, `/=` → `*=`. A survivor usually means the accumulated value is not asserted exactly.
+
+A separate operator from `ArithmeticOperatorReplacement`, whose table never held the compound forms: the arithmetic operator has campaign data describing the mutants it produces today, and widening its table would change that set and the fingerprints of its mutants. Keeping the compound forms apart leaves that measurement valid and gives them a profile of their own.
+
+Two guards keep out mutants that could only be `unviable`: `+=` and `-=` next to a string, array or dictionary literal (an interpolation is a string literal), since `-=` does not exist for those types; and `*=` or `/=` whose right operand is the literal `0`, since `/= 0` does not compile for integers. The `*` of an availability argument is skipped as in the arithmetic visitor. Both visitors find a neighbouring operand through `OperandNeighbours`, which walks the unfolded `ExprListSyntax` around the operator token. Discovery is syntactic: a `+=` on a `String` variable still produces a mutant, and `SchemaNarrower` makes it `unviable`.
+
+Loop-risky: a compound assignment that moves a counter towards its bound (`i += 1`) turned into its inverse never gets there. The loop-condition rule applies where it fits; in a loop body the mutant runs and times out, bounded by `--timeout-factor`, and counts as inconclusive. Summary `Compound assignment replacement`; `ReplacementKind.binaryOperator`; description `<original> → <mutated>`. Registered last, in the `experimental` tier, until a campaign measures it.
+
+---
+
 ## Suppression
 
 ### Discovery/Suppression/SuppressedRange.swift
@@ -413,9 +437,9 @@ Records two kinds of range, each parsed by `SuppressionDirective.parse`:
 
 ## Infinite-loop prevention
 
-Two operators can turn a terminating loop into one that never ends: `ArithmeticOperatorReplacement`, which can flip the step that moves an index towards its bound, and `RemoveSideEffects`, which can delete the statement that advances it. A mutant like that does not fail the tests — it hangs them, and the run pays the full `--timeout` for a verdict of `Timeout` that says nothing about the test suite.
+Three operators can turn a terminating loop into one that never ends: `ArithmeticOperatorReplacement` and `CompoundAssignmentReplacement`, which can flip the step that moves an index towards its bound, and `RemoveSideEffects`, which can delete the statement that advances it. A mutant like that does not fail the tests — it hangs them, and the run pays the full `--timeout` for a verdict of `Timeout` that says nothing about the test suite.
 
-Mutation points of those two operators — the ones whose `isLoopRisky` is `true`, collected in `OperatorRegistry.loopRiskyNames` — are therefore dropped at discovery when they fall inside the body of a `while` or a `repeat`. `for` loops are left alone: they iterate a sequence, and neither operator can make that sequence infinite.
+Mutation points of those three operators — the ones whose `isLoopRisky` is `true`, collected in `OperatorRegistry.loopRiskyNames` — are therefore dropped at discovery when they fall inside the body of a `while` or a `repeat`. `for` loops are left alone: they iterate a sequence, and neither operator can make that sequence infinite.
 
 ### Discovery/InfiniteLoopPrevention/InfiniteLoopBodyVisitor.swift
 
