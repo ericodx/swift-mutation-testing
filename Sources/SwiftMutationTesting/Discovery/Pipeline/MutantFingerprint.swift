@@ -1,13 +1,16 @@
 import Foundation
 
 enum MutantFingerprint {
-    static func make(relativePath: String, declarationPath: String, mutation: MutationPoint, ordinal: Int) -> String {
+    static func make(
+        relativePath: String, declarationPath: String, mutation: MutationPoint, context: String, ordinal: Int
+    ) -> String {
         let components = [
             relativePath,
             declarationPath,
             mutation.operatorIdentifier,
             mutation.originalText,
             mutation.mutatedText,
+            context,
             String(ordinal),
         ]
         let digest = SHA256.hash(data: Data(components.joined(separator: "\u{0}").utf8))

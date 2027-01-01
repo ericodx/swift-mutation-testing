@@ -34,6 +34,12 @@ struct RunConclusion: Sendable {
         guard differences.isEmpty else {
             throw GateError.scopeMismatch(path: path, differences: differences)
         }
+        if baseline.matchesByPosition, !configuration.reporting.quiet {
+            StandardOutput.write(
+                "  ℹ Baseline \(path) has format version \(baseline.formatVersion): its mutants are matched by file, "
+                    + "line and change this once; write it again with --write-baseline"
+            )
+        }
 
         return baseline
     }
@@ -44,7 +50,9 @@ struct RunConclusion: Sendable {
         baseline: Baseline?
     ) -> GateResult? {
         guard configuration.gate.isActive else { return nil }
-        return QualityGate().evaluate(summary, policy: configuration.gate.policy, baseline: baseline)
+        return QualityGate().evaluate(
+            summary, policy: configuration.gate.policy, baseline: baseline, projectPath: configuration.projectPath
+        )
     }
 
     static func applyGate(

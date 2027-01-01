@@ -18,8 +18,10 @@ struct MutantIndexingStage: Sendable {
             let declarationPath =
                 source.map { DeclarationPath.of(utf8Offset: mutation.utf8Offset, in: $0.syntax) }
                 ?? DeclarationPath.topLevel
+            let context = source.map { StatementContext.of(utf8Offset: mutation.utf8Offset, in: $0.syntax) } ?? ""
             let identity = [
                 relativePath, declarationPath, mutation.operatorIdentifier, mutation.originalText, mutation.mutatedText,
+                context,
             ]
             let ordinal = ordinals[identity, default: 0]
             ordinals[identity] = ordinal + 1
@@ -32,6 +34,7 @@ struct MutantIndexingStage: Sendable {
                     relativePath: relativePath,
                     declarationPath: declarationPath,
                     mutation: mutation,
+                    context: context,
                     ordinal: ordinal
                 ),
                 isInLoopCondition: source?.loopConditions.contains(utf8Offset: mutation.utf8Offset) ?? false,
