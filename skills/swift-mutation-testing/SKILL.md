@@ -112,6 +112,7 @@ What each operator's survivor usually means:
 | `SwapTernary` | Both results of the ternary are never compared |
 | `RemoveSideEffects` | The call's effect (state change, callback, write) is not verified; a logging or metrics call nobody will test belongs in `exclude-calls` instead |
 | `SwapRangeOperator` | The last element of the range (`...` vs `..<`) is never checked |
+| `RemoveVoidFunctionBody` | Nothing observes what the function does; on a one-call function it overlaps with `RemoveSideEffects` |
 
 ## 5. Killing a survivor
 

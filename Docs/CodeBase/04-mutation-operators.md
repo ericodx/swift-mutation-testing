@@ -43,7 +43,7 @@ struct RemoveSideEffects: MutationOperator {
 }
 ```
 
-All eight mutation operators conform to `MutationOperator`, and seven are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
+All nine mutation operators conform to `MutationOperator`, and eight are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
 
 `OperatorOptions` is what a run can configure on its operators — today only the calls `RemoveSideEffects` leaves alone. `OperatorRegistry.operators(named:options:)` passes it to every selected operator through `configured(with:)`, which returns the operator itself unless it overrides the default; `RemoveSideEffects` returns a copy carrying the set. The registry's entries themselves are built without options, so the identifiers, tiers and loop-risk flags do not depend on a run.
 
@@ -106,7 +106,7 @@ Classifies the structural shape of the replacement, independent of the specific 
 | `prefixOperator` | (reserved) |
 | `booleanLiteral` | `BooleanLiteralReplacement` |
 | `swapTernary` | `SwapTernary` |
-| `removeStatement` | `RemoveSideEffects` |
+| `removeStatement` | `RemoveSideEffects`, `RemoveVoidFunctionBody` |
 | `wrapWithNegation` | `NegateConditional` |
 
 ---
@@ -300,6 +300,29 @@ Removes standalone function call statements. Three things are never removed, eac
 **Inside a `while` or `repeat`.** Handled by the infinite-loop filter below, not by the operator itself.
 
 Visitor: `RemoveSideEffectsVisitor` — visits `CodeBlockItemSyntax` whose expression is a function call, so a call behind `try` or `await` (a `TryExprSyntax` or `AwaitExprSyntax`) is not a candidate; the deny-list is matched against the called expression's text, which is how `super.init` and `self.init` are recognised. The reported line, column and offset come from the node's position after leading trivia, so a call preceded by a comment is reported at the call. Summary `Remove side effects`; `ReplacementKind.removeStatement`, mutated text empty; description `remove <callee>()`; loop-risky.
+
+---
+
+## RemoveVoidFunctionBody
+
+```swift
+typealias RemoveVoidFunctionBody = VisitorOperator<RemoveVoidFunctionBodyVisitor>
+
+final class RemoveVoidFunctionBodyVisitor: MutationSyntaxVisitor, OperatorVisitor {
+    static let operatorIdentifier: String
+    static let summary: String
+    static let explanation: String
+    override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind
+}
+```
+
+Empties the body of a function that returns nothing: one mutant per `FunctionDeclSyntax` with a body of at least one statement and no return clause, or a `Void` or `()` one. A survivor usually means no test observes what the function does.
+
+The mutation spans the statements exactly, from the first token of the first statement to the last token of the last, so a comment between statements is inside the span and one above the first or below the last is not; `mutatedText` is empty. A body of one statement counts, which is the gap `RemoveSideEffects` leaves with its `isSoleStatementOfBody` rule: on a one-call function the two operators now produce one mutant each, with the same effect and different fingerprints, and the campaign measures the overlap rather than discovery deduplicating it. Nested functions each get their own mutant, the outer span containing the inner.
+
+Left alone: functions that return a value or `Never` (an empty body does not compile), `@discardableResult` and `rethrows` functions, and everything that is not a `FunctionDeclSyntax` (initializers, deinitializers, accessors, closures). `ReplacementKind.removeStatement` is reused, so `ActivationInstrumenter` inserts the activation call at the splice offset and the mutated body is the marker alone; in the schema the mutant's `case` holds the marker and nothing else.
+
+Not loop-risky by its own rule, since it never touches a loop condition, but emptying a function can keep a caller's `while !done { step() }` from ending: such a mutant times out, bounded by `--timeout-factor` and confirmed at the full limit, and counts as inconclusive. Summary `Remove the body of a Void function`; description `empty the body of <name>()`. Registered last, in the `experimental` tier, until a campaign measures it.
 
 ---
 

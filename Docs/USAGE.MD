@@ -359,6 +359,8 @@ mutators:
     active: true
   - name: SwapRangeOperator
     active: true
+  - name: RemoveVoidFunctionBody
+    active: true
 ```
 
 ### File syntax
@@ -424,6 +426,7 @@ The file is read line by line, not by a full YAML parser:
 | `SwapTernary` | swaps ternary branches |
 | `RemoveSideEffects` | removes standalone function call statements, except the ones `exclude-calls` names |
 | `SwapRangeOperator` | `...` ↔ `..<` between two operands |
+| `RemoveVoidFunctionBody` | empties the body of a function that returns nothing |
 
 ### Operator tiers
 
@@ -499,6 +502,7 @@ NegateConditional              conservative  Negate conditional
 SwapTernary                    conservative  Swap ternary
 RemoveSideEffects              experimental  Remove side effects
 SwapRangeOperator              experimental  Swap closed and half-open ranges
+RemoveVoidFunctionBody         experimental  Remove the body of a Void function
 ```
 
 With an identifier, it describes that operator: tier, summary, what it changes and what a survivor usually means, and whether it is left out of `while` and `repeat` bodies because it could keep a loop from ending:

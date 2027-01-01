@@ -88,6 +88,8 @@ mutators:
     active: true
   - name: SwapRangeOperator
     active: true
+  - name: RemoveVoidFunctionBody
+    active: true
 ```
 
 For a package the file has no container, scheme, destination, `xcodebuild-args`, testing framework or concurrency; it lists the test targets when there are several, its timeout is `30`, a commented `timeout-factor: 4` follows it, and its commented `exclude` example is `**/Tests/**`; a commented `include` example (`Sources/App/**`) follows it on every project. For an Xcode project with several schemes, a `# Available schemes:` line comes before `scheme`; with `xctest` detected, `concurrency` is `1`. When detection could not choose a container, the file says why and lists every candidate commented out.
@@ -358,6 +360,7 @@ Every file-system call of detection — the project path, the container listings
 | `SwapTernary` | conservative | Swaps the true and false branches of a ternary |
 | `RemoveSideEffects` | experimental | Removes standalone function call statements |
 | `SwapRangeOperator` | experimental | Swaps `...` ↔ `..<` between two operands |
+| `RemoveVoidFunctionBody` | experimental | Empties the body of a function that returns nothing |
 
 ---
 
