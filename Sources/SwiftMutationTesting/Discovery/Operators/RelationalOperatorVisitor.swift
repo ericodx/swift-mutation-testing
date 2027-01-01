@@ -18,7 +18,8 @@ final class RelationalOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
 
     override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
         guard case .binaryOperator(let operatorText) = token.tokenKind,
-            let replacements = Self.replacementTable[operatorText]
+            let replacements = Self.replacementTable[operatorText],
+            !Self.isDeclaredOrRequired(token)
         else {
             return .visitChildren
         }
@@ -42,5 +43,10 @@ final class RelationalOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
         }
 
         return .visitChildren
+    }
+
+    private static func isDeclaredOrRequired(_ token: TokenSyntax) -> Bool {
+        guard let parent = token.parent else { return false }
+        return parent.is(FunctionDeclSyntax.self) || parent.is(SameTypeRequirementSyntax.self)
     }
 }
