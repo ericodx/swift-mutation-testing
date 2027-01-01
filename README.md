@@ -10,7 +10,7 @@
 
 **Measure and improve test effectiveness in Swift codebases using mutation testing.**
 
-`swift-mutation-testing` is a CLI for mutation testing of Swift projects — both Xcode and Swift Package Manager. It modifies your source code in small, targeted ways — mutations — and runs your test suite against each one. A mutation that goes undetected reveals missing tests or weak assertions. The result is a mutation score that reflects how effectively your tests catch real bugs.
+`swift-mutation-testing` is a CLI for mutation testing of Swift projects — both Xcode and Swift Package Manager, on macOS, and Swift packages on Linux. It modifies your source code in small, targeted ways — mutations — and runs your test suite against each one. A mutation that goes undetected reveals missing tests or weak assertions. The result is a mutation score that reflects how effectively your tests catch real bugs.
 
 ## Why
 
@@ -20,7 +20,7 @@ Mutation testing introduces controlled changes to your code to verify that your 
 
 ## Features
 
-- Mutation testing for Xcode projects and workspaces and for SPM packages — every project and module of a workspace in one build
+- Mutation testing for Xcode projects and workspaces and for SPM packages — every project and module of a workspace in one build; SPM packages also on Linux, from a static binary
 - Supports both XCTest and Swift Testing frameworks
 - 11 mutation operators (relational, boolean, logical, arithmetic, negate conditional, swap ternary, remove side effects, swap range, remove void function body, compound assignment, swap switch cases), in tiers measured on real packages — `--operator-tier` picks how deep a run goes, see [Operators](Docs/OPERATORS.md)
 - Schematization — builds once, tests all mutants via runtime switch; a coverage map from the unmutated run gives each mutant only the tests that reach its code, and reports a mutant no test reaches as no coverage without running it
