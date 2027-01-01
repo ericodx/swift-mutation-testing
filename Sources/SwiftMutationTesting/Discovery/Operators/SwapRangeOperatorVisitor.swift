@@ -14,7 +14,8 @@ final class SwapRangeOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
 
     override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind {
         guard case .binaryOperator(let operatorText) = token.tokenKind,
-            let replacement = Self.replacementTable[operatorText]
+            let replacement = Self.replacementTable[operatorText],
+            OperandNeighbours.hasBothOperands(around: token)
         else {
             return .visitChildren
         }

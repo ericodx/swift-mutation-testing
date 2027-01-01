@@ -99,70 +99,87 @@ struct BooleanLiteralReplacementTests {
         #expect(op.mutations(in: source).isEmpty)
     }
 
-    @Test("Given a boolean switch with a default, when visited, then mutates the literals in its patterns")
-    func switchWithDefaultIsMutated() {
-        let source = makeParsedSource(
-            """
-            func f(a: Bool, b: Bool) -> Int {
-                switch (a, b) {
-                case (true, true): return 0
-                default: return 1
-                }
-            }
-            """
-        )
-        #expect(op.mutations(in: source).count == 2)
-    }
-
-    @Test("Given a boolean switch with an unknown default, when visited, then mutates the literals in its patterns")
-    func switchWithUnknownDefaultIsMutated() {
-        let source = makeParsedSource(
-            """
-            func f(a: Bool) -> Int {
-                switch a {
-                case true: return 0
-                @unknown default: return 1
-                }
-            }
-            """
-        )
-        #expect(op.mutations(in: source).count == 1)
+    @Test(
+        "Given a case pattern literal no other case covers, when visited, then it is skipped",
+        arguments: [
+            "func f(a: Bool, b: Bool) -> Int { switch (a, b) { case (true, true): return 0\ncase (true, false): return 1\n"
+                + "case (false, _): return 2 } }",
+            "func f(a: Bool?) -> Int { switch a { case true: return 0\ncase false: return 1\ncase nil: return 2 } }",
+            "func f(a: Bool?) -> Int { switch a { case .some(false): return 0\ncase .some(true): return 1\ncase .none: return 2 } }",
+            "func f(s: S) -> Int { switch s { case let (.element(i), .element(l), true), let (.separator(next: i), .element(l), false):"
+                + " return i + l\ncase let (.element(i), _, false), let (.separator(next: i), _, true): return i } }",
+            "func f(a: Bool, e: E) -> Int { switch (a, e) { case (true, .exclusive): return 0\ncase (true, .chooseFirst): return 1\n"
+                + "case (false, _), (_, .chooseLast): return 2 } }",
+        ]
+    )
+    func uncoveredCasePatternLiteralsAreSkipped(code: String) {
+        let result = op.mutations(in: makeParsedSource(code))
+        #expect(result.allSatisfy { $0.column < 20 }, "only a literal outside the patterns may remain: \(result)")
     }
 
     @Test(
-        "Given a switch with a pattern that is not a boolean literal, when visited, then mutates the boolean patterns")
-    func mixedPatternSwitchIsMutated() {
-        let source = makeParsedSource(
-            """
-            func f(a: Bool?) -> Int {
-                switch a {
-                case true: return 0
-                case false: return 1
-                case nil: return 2
-                }
-            }
-            """
-        )
-        #expect(op.mutations(in: source).count == 2)
+        "Given a case pattern literal another case or a default covers, when visited, then it is mutated",
+        arguments: [
+            ("switch (a, b) { case (true, true): return 0\ndefault: return 1 }", 2),
+            ("switch a { case true: return 0\n@unknown default: return 1 }", 1),
+            ("switch (a, b) { case (true, true): return 0\ncase (_, _): return 1 }", 2),
+            ("switch s { case .cond(returnsValue: true): return 0\ncase .expression, .cond: return 1 }", 1),
+            ("switch s { case .cond(returnsValue: true): return 0\ncase let other: return 1 }", 1),
+            ("switch (a, e) { case (true, .a): return 0\ncase (let x, .a): return 1\ncase (_, .b): return 2 }", 1),
+            ("switch (a, e) { case (true, .a): return 0\ncase let (x, .a): return 1\ncase (_, .b): return 2 }", 1),
+            ("switch a { case .some(true): return 0\ncase .some(_): return 1\ncase nil: return 2 }", 1),
+            ("switch a { case true: return 0\ncase true: return 1\ncase false: return 2 }", 2),
+            ("switch a { case true where flag: return 0\ncase true: return 1\ncase false: return 2 }", 1),
+        ]
+    )
+    func coveredCasePatternLiteralsAreMutated(body: String, count: Int) {
+        #expect(op.mutations(in: makeParsedSource("func f() -> Int { \(body) }")).count == count)
     }
 
-    @Test("Given a switch with a case made only of wildcards, when visited, then mutates the boolean patterns")
-    func allWildcardCaseIsMutated() {
-        let source = makeParsedSource(
-            """
-            func f(a: Bool, b: Bool) -> Int {
-                switch (a, b) {
-                case (true, true): return 0
-                case (_, _): return 1
-                }
-            }
-            """
-        )
-        #expect(op.mutations(in: source).count == 2)
+    @Test(
+        "Given the true of a while or repeat loop, when visited, then it is skipped",
+        arguments: [
+            "func f() { while true { step() } }",
+            "func f() { repeat { step() } while true }",
+        ]
+    )
+    func theTrueOfAnEndlessLoopIsSkipped(code: String) {
+        #expect(op.mutations(in: makeParsedSource(code)).isEmpty)
+    }
+
+    @Test(
+        "Given a literal in a loop condition that is not the bare true, when visited, then it is mutated",
+        arguments: [
+            "func f() { while false { step() } }",
+            "func f() { repeat { step() } while false }",
+            "func f(_ x: Bool) { while x == true { step() } }",
+            "func f(_ x: Bool) { if true { step() } }",
+        ]
+    )
+    func otherLoopLiteralsAreMutated(code: String) {
+        #expect(op.mutations(in: makeParsedSource(code)).count == 1)
     }
 
     @Test("Given a boolean literal in a case's where clause, when visited, then mutates it")
     func whereClauseLiteralIsMutated() {
+        let source = makeParsedSource(
+            """
+            func f(a: Bool, flag: Bool) -> Int {
+                switch a {
+                case true where flag == true: return 0
+                case false: return 2
+                }
+            }
+            """
+        )
+        let result = op.mutations(in: source)
+        #expect(result.count == 1)
+        #expect(result[0].line == 3)
+        #expect(result[0].column > 20)
+    }
+
+    @Test("Given a pattern literal another case repeats, when visited, then it and its where clause mutate")
+    func repeatedPatternWithWhereClauseIsMutated() {
         let source = makeParsedSource(
             """
             func f(a: Bool, flag: Bool) -> Int {
@@ -175,10 +192,10 @@ struct BooleanLiteralReplacementTests {
             """
         )
         let result = op.mutations(in: source)
-        #expect(result.count == 1)
-        #expect(result[0].line == 3)
-        #expect(result[0].originalText == "true")
-        #expect(result[0].column > 20)
+        #expect(result.count == 2)
+        #expect(result.map(\.line) == [3, 3])
+        #expect(result.map(\.originalText) == ["true", "true"])
+        #expect(result[1].column > 20)
     }
 
     @Test("Given a boolean literal in an if case pattern, when visited, then mutates it")

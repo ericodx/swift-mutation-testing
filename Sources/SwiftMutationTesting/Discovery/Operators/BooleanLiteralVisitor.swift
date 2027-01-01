@@ -7,7 +7,7 @@ final class BooleanLiteralVisitor: MutationSyntaxVisitor, OperatorVisitor {
         "Replaces true with false and false with true. A survivor usually means a flag's effect is not asserted."
 
     override func visit(_ node: BooleanLiteralExprSyntax) -> SyntaxVisitorContinueKind {
-        guard !isInExhaustiveBooleanSwitchPattern(node) else {
+        guard !isUncoveredSwitchPatternLiteral(node), !isLiteralTrueLoopCondition(node) else {
             return .visitChildren
         }
 
@@ -33,37 +33,30 @@ final class BooleanLiteralVisitor: MutationSyntaxVisitor, OperatorVisitor {
         return .visitChildren
     }
 
-    private func isInExhaustiveBooleanSwitchPattern(_ node: BooleanLiteralExprSyntax) -> Bool {
+    private func isUncoveredSwitchPatternLiteral(_ node: BooleanLiteralExprSyntax) -> Bool {
         guard let item = node.ancestorOrSelf(mapping: { $0.as(SwitchCaseItemSyntax.self) }),
             node.position >= item.pattern.position, node.endPosition <= item.pattern.endPosition,
             let switchExpr = item.ancestorOrSelf(mapping: { $0.as(SwitchExprSyntax.self) })
         else { return false }
 
         for element in switchExpr.cases {
-            guard let switchCase = element.as(SwitchCaseSyntax.self),
-                let label = switchCase.label.as(SwitchCaseLabelSyntax.self),
-                label.caseItems.allSatisfy({ isBooleanLiteralPattern($0.pattern) })
-            else { return false }
+            guard let switchCase = element.as(SwitchCaseSyntax.self) else { return false }
+            switch switchCase.label {
+            case .default:
+                return false
+            case .case(let label):
+                for other in label.caseItems where other.id != item.id && other.whereClause == nil {
+                    if PatternCoverage.covers(other.pattern, item.pattern) { return false }
+                }
+            }
         }
 
         return true
     }
 
-    private func isBooleanLiteralPattern(_ pattern: PatternSyntax) -> Bool {
-        guard let expr = pattern.as(ExpressionPatternSyntax.self)?.expression else { return false }
-        return literalCount(in: expr).map { $0 > 0 } ?? false
-    }
-
-    private func literalCount(in expr: ExprSyntax) -> Int? {
-        if expr.is(BooleanLiteralExprSyntax.self) { return 1 }
-        if expr.is(DiscardAssignmentExprSyntax.self) { return 0 }
-        guard let tuple = expr.as(TupleExprSyntax.self) else { return nil }
-
-        var count = 0
-        for element in tuple.elements {
-            guard element.label == nil, let elementCount = literalCount(in: element.expression) else { return nil }
-            count += elementCount
-        }
-        return count
+    private func isLiteralTrueLoopCondition(_ node: BooleanLiteralExprSyntax) -> Bool {
+        guard node.literal.tokenKind == .keyword(.true), let parent = node.parent else { return false }
+        if parent.is(RepeatStmtSyntax.self) { return true }
+        return parent.is(ConditionElementSyntax.self) && parent.parent?.parent?.is(WhileStmtSyntax.self) == true
     }
 }

@@ -15,6 +15,19 @@ enum OperandNeighbours {
         return neighbours.contains { predicate(items[$0]) }
     }
 
+    static func hasBothOperands(around token: TokenSyntax) -> Bool {
+        guard let operatorExpr = token.parent?.as(BinaryOperatorExprSyntax.self),
+            let elements = operatorExpr.parent?.as(ExprListSyntax.self)
+        else { return false }
+
+        let items = Array(elements)
+
+        guard let operatorIndex = items.firstIndex(where: { $0.position == operatorExpr.position })
+        else { return false }
+
+        return operatorIndex > items.startIndex && operatorIndex + 1 < items.endIndex
+    }
+
     static func rightOperand(of token: TokenSyntax) -> ExprSyntax? {
         guard let operatorExpr = token.parent?.as(BinaryOperatorExprSyntax.self),
             let elements = operatorExpr.parent?.as(ExprListSyntax.self)

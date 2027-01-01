@@ -141,6 +141,8 @@ Replaces each comparison operator with its neighbours — the bound moved by one
 
 Visitor: `RelationalOperatorVisitor` — visits every token whose kind is `.binaryOperator` with one of these spellings, reported at the token. Summary `Relational operator replacement`; `ReplacementKind.binaryOperator`; description `> → >=`.
 
+Two positions are skipped because the mutant could only fail to compile (#328): the token that is the name of an operator declaration (`public static func < (lhs:rhs:)`, whose parent is a `FunctionDeclSyntax`: the declaration would declare another operator, or a duplicate) and the `==` of a same-type requirement (`where Element == Int`, `extension X where Self == SubSequence`, a `SameTypeRequirementSyntax`: `!=` is not a constraint). The operator's uses in the declaration's body, and a comparison inside a constrained extension, are still mutated.
+
 ---
 
 ## BooleanLiteralReplacement
@@ -160,7 +162,7 @@ Flips `true` ↔ `false`.
 
 Visitor: `BooleanLiteralVisitor` — visits `BooleanLiteralExprSyntax`, reported at its literal token. Summary `Boolean literal replacement`; `ReplacementKind.booleanLiteral`; description `true → false`.
 
-A literal in the pattern of a `case` is skipped when the enclosing `switch` has no `default` (nor `@unknown default`) and every pattern of every case is a boolean literal, or a tuple of boolean literals and `_` with at least one literal. That is an exhaustive switch over booleans: flipping one literal repeats another pattern and leaves a combination uncovered, so the mutant could only fail to compile, and it would break the shared schema build first. The check is syntactic, so a `switch` with a `default`, a case of only wildcards, a non-boolean pattern such as `nil`, an `if case`, or a literal in a `where` clause is still mutated.
+Two positions are skipped because the mutant could only fail to compile (#328). A literal inside the pattern of a `switch` case (`case true:`, `case (true, _):`, `case .some(false):`, `case let (.element(i), true):`) when no other case of the switch covers the values that pattern matches: flipping it then leaves those values unmatched, the switch stops being exhaustive, and the mutant would break the shared schema build first. `PatternCoverage.covers` decides what covers: a `default` (or `@unknown default`), a wildcard or a `let` binding, a pattern that is textually the same, a tuple or enum payload whose every element covers the corresponding one (`_` and bindings cover anything), or an enum case written without its payload (`.conditional` covers `.conditional(returnsValue: true)`); a case with a `where` clause covers nothing. With a cover the flip compiles and changes which case runs, so the literal is mutated as before. Up to 1.8.1 only an exhaustive switch over booleans was recognised, and the third campaign found 39 unviable mutants in the patterns it let through. And the bare `true` of `while true` and `repeat … while true`, the rule `NegateConditional` uses. A literal in a case's `where` clause, in an `if case` pattern, in `while false` or in `while x == true` is still mutated.
 
 ---
 
@@ -251,6 +253,18 @@ Visitor: `SwapTernaryVisitor` — visits `UnresolvedTernaryExprSyntax` inside an
 
 ---
 
+## Discovery/Operators/PatternCoverage.swift
+
+```swift
+enum PatternCoverage {
+    static func covers(_ general: PatternSyntax, _ specific: PatternSyntax) -> Bool
+}
+```
+
+Whether the values a `switch` case pattern matches are all matched by another pattern of the same switch, decided on the syntax alone, for `BooleanLiteralVisitor`. A `let` wrapper is unwrapped on both sides and remembered: under it a bare identifier is a binding and covers anything. A wildcard, an identifier pattern, a `_` or a `let x` inside an expression pattern, and a textually identical expression cover; a tuple covers a tuple, and an enum payload a payload of the same case, when the labels agree and every element covers the one in the same position; an enum case without payload (`.conditional`) covers the same case with any payload. Anything else — a different literal, a different case, `nil` against `.some(…)` — does not.
+
+---
+
 ## SwapRangeOperator
 
 ```swift
@@ -266,7 +280,7 @@ final class SwapRangeOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
 
 Swaps the closed range operator for the half-open one and back: `...` → `..<`, `..<` → `...`. A survivor usually means the last element of the range is not verified.
 
-Only a `.binaryOperator` token is mutated, which is what the lexer makes of `...` and `..<` between two operands, wherever they stand: a `for … in`, a subscript (`xs[1...3]`), a `case 1...5:` pattern, an argument, an assignment, a `String` or `Character` range. A partial range (`...5`, `5...`, `..<5`) is a prefix or postfix operator and is left alone, since swapping it would change its type; the `...` of a variadic parameter is an ellipsis token and never an operator. A range typed `ClosedRange` explicitly does not compile with the other operator, and `SchemaNarrower` makes that mutant `unviable`.
+Only a `.binaryOperator` token with an operand on each side is mutated (`OperandNeighbours.hasBothOperands`), which is what the lexer makes of `...` and `..<` between two operands, wherever they stand: a `for … in`, a subscript (`xs[1...3]`), a `case 1...5:` pattern, an argument, an assignment, a `String` or `Character` range. A partial range (`...5`, `5...`, `..<5`) is a prefix or postfix operator and is left alone, since swapping it would change its type; the `...` of a variadic parameter is an ellipsis token and never an operator; the bare `...` of `xs[...]` (`UnboundedRange`) is a binary operator token with no operands, and `[..<]` is not Swift, so it is left alone too (#328). A range typed `ClosedRange` explicitly does not compile with the other operator, and `SchemaNarrower` makes that mutant `unviable`.
 
 Visitor: `SwapRangeOperatorVisitor` — follows `ArithmeticOperatorVisitor` with a two-entry replacement table. Summary `Swap closed and half-open ranges`; `ReplacementKind.binaryOperator`; description `<original> → <mutated>`. Not loop-risky: swapping a bound cannot keep a `while` from ending. Registered last, in the `experimental` tier, until a campaign measures it.
 
@@ -298,6 +312,10 @@ Removes standalone function call statements. Three things are never removed, eac
 **Excluded calls.** The names of `excludedCalls` (`--exclude-call`, `exclude-calls`) add to the deny-list and never replace it. A name matches when the callee's text equals it or ends with `.` followed by it: `log` matches `log`, `logger.log` and `self.log` but not `catalog` or `logger.logAll`; `Logger.log` matches `Logger.log` and `App.Logger.log` but not `Analytics.log`. One rule serves both the plain name and the dotted callee. The match is textual, on `calledExpression`, like the deny-list's.
 
 **Sole statement of a body.** A call that is the only statement of a closure, an accessor block, a `switch` case, or the body of a function, initializer, deinitializer or accessor is left alone: removing it empties the body, and an empty `case` is a compile error for the whole file, not just for that mutant. `if`, `for`, `while`, `do` and `defer` bodies may be emptied and are still mutated.
+
+**Sole statement of a block that must exit or yield a value** (#328). The only statement of a `guard … else { }` block (the block must not fall through) is left alone, and so is the only statement of an `#if` clause or of an arm of an `if` when that block yields a value: `yieldsAValue` says a statement list does when its owner is a computed property's accessor block or a `get` accessor, a function whose signature declares a result other than `Void` or `()`, a closure that declares such a result or is invoked on the spot as the initializer of a declaration (`let x: T = { … }()`), an `if` that is the initializer of a declaration, the operand of `return`, an `else if` of such an `if`, or the sole statement of a list that yields a value itself, or an `#if` that is the sole statement of such a list — through any nesting. An `#if` clause or an `if` arm in a `Void` body, or among other statements, is still mutated, as is the sole statement of a closure passed as an argument.
+
+**Last statement of a body that yields a value** (#328). The last of several statements of a list that yields a value is left alone: it is the call that ends the body, typically one that never returns, and without it the body has no value. A body that yields none, and a call before the last statement, are still mutated.
 
 **Inside a `while` or `repeat`.** Handled by the infinite-loop filter below, not by the operator itself.
 
