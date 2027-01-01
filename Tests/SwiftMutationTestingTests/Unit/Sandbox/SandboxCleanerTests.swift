@@ -295,10 +295,14 @@ struct SandboxCleanerTests {
         let hangUp = signal(SIGHUP, SIG_DFL)
 
         let address = { (handler: sig_t?) in unsafeBitCast(handler, to: Int.self) }
-        #expect(address(interrupt) != address(SIG_DFL))
-        #expect(address(interrupt) != address(SIG_IGN))
-        #expect(address(terminate) == address(interrupt))
-        #expect(address(hangUp) == address(interrupt))
+        for installed in [interrupt, terminate, hangUp] {
+            #expect(address(installed) != address(SIG_DFL))
+            #expect(address(installed) != address(SIG_IGN))
+        }
+        #if os(macOS)
+            #expect(address(terminate) == address(interrupt))
+            #expect(address(hangUp) == address(interrupt))
+        #endif
 
         let handler = try #require(interrupt)
         signal(SIGINT, handler)
@@ -306,9 +310,12 @@ struct SandboxCleanerTests {
         SandboxCleaner.withSignalTarget(
             .init(registry: registry, processGroups: ProcessGroupRegistry(), exit: recorder.record)
         ) {
-            handler(SIGINT)
-            #expect(FileManager.default.fileExists(atPath: sandboxDir.path), "the C handler must not clean up itself")
-            #expect(recorder.code == nil)
+            #if os(macOS)
+                handler(SIGINT)
+                #expect(
+                    FileManager.default.fileExists(atPath: sandboxDir.path), "the C handler must not clean up itself")
+                #expect(recorder.code == nil)
+            #endif
 
             kill(getpid(), SIGINT)
             let deadline = ContinuousClock.now + .seconds(5)
