@@ -7,17 +7,18 @@ This guide covers every way to run and configure `swift-mutation-testing`, from 
 ## Table of Contents
 
 1. [Quick Start](#quick-start)
-2. [Configuration File](#configuration-file)
-3. [CLI Reference](#cli-reference)
-4. [Plans](#plans) — shard a run across machines, merge, resume, reproduce one mutant
-5. [Parallelism](#parallelism)
-6. [Which tests a mutant runs](#which-tests-a-mutant-runs)
-7. [Kept sandboxes](#kept-sandboxes)
-8. [Output Formats](#output-formats)
-9. [Suppressing Mutations](#suppressing-mutations)
-10. [Quality Gate](#quality-gate)
-11. [CI/CD Integration](#cicd-integration)
-12. [Exit Codes](#exit-codes)
+2. [Running inside Xcode](#running-inside-xcode) — an aggregate target whose build lists the survivors in the issue navigator
+3. [Configuration File](#configuration-file)
+4. [CLI Reference](#cli-reference)
+5. [Plans](#plans) — shard a run across machines, merge, resume, reproduce one mutant
+6. [Parallelism](#parallelism)
+7. [Which tests a mutant runs](#which-tests-a-mutant-runs)
+8. [Kept sandboxes](#kept-sandboxes)
+9. [Output Formats](#output-formats)
+10. [Suppressing Mutations](#suppressing-mutations)
+11. [Quality Gate](#quality-gate)
+12. [CI/CD Integration](#cicd-integration)
+13. [Exit Codes](#exit-codes)
 
 ---
 
@@ -158,6 +159,85 @@ Total duration: 5m 12s
 ```
 
 A run, and `reproduce`, keep the Mac from idle sleep until they finish.
+
+---
+
+## Running inside Xcode
+
+The tool can run from a **Run Script** phase of an aggregate target, so a build of that target tests the mutants and, with [`--diagnostics xcode`](#xcode-diagnostics---diagnostics-xcode), lists every undetected one in the issue navigator, each a click away from its line. The steps below were followed as written on a copy of `Fixtures/CalcApp` with Xcode 27.3; the interface is described by the names of its fields, since it changes between versions.
+
+### Prerequisites
+
+- A Mac that meets the [requirements](INSTALLATION.MD#requirements), with the tool [installed](INSTALLATION.MD) through Homebrew, mise or a downloaded binary.
+- The **absolute path** of the binary. A script phase runs with Xcode's own `PATH`, which has neither Homebrew nor mise, so the bare name is `command not found`. Get the path from a terminal:
+
+  ```bash
+  which swift-mutation-testing
+  # /opt/homebrew/bin/swift-mutation-testing          (Homebrew on Apple silicon)
+  # /usr/local/bin/swift-mutation-testing             (downloaded binary, or Homebrew on Intel)
+  mise which swift-mutation-testing                   # when installed with mise
+  ```
+
+- A scheme whose tests are unit tests, and a destination for them: `platform=macOS` for code that runs on macOS, or an installed simulator such as `platform=iOS Simulator,name=iPhone 16`. The tool builds and tests **that** scheme in a sandbox copy of the project; the aggregate target you are about to create is not part of it.
+
+### 1. Create an aggregate target
+
+In the project editor, press **+** under the list of targets (or **File › New › Target…**), choose **Aggregate** (under *Other*) and name it, for example, `MutationTesting`. Xcode creates a scheme with the same name. Leave the target alone otherwise: the app must not depend on it and it must not be in the test scheme's build list, or the tool's own build of the project would run the phase again inside the sandbox.
+
+### 2. Add a Run Script phase
+
+Select the aggregate target, open **Build Phases**, press **+** and choose **New Run Script Phase**. In the script field, with the path from `which`:
+
+```sh
+"/opt/homebrew/bin/swift-mutation-testing" "$SRCROOT" --scheme App --destination "platform=macOS" --diagnostics xcode --quiet
+```
+
+- `$SRCROOT` is the directory that holds the project or workspace; pass `--workspace App.xcworkspace` as well when the scheme lives in a [workspace](#run-an-xcode-workspace).
+- Uncheck **Based on dependency analysis**, so the phase runs on every build of the target; it has no output files for Xcode to compare. Leave **For install builds only** unchecked.
+- A committed `.swift-mutation-testing.yml` at `$SRCROOT` keeps the scheme and destination out of the script: `"/opt/homebrew/bin/swift-mutation-testing" "$SRCROOT" --diagnostics xcode --quiet` then reads them from the file, as the command line does.
+
+### 3. Turn off User Script Sandboxing
+
+In the aggregate target's **Build Settings**, set **User Script Sandboxing** (`ENABLE_USER_SCRIPT_SANDBOXING`) to **No**. New projects turn it on by default, and a sandboxed phase may read nothing under `$SRCROOT`: discovery finds no source file, the run stops with `Error: no mutants found under '…'` and the build fails. The setting is needed on this one target only.
+
+### 4. Run it
+
+Select the `MutationTesting` scheme and build (⌘B). The phase waits for the run: the first build takes as long as a first run from a terminal, since the project is built once in a kept sandbox and each mutant is tested; later builds reuse the sandbox, the coverage map and the cached verdicts, and a build where nothing changed ends in seconds, every verdict from the cache. The build log in the report navigator holds the tool's output, and the summary at its end. While the run goes, each undetected mutant is printed as one line of the build log and Xcode lists it in the issue navigator, under its file, as a warning:
+
+```
+/Users/me/App/Sources/Calculator.swift:4:43: warning: Mutant survived [RelationalOperatorReplacement]: > → >=
+/Users/me/App/Sources/Logic.swift:2:46: warning: Mutant not covered by any test [RelationalOperatorReplacement]: >= → >
+```
+
+Stopping the build (⌘.) kills the phase, the tool and the `xcodebuild` it runs; nothing is left running.
+
+### Reading the warnings
+
+- **Mutant survived**: the tests that reach the line ran against the mutated code and all passed, so none checks the behaviour the mutant changed. The bracket names the operator; the text after the colon is the change, in the order original → mutant.
+- **Mutant not covered by any test**: no test of the scheme runs that line. No assertion can fail there until a test reaches it.
+- Killed, timed-out, crashed and unviable mutants print nothing; they are in the summary in the build log and in the reports.
+- The full picture, every mutant with its verdict, is a report: add `--html-output "$SRCROOT/mutation-report.html"` to the script and open the file. [Mutation Results](MUTATION-RESULTS.md) explains every verdict.
+
+### Recommendations
+
+- **Start small.** `--include Sources/Payments/**`, or one file, keeps the first runs short and the navigator readable; widen the pattern as the survivors are dealt with. The scope is recorded in the reports.
+- **Unit tests only.** A scheme with UI or integration tests makes every mutant cost their duration. Choose a scheme, or a [test plan](#test-plans), of unit tests: `--xcodebuild-arg -testPlan --xcodebuild-arg UnitTests` selects one plan of the scheme.
+- **Keep `--quiet`.** The per-mutant progress lines are noise in a build log; the diagnostics and the summary stay.
+- **Leave the quality gate to CI.** `--min-score`, `--baseline` and the other [gate options](#quality-gate) make a failing run exit with `2`, which Xcode shows as a failed build with `Command PhaseScriptExecution failed with a nonzero exit code`; the warnings are still listed. Inside Xcode the warnings are the point, so most setups run without a gate.
+- **Build settings do no harm.** Xcode exports every build setting to the phase as an environment variable and the tool's `xcodebuild` inherits them; a run under that environment gives the same verdicts as one from a terminal, so nothing needs unsetting.
+
+### Troubleshooting
+
+| Symptom in the build log | Cause | Fix |
+|---|---|---|
+| `swift-mutation-testing: command not found` | The phase's `PATH` has no Homebrew or mise | Use the absolute path from `which swift-mutation-testing` |
+| `…/Script-XXXX.sh: line 2: /usr/local/bin/swift-mutation-testing: No such file or directory` | The path in the script is not where the binary is | Run `which swift-mutation-testing` again and paste the result |
+| `unknown option '--diagnostics'` | The installed version predates the option | Update the tool ([Installation](INSTALLATION.MD#updating)) |
+| `Error: no mutants found under '…'; check --sources-path, --include, --exclude and the operators`, right after the build starts | User Script Sandboxing is on for the target, so the phase cannot read the sources | Set it to **No** on the aggregate target (step 3) |
+| `found App.xcworkspace and Tools.xcworkspace at the project root; pass --workspace` | Several containers at `$SRCROOT` | Add `--workspace` or `--project` to the script |
+| `Command PhaseScriptExecution failed with a nonzero exit code` after the summary | The run exited with `1` (a build or suite failure: the line above it says which) or `2` (the quality gate) | Fix what the line above names, or drop the gate from the script |
+| `The build left several .xctestrun files and none is the default test plan: <UUID>.xctestrun, …` on a project with one test plan | A build stopped while a mutant was under test left the mutant's `.xctestrun` in the kept sandbox | Delete the kept sandboxes, `rm -rf "$TMPDIR/swift-mutation-testing"`, and build again |
+| The build succeeds but no warning appears | Every mutant was killed, or `--diagnostics xcode` is missing from the script | Check the summary in the build log; add the option |
 
 ---
 
@@ -872,13 +952,7 @@ Xcode turns a line of the form `path:line:column: warning: message` printed by a
 - The lines go to standard output, between the progress lines, and `--quiet` keeps them. A message never holds a line break nor an `error:`, `warning:` or `note:` keyword, which Xcode would read as another diagnostic.
 - Nothing else changes: the summary, the reports, the gate and the exit code are those of the same run without the option; a failing gate still exits with `2`, and Xcode then shows the build as failed.
 
-In a Run Script phase of an aggregate target, name the binary by its full path, since the phase's `PATH` has no Homebrew, and turn off *User Script Sandboxing* (`ENABLE_USER_SCRIPT_SANDBOXING`) on that target, or the phase cannot write the sandboxes and the cache:
-
-```sh
-/opt/homebrew/bin/swift-mutation-testing "$SRCROOT" --scheme App --destination "platform=macOS" --diagnostics xcode --quiet
-```
-
-The build settings a script phase exports as environment variables (`SDKROOT`, `BUILD_DIR`, `TOOLCHAINS`, …) are inherited by the `xcodebuild` the run starts, and do not change its verdicts: a run under the full environment of a phase gives the same results as one from a terminal. Other styles may follow; only `xcode` exists today.
+[Running inside Xcode](#running-inside-xcode) has the steps to set up the Run Script phase, the traps on the way and what the warnings mean. The build settings a script phase exports as environment variables (`SDKROOT`, `BUILD_DIR`, `TOOLCHAINS`, …) are inherited by the `xcodebuild` the run starts, and do not change its verdicts: a run under the full environment of a phase gives the same results as one from a terminal. Other styles may follow; only `xcode` exists today.
 
 ### JSON report (`--output`)
 
