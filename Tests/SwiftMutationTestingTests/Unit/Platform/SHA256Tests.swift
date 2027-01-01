@@ -15,7 +15,7 @@ struct SHA256Tests {
         #expect(SupportDeclarations.suffix(for: "/p/Sources/A.swift") == "05c0df84")
     }
 
-    @Test("Given a mutant, when fingerprinted, then the fingerprint is the one every plan and cache has stored")
+    @Test("Given a mutant, when fingerprinted, then the fingerprint is the one every plan and baseline stores")
     func theFingerprintIsUnchanged() {
         let mutation = MutationPoint(
             operatorIdentifier: "ArithmeticOperatorReplacement", filePath: "/p/Sources/A.swift", line: 1, column: 1,
@@ -23,10 +23,11 @@ struct SHA256Tests {
         )
 
         let fingerprint = MutantFingerprint.make(
-            relativePath: "Sources/A.swift", declarationPath: "Calc.add", mutation: mutation, ordinal: 0
+            relativePath: "Sources/A.swift", declarationPath: "Calc.add", mutation: mutation, context: "a + b",
+            ordinal: 0
         )
 
-        #expect(fingerprint == "1df72b4c867515a650637876b9ce552b")
+        #expect(fingerprint == "9a0fd89efaceff75b8b6e4216479f4f3")
     }
 
     @Test("Given a project path, when its warm sandbox key is made, then it is the key every kept sandbox has")

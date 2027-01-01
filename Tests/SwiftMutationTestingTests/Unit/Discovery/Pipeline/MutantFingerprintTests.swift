@@ -48,6 +48,48 @@ struct MutantFingerprintTests {
         #expect(Set(fingerprints(edited)).isDisjoint(with: fingerprints(original, in: "Validator.isAdult(_:)")))
     }
 
+    @Test("Given a statement with the same change inserted before, when fingerprinted again, then the later one holds")
+    func stableWhenAnEqualMutantAppearsEarlierInTheDeclaration() {
+        let code = "func f(_ a: Int) -> Bool {\n    if a > 1 { return true }\n    return a > 2\n}"
+        let grown = code.replacingOccurrences(
+            of: "    if a > 1", with: "    guard a > 0 else { return false }\n    if a > 1"
+        )
+
+        let before = fingerprints(code)
+        let after = fingerprints(grown)
+
+        #expect(!before.isEmpty)
+        #expect(after.count > before.count)
+        #expect(Set(before).isSubset(of: after))
+    }
+
+    @Test("Given the body of the statement edited, when fingerprinted again, then the condition's fingerprint holds")
+    func stableWhenTheNestedBodyChanges() {
+        let code = "func f(_ a: Int) -> Int {\n    if a > 1 {\n        return 1\n    }\n    return 0\n}"
+        let edited = code.replacingOccurrences(
+            of: "        return 1", with: "        log()\n        return a > 3 ? 1 : 2"
+        )
+
+        #expect(Set(fingerprints(code)).isSubset(of: fingerprints(edited)))
+    }
+
+    @Test("Given the statement reformatted, when fingerprinted again, then its fingerprints are unchanged")
+    func stableWhenTheStatementIsReformatted() {
+        let code = "func f(_ a: Int, _ b: Int) -> Bool {\n    return a > 1 && b > 2\n}"
+        let reformatted =
+            "func f(_ a: Int, _ b: Int) -> Bool {\n    return a > 1  // lower bound\n        && b > 2\n}"
+
+        #expect(fingerprints(reformatted) == fingerprints(code))
+    }
+
+    @Test("Given the statement around the mutant edited, when fingerprinted again, then its fingerprints change")
+    func changesWhenTheStatementChanges() {
+        let code = "func f(_ a: Int, _ b: Bool) -> Bool {\n    return a > 1 && b\n}"
+        let edited = code.replacingOccurrences(of: "&& b", with: "|| b")
+
+        #expect(Set(fingerprints(edited)).isDisjoint(with: fingerprints(code)))
+    }
+
     @Test("Given the same expression twice in one function, when fingerprinted, then the ordinal tells them apart")
     func repeatedExpressionsGetDistinctFingerprints() {
         let code = "func f(_ a: Int, _ b: Int) -> Bool { a < b || a < b }"

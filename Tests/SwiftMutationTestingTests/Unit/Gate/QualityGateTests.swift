@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import SwiftMutationTesting
@@ -6,9 +7,37 @@ import Testing
 struct QualityGateTests {
     private let gate = QualityGate()
 
+    @Test("Given a baseline of format 1, when evaluated, then its mutants are matched by file, line and change")
+    func aFormatOneBaselineIsMatchedByPosition() {
+        let file = "/p/Sources/A.swift"
+        let kept = makeExecutionResult(filePath: file, line: 4, status: .survived, fingerprint: "new-a")
+        let added = makeExecutionResult(filePath: file, line: 5, status: .survived, fingerprint: "new-c")
+        let entries = [("old-a", 4), ("old-b", 9)].map { fingerprint, line in
+            BaselineEntry(
+                fingerprint: fingerprint, file: "Sources/A.swift", line: line,
+                operatorIdentifier: kept.descriptor.operatorIdentifier, original: kept.descriptor.originalText,
+                replacement: kept.descriptor.mutatedText, status: "survived"
+            )
+        }
+        let baseline = Baseline(
+            formatVersion: 1, toolVersion: "1.8.1", createdAt: Date(), score: 50, scope: makeBaseline().scope,
+            undetected: entries
+        )
+        let summary = RunnerSummary(results: [kept, added], totalDuration: 0)
+
+        let result = gate.evaluate(
+            summary, policy: GatePolicy(maxNewSurvivors: 0), baseline: baseline, projectPath: "/p"
+        )
+
+        #expect(baseline.matchesByPosition)
+        #expect(result.newUndetected.map(\.descriptor.fingerprint) == ["new-c"])
+        #expect(result.fixedCount == 1)
+        #expect(!result.passed)
+    }
+
     @Test("Given a score at the minimum, when evaluated, then the gate passes")
     func scoreAtTheMinimumPasses() {
-        let result = gate.evaluate(summary(killed: 3, survived: ["a"]), policy: GatePolicy(minScore: 75), baseline: nil)
+        let result = evaluate(summary(killed: 3, survived: ["a"]), policy: GatePolicy(minScore: 75), baseline: nil)
 
         #expect(result.checks == [.minScore(score: 75, minimum: 75)])
         #expect(result.passed)
@@ -16,7 +45,7 @@ struct QualityGateTests {
 
     @Test("Given a score below the minimum, when evaluated, then the gate fails")
     func scoreBelowTheMinimumFails() {
-        let result = gate.evaluate(summary(killed: 1, survived: ["a"]), policy: GatePolicy(minScore: 75), baseline: nil)
+        let result = evaluate(summary(killed: 1, survived: ["a"]), policy: GatePolicy(minScore: 75), baseline: nil)
 
         #expect(!result.passed)
     }
@@ -30,7 +59,7 @@ struct QualityGateTests {
             } + [makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects", fingerprint: "s")]
         let summary = RunnerSummary(results: results, totalDuration: 0)
 
-        let result = gate.evaluate(summary, policy: GatePolicy(minScore: 80), baseline: nil)
+        let result = evaluate(summary, policy: GatePolicy(minScore: 80), baseline: nil)
 
         #expect(summary.score(upTo: .standard) == 100)
         #expect(result.checks == [.minScore(score: 75, minimum: 80)])
@@ -39,7 +68,7 @@ struct QualityGateTests {
 
     @Test("Given a drop within the maximum, when evaluated, then the gate passes")
     func dropWithinTheMaximumPasses() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 3, survived: ["a"]),
             policy: GatePolicy(maxScoreDrop: 5),
             baseline: makeBaseline(score: 80, undetected: ["a"])
@@ -51,7 +80,7 @@ struct QualityGateTests {
 
     @Test("Given a drop above the maximum, when evaluated, then the gate fails")
     func dropAboveTheMaximumFails() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1, survived: ["a"]),
             policy: GatePolicy(maxScoreDrop: 5),
             baseline: makeBaseline(score: 80, undetected: ["a"])
@@ -62,7 +91,7 @@ struct QualityGateTests {
 
     @Test("Given no mutant that could be tested, when evaluated with a minimum, then the gate fails")
     func noScoreFailsTheMinimum() {
-        let result = gate.evaluate(unviableOnly(), policy: GatePolicy(minScore: 0), baseline: nil)
+        let result = evaluate(unviableOnly(), policy: GatePolicy(minScore: 0), baseline: nil)
 
         #expect(result.checks == [.minScore(score: nil, minimum: 0)])
         #expect(!result.passed)
@@ -70,7 +99,7 @@ struct QualityGateTests {
 
     @Test("Given no mutant that could be tested, when evaluated with a maximum drop, then the gate fails")
     func noScoreFailsTheMaximumDrop() {
-        let result = gate.evaluate(
+        let result = evaluate(
             unviableOnly(), policy: GatePolicy(maxScoreDrop: 100), baseline: makeBaseline(score: 80)
         )
 
@@ -80,7 +109,7 @@ struct QualityGateTests {
 
     @Test("Given a baseline without a score, when evaluated with a maximum drop, then the score did not drop")
     func baselineWithoutAScoreHasNoDrop() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1, survived: ["a"]), policy: GatePolicy(maxScoreDrop: 0), baseline: makeBaseline(score: nil)
         )
 
@@ -90,7 +119,7 @@ struct QualityGateTests {
 
     @Test("Given undetected mutants all in the baseline, when evaluated, then none is new and the gate passes")
     func knownUndetectedMutantsAreNotNew() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1, survived: ["a", "b"]),
             policy: GatePolicy(maxNewSurvivors: 0),
             baseline: makeBaseline(undetected: ["a", "b"])
@@ -102,7 +131,7 @@ struct QualityGateTests {
 
     @Test("Given a survivor missing from the baseline, when evaluated with a maximum of 0, then the gate fails")
     func newSurvivorFails() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1, survived: ["a", "new"]),
             policy: GatePolicy(maxNewSurvivors: 0),
             baseline: makeBaseline(undetected: ["a"])
@@ -115,7 +144,7 @@ struct QualityGateTests {
 
     @Test("Given a new mutant without coverage, when evaluated, then it counts as a new undetected mutant")
     func newNoCoverageCounts() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1, noCoverage: ["uncovered"]),
             policy: GatePolicy(maxNewSurvivors: 0),
             baseline: makeBaseline()
@@ -127,7 +156,7 @@ struct QualityGateTests {
 
     @Test("Given new survivors within the maximum, when evaluated, then the gate passes")
     func newSurvivorsWithinTheMaximumPass() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1, survived: ["x", "y"]),
             policy: GatePolicy(maxNewSurvivors: 2),
             baseline: makeBaseline()
@@ -138,7 +167,7 @@ struct QualityGateTests {
 
     @Test("Given baseline mutants that are detected now, when evaluated, then they are counted as fixed")
     func countsMutantsFixedSinceTheBaseline() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 3, survived: ["a"]),
             policy: GatePolicy(maxNewSurvivors: 0),
             baseline: makeBaseline(undetected: ["a", "b", "c"])
@@ -149,7 +178,7 @@ struct QualityGateTests {
 
     @Test("Given every policy and one failing, when evaluated, then all are checked and the gate fails")
     func combinedPoliciesFailWhenOneFails() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 9, survived: ["a"]),
             policy: GatePolicy(minScore: 80, maxScoreDrop: 2, maxNewSurvivors: 0),
             baseline: makeBaseline(score: 90, undetected: [])
@@ -162,7 +191,7 @@ struct QualityGateTests {
 
     @Test("Given no baseline, when evaluated with baseline policies, then only the minimum score is checked")
     func baselinePoliciesNeedABaseline() {
-        let result = gate.evaluate(
+        let result = evaluate(
             summary(killed: 1),
             policy: GatePolicy(minScore: 50, maxScoreDrop: 0, maxNewSurvivors: 0),
             baseline: nil
@@ -174,7 +203,7 @@ struct QualityGateTests {
 
     @Test("Given integrity warnings within the maximum and no baseline, when evaluated, then the gate passes")
     func integrityWarningsWithinTheMaximumPass() {
-        let result = gate.evaluate(
+        let result = evaluate(
             withIntegrityWarnings(2), policy: GatePolicy(maxIntegrityWarnings: 2), baseline: nil
         )
 
@@ -184,7 +213,7 @@ struct QualityGateTests {
 
     @Test("Given an integrity warning and a maximum of zero, when evaluated, then the gate fails")
     func anIntegrityWarningAboveTheMaximumFails() {
-        let result = gate.evaluate(
+        let result = evaluate(
             withIntegrityWarnings(1), policy: GatePolicy(maxIntegrityWarnings: 0), baseline: nil
         )
 
@@ -194,7 +223,7 @@ struct QualityGateTests {
 
     @Test("Given integrity warnings and no maximum, when evaluated, then they are not checked")
     func integrityWarningsWithoutAMaximumAreNotChecked() {
-        let result = gate.evaluate(withIntegrityWarnings(3), policy: GatePolicy(minScore: 0), baseline: nil)
+        let result = evaluate(withIntegrityWarnings(3), policy: GatePolicy(minScore: 0), baseline: nil)
 
         #expect(result.checks == [.minScore(score: 100, minimum: 0)])
     }
@@ -210,7 +239,7 @@ struct QualityGateTests {
             totalDuration: 0
         )
 
-        let result = gate.evaluate(summary, policy: GatePolicy(maxNewSurvivors: 0), baseline: makeBaseline())
+        let result = evaluate(summary, policy: GatePolicy(maxNewSurvivors: 0), baseline: makeBaseline())
 
         #expect(result.newUndetected.map(\.descriptor.fingerprint) == ["a2", "a9", "b1"])
     }
@@ -232,6 +261,10 @@ struct QualityGateTests {
     )
     func checkPassesWithinItsBound(check: GateResult.Check, passed: Bool) {
         #expect(check.passed == passed)
+    }
+
+    private func evaluate(_ summary: RunnerSummary, policy: GatePolicy, baseline: Baseline?) -> GateResult {
+        gate.evaluate(summary, policy: policy, baseline: baseline, projectPath: "/tmp")
     }
 
     private func summary(killed: Int, survived: [String] = [], noCoverage: [String] = []) -> RunnerSummary {
