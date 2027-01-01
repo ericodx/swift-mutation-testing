@@ -10,7 +10,7 @@ enum VersionedJSON {
     static func read<Document: Decodable>(
         _: Document.Type,
         from path: String,
-        version: Int,
+        versions: ClosedRange<Int>,
         decoder: JSONDecoder = JSONDecoder(),
         failures: Failures
     ) throws -> Document {
@@ -19,7 +19,7 @@ enum VersionedJSON {
         let data = try Data(contentsOf: URL(fileURLWithPath: path))
 
         guard let header = try? JSONDecoder().decode(Header.self, from: data) else { throw failures.unreadable }
-        guard header.formatVersion == version else { throw failures.unsupported(header.formatVersion) }
+        guard versions.contains(header.formatVersion) else { throw failures.unsupported(header.formatVersion) }
         guard let document = try? decoder.decode(Document.self, from: data) else { throw failures.unreadable }
 
         return document

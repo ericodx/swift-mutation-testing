@@ -5,7 +5,7 @@ struct PlanStore: Sendable {
         try VersionedJSON.read(
             Plan.self,
             from: path,
-            version: Plan.formatVersion,
+            versions: Plan.formatVersion ... Plan.formatVersion,
             failures: .init(
                 notFound: PlanError.notFound(path: path),
                 unreadable: PlanError.unreadable(path: path),

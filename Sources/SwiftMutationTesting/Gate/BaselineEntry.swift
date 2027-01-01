@@ -11,4 +11,16 @@ struct BaselineEntry: Sendable, Codable, Equatable {
         case fingerprint, file, line, original, replacement, status
         case operatorIdentifier = "operator"
     }
+
+    var positionKey: String {
+        Self.positionKey(
+            file: file, line: line, operatorIdentifier: operatorIdentifier, original: original, replacement: replacement
+        )
+    }
+
+    static func positionKey(
+        file: String, line: Int, operatorIdentifier: String, original: String, replacement: String
+    ) -> String {
+        [file, String(line), operatorIdentifier, original, replacement].joined(separator: "\u{0}")
+    }
 }

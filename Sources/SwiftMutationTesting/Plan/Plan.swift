@@ -1,5 +1,5 @@
 struct Plan: Sendable, Codable, Equatable {
-    static let formatVersion = 1
+    static let formatVersion = 2
 
     let formatVersion: Int
     let toolVersion: String

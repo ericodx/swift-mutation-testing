@@ -8,7 +8,7 @@ struct BaselineStore: Sendable {
         return try VersionedJSON.read(
             Baseline.self,
             from: path,
-            version: Baseline.formatVersion,
+            versions: Baseline.readableVersions,
             decoder: decoder,
             failures: .init(
                 notFound: GateError.baselineNotFound(path: path),

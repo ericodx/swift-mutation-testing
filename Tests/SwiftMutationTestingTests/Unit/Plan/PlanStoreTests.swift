@@ -16,7 +16,7 @@ struct PlanStoreTests {
         #expect(try PlanStore().read(from: path) == Self.plan)
         let text = try String(contentsOfFile: path, encoding: .utf8)
         #expect(text.hasSuffix("}\n") && !text.hasSuffix("\n\n"))
-        #expect(text.contains("\"formatVersion\" : 1"))
+        #expect(text.contains("\"formatVersion\" : 2"))
         #expect(text.contains("Sources/A.swift") && !text.contains("\\/"))
     }
 
@@ -111,6 +111,16 @@ struct PlanStoreTests {
 
         #expect(plan.scope.excludeCalls.isEmpty)
         #expect(plan == Self.plan)
+    }
+
+    @Test("Given a plan of format 1, when read, then it is refused by its version, since its fingerprints are stale")
+    func aFormatOnePlanIsRefused() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("plan.json").path
+        try "{\"formatVersion\": 1}".write(toFile: path, atomically: true, encoding: .utf8)
+
+        #expect(throws: PlanError.unsupportedVersion(path: path, version: 1)) { try PlanStore().read(from: path) }
     }
 
     @Test("Given a plan of another format version, when read, then the version is named")

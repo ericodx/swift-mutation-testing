@@ -8,7 +8,7 @@ A run is two decisions followed by work: *what* to mutate, then *whether each mu
 
 ## The plan
 
-`Plan` (`Plan/Plan.swift`, `formatVersion` 1) holds the project (type, scheme, destination, test target, and the Xcode container as `workspace` or `xcodeProject`), the scope (sources path, exclusions, operators), every source file in scope with the SHA-256 of its content, and every mutant with its file, UTF-8 range, line, column, operator, change, description, whether it is schematizable, and its fingerprint.
+`Plan` (`Plan/Plan.swift`, `formatVersion` 2) holds the project (type, scheme, destination, test target, and the Xcode container as `workspace` or `xcodeProject`), the scope (sources path, exclusions, operators), every source file in scope with the SHA-256 of its content, and every mutant with its file, UTF-8 range, line, column, operator, change, description, whether it is schematizable, and its fingerprint.
 
 Three properties are the point:
 

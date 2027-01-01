@@ -95,6 +95,26 @@ struct BaselineStoreTests {
         }
     }
 
+    @Test("Given a baseline of format 1, when read, then it reads and says its mutants are matched by position")
+    func aFormatOneBaselineStillReads() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("baseline.json").path
+        let written = makeBaseline(undetected: ["a"])
+        let old = Baseline(
+            formatVersion: 1, toolVersion: written.toolVersion, createdAt: written.createdAt, score: written.score,
+            scope: written.scope, undetected: written.undetected
+        )
+        try BaselineStore().write(old, to: path)
+
+        let read = try BaselineStore().read(from: path)
+
+        #expect(read.formatVersion == 1)
+        #expect(read.matchesByPosition)
+        #expect(read.undetected == written.undetected)
+        #expect(!written.matchesByPosition)
+    }
+
     @Test("Given a baseline of an unknown format version, when read, then the version is reported")
     func unknownVersionIsReported() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()

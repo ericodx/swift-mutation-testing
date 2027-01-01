@@ -228,7 +228,7 @@ struct MutantIndexingStage: Sendable {
 
 Assigns a globally unique sequential index to each mutation point (sorted by file path, then UTF-8 offset, with `MutationPoint.inSourceOrder` — the order `MutantDiscoveryStage` already returns them in, so the stage checks the order in one pass and sorts only points that come out of it) and classifies them as schematizable or incompatible with the file's `functionScopes` (`FunctionBodyScopes.isSchematizable(utf8Offset:)`; a point of a file not among the sources is incompatible). It also marks the points that sit in a `while` or `repeat` condition (`ParsedSource.loopConditions`), which `SlowestFirst` uses to start the mutants most likely to loop before the others on a run with no history. The index becomes the mutant ID, `MutantID.make(index:)`.
 
-It also computes each mutant's `MutantFingerprint`, from the path relative to the project — one `ProjectRelativePath.Resolver` for the whole run, so the project root's symlinks are resolved once — and the `DeclarationPath` at the offset. The index is renumbered by any mutant added earlier in any file, so it cannot identify a mutant across runs of different code; the fingerprint can. Among mutants that share a file, declaration, operator and change, the ordinal is their position in offset order.
+It also computes each mutant's `MutantFingerprint`, from the path relative to the project — one `ProjectRelativePath.Resolver` for the whole run, so the project root's symlinks are resolved once — the `DeclarationPath` at the offset and the `StatementContext` around it. The index is renumbered by any mutant added earlier in any file, so it cannot identify a mutant across runs of different code; the fingerprint can. Among mutants that share a file, declaration, operator, change and context — the same change at the same place in two identical statements of one declaration — the ordinal is their position in offset order.
 
 ---
 
@@ -279,20 +279,36 @@ Names the declarations that enclose an offset, outermost first, joined with `.`:
 
 ---
 
+## Discovery/Pipeline/StatementContext.swift
+
+```swift
+enum StatementContext {
+    static func of(utf8Offset: Int, in syntax: SourceFileSyntax) -> String
+}
+```
+
+The statement around an offset, as text that survives reformatting and edits elsewhere: the innermost `CodeBlockItemSyntax`, `MemberBlockItemSyntax` or `SwitchCaseSyntax` that holds the token at the offset (the whole file when none does, an empty string when no token is there), with the contents of every nested code block, member block and switch case list erased by a `SyntaxRewriter`, then its tokens joined by one space. `let x = a   +  1 // note` gives `let x = a + 1`; the `>` of `if a > 1 { … }` gives `if a > 1 { }`, whatever the body holds; the `+` inside `xs.map { $0 + 1 }` gives `$0 + 1`, its own statement inside the closure, while the `>` of `xs.map { $0 + 1 }.count > 0` gives `xs . map { } . count > 0`; a literal in a `case true:` pattern gives `case true :`; the body of a `func f() { g() }` gives `func f ( ) { }`, since a declaration is the statement of its member or code block. Trivia is dropped with the tokens' text, so comments and line breaks do not count.
+
+---
+
 ## Discovery/Pipeline/MutantFingerprint.swift
 
 ```swift
 enum MutantFingerprint {
-    static func make(relativePath: String, declarationPath: String, mutation: MutationPoint, ordinal: Int) -> String
+    static func make(
+        relativePath: String, declarationPath: String, mutation: MutationPoint, context: String, ordinal: Int
+    ) -> String
 }
 ```
 
-SHA-256 of the file path relative to the project, the declaration path, the operator, the original and mutated text, and the ordinal, truncated to 16 bytes and written as 32 hexadecimal characters.
+SHA-256 of the file path relative to the project, the declaration path, the operator, the original and mutated text, the statement context and the ordinal, truncated to 16 bytes and written as 32 hexadecimal characters.
 
 | Change | Fingerprint |
 |---|---|
 | Lines inserted above, another declaration edited, the project cloned elsewhere | unchanged |
-| The function or file renamed, the mutated expression edited | new — the mutant is reviewed as new |
+| Another statement of the declaration added, removed or edited — even one with the same change, which used to move the ordinal (#337) | unchanged |
+| The statement reformatted, a comment added to it, the body of its `if` or closure edited | unchanged |
+| The function or file renamed, the mutated expression edited, the statement around it edited | new — the mutant is reviewed as new |
 
 The quality gate compares baselines by fingerprint ([10 — Quality Gate](10-quality-gate.md)), and `JsonReporter` writes it to each mutant.
 

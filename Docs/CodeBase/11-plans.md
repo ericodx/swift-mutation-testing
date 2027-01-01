@@ -10,7 +10,7 @@ The `Plan/` directory holds the plan, the two halves of discovery around it, the
 
 ```swift
 struct Plan: Sendable, Codable, Equatable {
-    static let formatVersion = 1
+    static let formatVersion = 2
     let formatVersion: Int
     let toolVersion: String
     let project: Project
@@ -75,7 +75,7 @@ struct PlanStore: Sendable {
 }
 ```
 
-`read` is `VersionedJSON.read`, shared with `BaselineStore`: it checks the `formatVersion` header first and throws `PlanError.notFound`, `.unreadable` or `.unsupportedVersion`. `encode` is `VersionedJSON.encode` — sorted keys, no escaped slashes, a trailing newline — and `sha256(of:)` is `VersionedJSON.sha256` over those bytes, the plan's identity.
+`read` is `VersionedJSON.read`, shared with `BaselineStore`: it checks the `formatVersion` header first and throws `PlanError.notFound`, `.unreadable` or `.unsupportedVersion`; only `Plan.formatVersion` reads, since a plan of format 1 carries fingerprints no current run produces (#337), and a plan is remade in seconds. `encode` is `VersionedJSON.encode` — sorted keys, no escaped slashes, a trailing newline — and `sha256(of:)` is `VersionedJSON.sha256` over those bytes, the plan's identity.
 
 ## Plan/PlanError.swift
 

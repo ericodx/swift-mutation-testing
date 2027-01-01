@@ -1,12 +1,15 @@
 struct QualityGate: Sendable {
-    func evaluate(_ summary: RunnerSummary, policy: GatePolicy, baseline: Baseline?) -> GateResult {
-        let baselineFingerprints = baseline.map { Set($0.undetected.map(\.fingerprint)) }
-        let currentFingerprints = Set(summary.undetected.map(\.descriptor.fingerprint))
-
-        let newUndetected =
-            baselineFingerprints.map { known in
-                summary.undetected.filter { !known.contains($0.descriptor.fingerprint) }
-            } ?? []
+    func evaluate(
+        _ summary: RunnerSummary, policy: GatePolicy, baseline: Baseline?, projectPath: String
+    ) -> GateResult {
+        let paths = ProjectRelativePath.Resolver(projectPath: projectPath)
+        let keyed = baseline.map { baseline in
+            (
+                known: baseline.keys(),
+                current: summary.undetected.map { ($0, baseline.key(of: $0.descriptor, paths: paths)) }
+            )
+        }
+        let newUndetected = keyed.map { known, current in current.filter { !known.contains($0.1) }.map(\.0) } ?? []
 
         var checks: [GateResult.Check] = []
 
@@ -36,7 +39,7 @@ struct QualityGate: Sendable {
             newUndetected: newUndetected.sorted {
                 ($0.descriptor.filePath, $0.descriptor.line) < ($1.descriptor.filePath, $1.descriptor.line)
             },
-            fixedCount: baselineFingerprints.map { $0.subtracting(currentFingerprints).count }
+            fixedCount: keyed.map { known, current in known.subtracting(current.map(\.1)).count }
         )
     }
 }

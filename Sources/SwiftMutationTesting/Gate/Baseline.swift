@@ -1,7 +1,8 @@
 import Foundation
 
 struct Baseline: Sendable, Codable, Equatable {
-    static let formatVersion = 1
+    static let formatVersion = 2
+    static let readableVersions = 1 ... formatVersion
 
     let formatVersion: Int
     let toolVersion: String
@@ -26,6 +27,23 @@ struct Baseline: Sendable, Codable, Equatable {
         self.undetected = undetected.sorted {
             ($0.file, $0.line, $0.fingerprint) < ($1.file, $1.line, $1.fingerprint)
         }
+    }
+
+    var matchesByPosition: Bool {
+        formatVersion < Self.formatVersion
+    }
+
+    func keys() -> Set<String> {
+        Set(undetected.map { matchesByPosition ? $0.positionKey : $0.fingerprint })
+    }
+
+    func key(of descriptor: MutantDescriptor, paths: ProjectRelativePath.Resolver) -> String {
+        guard matchesByPosition else { return descriptor.fingerprint }
+        return BaselineEntry.positionKey(
+            file: paths.make(for: descriptor.filePath), line: descriptor.line,
+            operatorIdentifier: descriptor.operatorIdentifier, original: descriptor.originalText,
+            replacement: descriptor.mutatedText
+        )
     }
 
     init(summary: RunnerSummary, scope: BaselineScope, projectPath: String, toolVersion: String, createdAt: Date) {

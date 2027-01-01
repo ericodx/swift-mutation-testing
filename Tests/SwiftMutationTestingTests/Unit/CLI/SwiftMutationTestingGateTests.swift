@@ -74,6 +74,32 @@ struct SwiftMutationTestingGateTests {
         #expect(baseline?.undetected.map(\.fingerprint) == ["x"])
     }
 
+    @Test("Given a baseline of format 1, when loaded, then it is returned and the position matching is announced")
+    func announcesAFormatOneBaseline() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("b.json").path
+        let current = makeBaseline(undetected: ["x"])
+        let old = Baseline(
+            formatVersion: 1, toolVersion: current.toolVersion, createdAt: current.createdAt, score: current.score,
+            scope: current.scope, undetected: current.undetected
+        )
+        try BaselineStore().write(old, to: path)
+        var loud = configuration(projectPath: dir.path, baseline: path)
+        loud.reporting.quiet = false
+        var quiet = loud
+        quiet.reporting.quiet = true
+
+        var loaded: Baseline?
+        let output = captureOutputSync { loaded = try? RunConclusion.loadBaseline(for: loud) }
+        let silent = captureOutputSync { _ = try? RunConclusion.loadBaseline(for: quiet) }
+
+        #expect(loaded?.matchesByPosition == true)
+        #expect(output.hasPrefix("  ℹ Baseline \(path) has format version 1: its mutants are matched by file, line"))
+        #expect(output.contains("this once; write it again with --write-baseline"))
+        #expect(silent.isEmpty)
+    }
+
     @Test("Given no baseline configured, when loaded, then there is none")
     func loadsNothingWithoutABaseline() throws {
         #expect(try RunConclusion.loadBaseline(for: configuration()) == nil)
