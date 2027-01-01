@@ -40,6 +40,7 @@ struct ParsedArguments: Sendable {
         var keepLogsPath: String?
         var quiet: Bool = false
         var timing: Bool = false
+        var diagnostics: String?
     }
 
     struct FilterOptions: Sendable {

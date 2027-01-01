@@ -148,6 +148,9 @@ struct ConfigurationFileWriter: Sendable {
         lines.append("# Build every sandbox from scratch instead of keeping built ones between runs")
         lines.append("# no-warm-sandbox: true")
         lines.append("")
+        lines.append("# Print one Xcode-readable warning per undetected mutant as it finishes (Run Script phases)")
+        lines.append("# diagnostics: xcode")
+        lines.append("")
         lines.append("# Report output paths")
         for format in ReportFormat.allCases {
             lines.append("\(format == .json ? "" : "# ")\(format.fileKey): \(format.exampleFile)")

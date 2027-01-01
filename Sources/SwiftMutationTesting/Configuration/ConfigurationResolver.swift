@@ -7,7 +7,7 @@ struct ConfigurationResolver: Sendable {
         [
             "scheme", "destination", "workspace", "project", "test-target", "timeout", "timeout-factor",
             "build-timeout", "concurrency", "no-cache", "no-warm-sandbox", "testing-framework", "keep-logs",
-            "quiet", "timing", "sources-path", "exclude", "exclude-patterns", "include", "exclude-calls",
+            "quiet", "timing", "diagnostics", "sources-path", "exclude", "exclude-patterns", "include", "exclude-calls",
             "operators", "disabled-mutators", "operator-tier", "min-score", "max-score-drop",
             "max-new-survivors", "max-integrity-warnings", "max-inconclusive", "baseline", "xcodebuild-args",
             "test-launcher",
@@ -208,8 +208,16 @@ struct ConfigurationResolver: Sendable {
             },
             keepLogsPath: cli.reporting.keepLogsPath ?? fileValues["keep-logs"],
             quiet: try cli.reporting.quiet || flag(fileValues["quiet"], key: "quiet"),
-            timing: try cli.reporting.timing || flag(fileValues["timing"], key: "timing")
+            timing: try cli.reporting.timing || flag(fileValues["timing"], key: "timing"),
+            diagnostics: try (cli.reporting.diagnostics ?? fileValues["diagnostics"]).map(diagnosticsStyle)
         )
+    }
+
+    private func diagnosticsStyle(_ raw: String) throws -> DiagnosticsStyle {
+        guard let style = DiagnosticsStyle(rawValue: raw) else {
+            throw UsageError(message: DiagnosticsStyle.usage)
+        }
+        return style
     }
 
     private func rejectEmptyValues(in fileValues: [String: String]) throws {
@@ -228,6 +236,7 @@ struct ConfigurationResolver: Sendable {
         for key in Self.booleanKeys.sorted() { _ = try flag(fileValues[key], key: key) }
         if let raw = fileValues["testing-framework"] { _ = try testingFramework(raw) }
         if let raw = fileValues["operator-tier"] { _ = try operatorTier(raw) }
+        if let raw = fileValues["diagnostics"] { _ = try diagnosticsStyle(raw) }
         try requireNoReserved(resolveList(cli: [], keys: ["xcodebuild-args"], from: fileValues))
     }
 
