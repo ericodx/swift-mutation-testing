@@ -28,7 +28,7 @@ Mutation testing introduces controlled changes to your code to verify that your 
 - Parallel test execution with configurable concurrency
 - Built sandboxes kept between runs in `$TMPDIR/swift-mutation-testing`, so the next run builds incrementally (`--no-warm-sandbox` builds from scratch)
 - `--timing` shows how a run's time splits between its phases
-- `--diagnostics xcode` prints one Xcode-readable warning per undetected mutant as its verdict arrives, so a Run Script phase fills the issue navigator
+- Runs inside Xcode: a Run Script phase of an aggregate target with `--diagnostics xcode` lists every undetected mutant in the issue navigator as its verdict arrives, a click away from its line ([how to set it up](Docs/USAGE.MD#running-inside-xcode))
 - SHA256-based result caching across runs, with a journal that lets an interrupted run continue where it stopped
 - Plans: `plan` writes what a run will do, `run --plan --shard i/n` executes a slice of it on any machine, `merge` joins the slices into one report, `reproduce` reruns one mutant with its sandbox kept
 - Multiple report formats: text, JSON (Stryker-compatible), HTML, SonarQube, SARIF (GitHub code scanning), Markdown
