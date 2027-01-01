@@ -38,7 +38,7 @@ Assigned on 2026-10-05 from the second run of the record campaign, by the criter
 |---|---|---|
 | `conservative` | `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` | median kill rate ≥ 81%, no unviable mutant to speak of, fewer than one survivor in ten equivalent |
 | `default` | the same three | the everyday run and CI. `BooleanLiteralReplacement` qualified on the first run's 33 reviews (12% equivalent) and misses the 25% limit on the second run's 61 (27.9%): `atomically:`, `withIntermediateDirectories:` and `isDirectory:` flags whose other value nothing can observe. So the everyday run is the conservative set, until a campaign says otherwise |
-| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement` | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 69% to 89%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is half of all mutants |
+| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`, and `SwapRangeOperator`, which has no campaign data yet | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 69% to 89%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is half of all mutants |
 
 A run with no `operator-tier` takes `default`. Before the campaign every operator ran by default; a score computed then and one computed now are not comparable, and `Docs/USAGE.MD` says so.
 
@@ -158,6 +158,8 @@ swift .github/scripts/operator-campaign/campaign.swift aggregate out/campaign \
 **What to expect between runs.** Discovery is deterministic: the same commit of a project and the same commit of the tool give the same mutants. Kills are stable — `swift-algorithms` reported the same 857 kills in six runs — and the survivors with them, so the sample, and the verdicts that carry over, barely move. What moves is the handful of mutants at the edge of the timeout, and the integrity warnings of a suite that is not deterministic under load (`swift-cpd` had 3 in one run and 7 in the next, on the same commits). A kill rate moving by more than a point between two runs on the same commits is a signal to look at the console output, not at the operator. A different machine changes the cost per mutant and the wall times, nothing else.
 
 ## Decisions
+
+**2026-12-31 — `SwapRangeOperator` added as `experimental`.** The operator swaps `...` and `..<` between two operands. It enters the registry with no campaign data, as [CONTRIBUTING.md](../CONTRIBUTING.md#mutation-operators) asks of every new operator; the next campaign over the corpus measures it with the other experimental operators and assigns its tier by the criteria above.
 
 **2026-10-04 — first campaign.** Four projects with reports (`swift-algorithms`, `swift-argument-parser`, `swift-log`, this repository), 202 survivors reviewed.
 

@@ -65,6 +65,27 @@ struct DiscoveryPipelineIntegrationTests {
         #expect(one.mutants.count == expected.count)
     }
 
+    @Test("Given a project with ranges, when run with the experimental tier, then range mutants are planned")
+    func rangesProduceSwapRangeMutants() async throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let sources = dir.appendingPathComponent("Sources")
+        try FileManager.default.createDirectory(at: sources, withIntermediateDirectories: true)
+        try "func sum(_ n: Int) -> Int {\n    var total = 0\n    for i in 1...n { total += i }\n    return total\n}\n"
+            .write(to: sources.appendingPathComponent("Range.swift"), atomically: true, encoding: .utf8)
+        let input = makeDiscoveryInput(
+            projectPath: dir.path, sourcesPath: sources.path,
+            operators: OperatorRegistry.operatorNames(upTo: .experimental)
+        )
+
+        let result = try await pipeline.run(input: input)
+
+        let ranges = result.mutants.filter { $0.operatorIdentifier == "SwapRangeOperator" }
+        #expect(ranges.map(\.description) == ["... → ..<"])
+        #expect(ranges.allSatisfy { $0.isSchematizable })
+        #expect(!result.mutants.contains { $0.operatorIdentifier == "ArithmeticOperatorReplacement" })
+    }
+
     @Test("Given CalcApp fixture with specific operators, when run, then only those operators produce mutants")
     func specificOperatorsAreRespected() async throws {
         let input = makeInput(operators: ["RelationalOperatorReplacement"])

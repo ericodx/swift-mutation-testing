@@ -43,7 +43,7 @@ struct RemoveSideEffects: MutationOperator {
 }
 ```
 
-All seven mutation operators conform to `MutationOperator`, and six are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
+All eight mutation operators conform to `MutationOperator`, and seven are one generic type: `VisitorOperator` creates its visitor with `Visitor(source:)`, walks the AST once, and returns the collected mutation points. Each of those operator names is a typealias over it, so there is no file per operator; the sections below are named after the operators and describe their visitors. `RemoveSideEffects` is a type of its own because it is the one operator that takes configuration: it creates the same kind of visitor, hands it the `excludedCalls` and walks once.
 
 `OperatorOptions` is what a run can configure on its operators — today only the calls `RemoveSideEffects` leaves alone. `OperatorRegistry.operators(named:options:)` passes it to every selected operator through `configured(with:)`, which returns the operator itself unless it overrides the default; `RemoveSideEffects` returns a copy carrying the set. The registry's entries themselves are built without options, so the identifiers, tiers and loop-risk flags do not depend on a run.
 
@@ -102,7 +102,7 @@ Classifies the structural shape of the replacement, independent of the specific 
 
 | Case | Used by |
 |---|---|
-| `binaryOperator` | `RelationalOperatorReplacement`, `LogicalOperatorReplacement`, `ArithmeticOperatorReplacement` |
+| `binaryOperator` | `RelationalOperatorReplacement`, `LogicalOperatorReplacement`, `ArithmeticOperatorReplacement`, `SwapRangeOperator` |
 | `prefixOperator` | (reserved) |
 | `booleanLiteral` | `BooleanLiteralReplacement` |
 | `swapTernary` | `SwapTernary` |
@@ -246,6 +246,27 @@ A ternary whose branches are identical is skipped at discovery: swapping them pr
 The condition, the branches and the original text are joined from the expression list's elements; the first element's leading trivia is dropped, so a comment above the statement is not part of the mutation and the text starts where its offset says.
 
 Visitor: `SwapTernaryVisitor` — visits `UnresolvedTernaryExprSyntax` inside an `ExprListSyntax` (SwiftSyntax leaves operators unfolded). Summary `Swap ternary`; `ReplacementKind.swapTernary`; description `swap ternary branches`.
+
+---
+
+## SwapRangeOperator
+
+```swift
+typealias SwapRangeOperator = VisitorOperator<SwapRangeOperatorVisitor>
+
+final class SwapRangeOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
+    static let operatorIdentifier: String
+    static let summary: String
+    static let explanation: String
+    override func visit(_ token: TokenSyntax) -> SyntaxVisitorContinueKind
+}
+```
+
+Swaps the closed range operator for the half-open one and back: `...` → `..<`, `..<` → `...`. A survivor usually means the last element of the range is not verified.
+
+Only a `.binaryOperator` token is mutated, which is what the lexer makes of `...` and `..<` between two operands, wherever they stand: a `for … in`, a subscript (`xs[1...3]`), a `case 1...5:` pattern, an argument, an assignment, a `String` or `Character` range. A partial range (`...5`, `5...`, `..<5`) is a prefix or postfix operator and is left alone, since swapping it would change its type; the `...` of a variadic parameter is an ellipsis token and never an operator. A range typed `ClosedRange` explicitly does not compile with the other operator, and `SchemaNarrower` makes that mutant `unviable`.
+
+Visitor: `SwapRangeOperatorVisitor` — follows `ArithmeticOperatorVisitor` with a two-entry replacement table. Summary `Swap closed and half-open ranges`; `ReplacementKind.binaryOperator`; description `<original> → <mutated>`. Not loop-risky: swapping a bound cannot keep a `while` from ending. Registered last, in the `experimental` tier, until a campaign measures it.
 
 ---
 
