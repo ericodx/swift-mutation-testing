@@ -88,9 +88,10 @@ docker run --rm --memory 8g -v "$PWD":/work -w /work swift:6.3 \
 ```
 
 Do not share a `.build` directory between the two systems: SwiftPM writes the
-macOS products under `.build/out/Products/Debug` and the Linux ones under
-`.build/<triple>/debug`, and the module caches of one break the build of the
-other. Mount a clean clone, or pass `--scratch-path` on one side.
+macOS products under `.build/out/Products/Debug` (Swift Build) or
+`.build/<triple>/debug` and the Linux ones under `.build/<triple>/debug`, and
+the module caches of one break the build of the other. The tool itself reads
+the products through the `.build/debug` link, which every build system keeps. Mount a clean clone, or pass `--scratch-path` on one side.
 
 ## CLI Smoke Checks
 
