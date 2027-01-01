@@ -1,5 +1,7 @@
 import Foundation
 
+@testable import SwiftMutationTesting
+
 struct FileHelpers {
     static func makeTemporaryDirectory() throws -> URL {
         let url = FileManager.default.temporaryDirectory
@@ -17,6 +19,7 @@ struct FileHelpers {
     }
 
     static func cleanup(_ url: URL) {
+        WarmSandboxes().removeAll(projectPath: url.path)
         try? FileManager.default.removeItem(at: url)
     }
 }

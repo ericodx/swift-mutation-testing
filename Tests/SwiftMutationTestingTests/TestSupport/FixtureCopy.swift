@@ -1,5 +1,7 @@
 import Foundation
 
+@testable import SwiftMutationTesting
+
 struct FixtureCopy {
     let url: URL
 
@@ -19,6 +21,7 @@ struct FixtureCopy {
     }
 
     func remove() {
+        WarmSandboxes().removeAll(projectPath: url.path)
         try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
     }
 
