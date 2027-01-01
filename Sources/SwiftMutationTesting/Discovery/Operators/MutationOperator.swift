@@ -49,3 +49,4 @@ typealias LogicalOperatorReplacement = VisitorOperator<LogicalOperatorVisitor>
 typealias ArithmeticOperatorReplacement = VisitorOperator<ArithmeticOperatorVisitor>
 typealias NegateConditional = VisitorOperator<NegateConditionalVisitor>
 typealias SwapTernary = VisitorOperator<SwapTernaryVisitor>
+typealias SwapRangeOperator = VisitorOperator<SwapRangeOperatorVisitor>
