@@ -8,7 +8,7 @@ enum StandardError {
         if let capture {
             capture.append(line + "\n")
         } else {
-            fputs(line + "\n", stderr)
+            FileHandle.standardError.write(Data((line + "\n").utf8))
         }
     }
 }

@@ -1,5 +1,9 @@
 import Foundation
 
+#if canImport(FoundationXML)
+    import FoundationXML
+#endif
+
 enum XcodeContainerLocator {
     struct Candidates: Sendable, Equatable {
         let workspaces: [String]

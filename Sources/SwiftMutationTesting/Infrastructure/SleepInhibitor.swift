@@ -1,5 +1,4 @@
 import Foundation
-import IOKit.pwr_mgt
 
 enum SleepInhibitor {
 
@@ -10,21 +9,7 @@ enum SleepInhibitor {
         _ body: () async throws -> T
     ) async rethrows -> T {
         let assertion = acquire(reason: reason)
-        defer { IOPMAssertionRelease(assertion) }
+        defer { release(assertion) }
         return try await body()
-    }
-
-    // MARK: - Private
-
-    private static func acquire(reason: String) -> IOPMAssertionID {
-        var id: IOPMAssertionID = 0
-        _ = IOPMAssertionCreateWithName(
-            kIOPMAssertionTypePreventSystemSleep as CFString,
-            IOPMAssertionLevel(kIOPMAssertionLevelOn),
-            reason as CFString,
-            &id
-        )
-
-        return id
     }
 }
