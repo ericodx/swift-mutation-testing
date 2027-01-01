@@ -38,7 +38,7 @@ Assigned on 2026-10-05 from the second run of the record campaign, by the criter
 |---|---|---|
 | `conservative` | `LogicalOperatorReplacement`, `NegateConditional`, `SwapTernary` | median kill rate ≥ 81%, no unviable mutant to speak of, fewer than one survivor in ten equivalent |
 | `default` | the same three | the everyday run and CI. `BooleanLiteralReplacement` qualified on the first run's 33 reviews (12% equivalent) and misses the 25% limit on the second run's 61 (27.9%): `atomically:`, `withIntermediateDirectories:` and `isDirectory:` flags whose other value nothing can observe. So the everyday run is the conservative set, until a campaign says otherwise |
-| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`, and `SwapRangeOperator` and `RemoveVoidFunctionBody`, which have no campaign data yet | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 69% to 89%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is half of all mutants |
+| `experimental` | `BooleanLiteralReplacement`, `RelationalOperatorReplacement`, `RemoveSideEffects`, `ArithmeticOperatorReplacement`, and `SwapRangeOperator`, `RemoveVoidFunctionBody` and `CompoundAssignmentReplacement`, which have no campaign data yet | the deep run, `--operator-tier experimental`, for when someone will read the survivors: kill rates from 69% to 89%, but between one survivor in four (`Boolean`, `RemoveSideEffects`, `Arithmetic`) and one in three (`Relational`) is equivalent, and `Relational` alone is half of all mutants |
 
 A run with no `operator-tier` takes `default`. Before the campaign every operator ran by default; a score computed then and one computed now are not comparable, and `Docs/USAGE.MD` says so.
 
@@ -159,7 +159,7 @@ swift .github/scripts/operator-campaign/campaign.swift aggregate out/campaign \
 
 ## Decisions
 
-**2026-12-31 — `SwapRangeOperator` and `RemoveVoidFunctionBody` added as `experimental`.** The first swaps `...` and `..<` between two operands; the second empties the body of a function that returns nothing. They enter the registry with no campaign data, as [CONTRIBUTING.md](../CONTRIBUTING.md#mutation-operators) asks of every new operator; the next campaign over the corpus measures them with the other experimental operators and assigns their tiers by the criteria above.
+**2026-12-31 — `SwapRangeOperator`, `RemoveVoidFunctionBody` and `CompoundAssignmentReplacement` added as `experimental`.** The first swaps `...` and `..<` between two operands; the second empties the body of a function that returns nothing; the third swaps `+=` ↔ `-=` and `*=` ↔ `/=`. The compound forms are an operator of their own rather than rows in `ArithmeticOperatorReplacement`'s table: the arithmetic operator's numbers above describe the mutants it produces today, and widening its table would change that set and its fingerprints. They enter the registry with no campaign data, as [CONTRIBUTING.md](../CONTRIBUTING.md#mutation-operators) asks of every new operator; the next campaign over the corpus measures them with the other experimental operators and assigns their tiers by the criteria above.
 
 **2026-10-04 — first campaign.** Four projects with reports (`swift-algorithms`, `swift-argument-parser`, `swift-log`, this repository), 202 survivors reviewed.
 
