@@ -24,7 +24,9 @@ final class ArithmeticOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
             return .visitChildren
         }
 
-        if (operatorText == "+" || operatorText == "-") && hasStringLiteralOperand(around: token) {
+        let addsOrSubtracts = operatorText == "+" || operatorText == "-"
+        let isStringConcatenation = OperandNeighbours.hasOperand(around: token) { $0.is(StringLiteralExprSyntax.self) }
+        if addsOrSubtracts, isStringConcatenation {
             return .visitChildren
         }
 
@@ -45,29 +47,5 @@ final class ArithmeticOperatorVisitor: MutationSyntaxVisitor, OperatorVisitor {
         )
 
         return .visitChildren
-    }
-
-    private func hasStringLiteralOperand(around token: TokenSyntax) -> Bool {
-        guard let operatorExpr = token.parent?.as(BinaryOperatorExprSyntax.self),
-            let elements = operatorExpr.parent?.as(ExprListSyntax.self)
-        else { return false }
-
-        let items = Array(elements)
-
-        guard let operatorIndex = items.firstIndex(where: { $0.position == operatorExpr.position })
-        else { return false }
-
-        let leftIndex = operatorIndex - 1
-        let rightIndex = operatorIndex + 1
-
-        if leftIndex >= 0 && items[leftIndex].is(StringLiteralExprSyntax.self) {
-            return true
-        }
-
-        if rightIndex < items.count && items[rightIndex].is(StringLiteralExprSyntax.self) {
-            return true
-        }
-
-        return false
     }
 }
