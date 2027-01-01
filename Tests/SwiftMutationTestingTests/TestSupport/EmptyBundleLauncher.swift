@@ -21,7 +21,7 @@ actor EmptyBundleLauncher: ProcessLaunching {
         request.recordActivation()
         if request.arguments.first == "build" {
             let macOS = request.workingDirectoryURL
-                .appendingPathComponent(".build/out/Products/Debug/PkgTests.xctest/Contents/MacOS")
+                .appendingPathComponent("\(TestBundleInvocation.productsDirectory)/PkgTests.xctest/Contents/MacOS")
             try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
             FileManager.default.createFile(atPath: macOS.appendingPathComponent("PkgTests").path, contents: Data())
             return (0, "")

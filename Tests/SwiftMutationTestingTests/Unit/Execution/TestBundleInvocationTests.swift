@@ -19,7 +19,7 @@ struct TestBundleInvocationTests {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
 
-        let products = dir.appendingPathComponent(".build/out/Products/Debug")
+        let products = dir.appendingPathComponent(TestBundleInvocation.productsDirectory)
         try FileManager.default.createDirectory(
             at: products.appendingPathComponent("PkgTests.xctest"),
             withIntermediateDirectories: true
@@ -35,7 +35,7 @@ struct TestBundleInvocationTests {
         let dir = try FileHelpers.makeTemporaryDirectory()
         defer { FileHelpers.cleanup(dir) }
 
-        let products = dir.appendingPathComponent(".build/out/Products/Debug")
+        let products = dir.appendingPathComponent(TestBundleInvocation.productsDirectory)
         for name in ["ZTests.xctest", "ATests.xctest", "libCore.dylib", "MTests.xctest"] {
             try FileManager.default.createDirectory(
                 at: products.appendingPathComponent(name), withIntermediateDirectories: true

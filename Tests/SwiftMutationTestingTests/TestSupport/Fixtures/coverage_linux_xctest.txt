@@ -1,0 +1,25 @@
+Test Suite 'All tests' started at 2027-01-01 14:57:04.718
+Test Suite 'debug.xctest' started at 2027-01-01 14:57:04.720
+Test Suite 'CalcLibraryTests' started at 2027-01-01 14:57:04.720
+Test Case 'CalcLibraryTests.testAdd' started at 2027-01-01 14:57:04.720
+
+__swiftMutationTestingReached f71ade08:60
+Test Case 'CalcLibraryTests.testAdd' passed (0.001 seconds)
+Test Case 'CalcLibraryTests.testIsInRange' started at 2027-01-01 14:57:04.721
+
+__swiftMutationTestingReached 304dfe72:60
+Test Case 'CalcLibraryTests.testIsInRange' passed (0.0 seconds)
+Test Case 'CalcLibraryTests.testIsPositive' started at 2027-01-01 14:57:04.721
+
+__swiftMutationTestingReached f71ade08:163
+Test Case 'CalcLibraryTests.testIsPositive' passed (0.0 seconds)
+Test Case 'CalcLibraryTests.testSubtract' started at 2027-01-01 14:57:04.721
+
+__swiftMutationTestingReached f71ade08:115
+Test Case 'CalcLibraryTests.testSubtract' passed (0.0 seconds)
+Test Suite 'CalcLibraryTests' passed at 2027-01-01 14:57:04.721
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'debug.xctest' passed at 2027-01-01 14:57:04.722
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds
+Test Suite 'All tests' passed at 2027-01-01 14:57:04.722
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.002 (0.002) seconds

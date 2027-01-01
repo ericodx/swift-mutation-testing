@@ -395,7 +395,7 @@ extension MutantExecutorCoverageMapTests {
             let site = fixture.site(9)
             let launcher = DeadlineLauncher { request, _ in
                 if request.arguments.first == "build" {
-                    let products = request.workingDirectoryURL.appendingPathComponent(".build/out/Products/Debug")
+                    let products = request.workingDirectoryURL.appendingPathComponent(TestBundleInvocation.productsDirectory)
                     for name in ["CoreTests", "LaterTests"] {
                         try FileManager.default.createDirectory(
                             at: products.appendingPathComponent("\(name).xctest"), withIntermediateDirectories: true
@@ -429,7 +429,7 @@ extension MutantExecutorCoverageMapTests {
         for code in [Int32(69), 0] {
             let fixture = try Fixture()
             defer { fixture.cleanUp() }
-            let bundle = fixture.directory.appendingPathComponent(".build/out/Products/Debug/CoreTests.xctest")
+            let bundle = fixture.directory.appendingPathComponent("\(TestBundleInvocation.productsDirectory)/CoreTests.xctest")
             try FileManager.default.createDirectory(at: bundle, withIntermediateDirectories: true)
             let launcher = DeadlineLauncher { request, _ in
                 guard request.arguments.first == "xctest" else { return .init() }

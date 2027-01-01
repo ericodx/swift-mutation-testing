@@ -38,7 +38,7 @@ actor TwoBundleLauncher: ProcessLaunching {
         if request.arguments.first == "build" {
             for bundle in Self.bundles {
                 let macOS = request.workingDirectoryURL
-                    .appendingPathComponent(".build/out/Products/Debug/\(bundle).xctest/Contents/MacOS")
+                    .appendingPathComponent("\(TestBundleInvocation.productsDirectory)/\(bundle).xctest/Contents/MacOS")
                 try FileManager.default.createDirectory(at: macOS, withIntermediateDirectories: true)
                 FileManager.default.createFile(atPath: macOS.appendingPathComponent(bundle).path, contents: Data())
             }
