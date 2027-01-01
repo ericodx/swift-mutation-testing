@@ -25,6 +25,38 @@ struct TextReporterTests {
         #expect(output.contains("12.5s"))
     }
 
+    @Test("Given results of two tiers, when format called, then a score line per tier follows the overall score")
+    func formatListsTierScoresWhenSeveralTiersRan() {
+        let summary = RunnerSummary(
+            results: [
+                makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional"),
+                makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects"),
+            ],
+            totalDuration: 1
+        )
+
+        let output = TextReporter().format(summary)
+
+        #expect(
+            output.contains(
+                "Overall mutation score: 50.0%\ndefault tier: 100.0%\nexperimental tier (all operators): 50.0%\n"
+            )
+        )
+    }
+
+    @Test("Given results of one tier, when format called, then no tier line is printed")
+    func formatPrintsNoTierLineForOneTier() {
+        let summary = RunnerSummary(
+            results: [makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional")],
+            totalDuration: 1
+        )
+
+        let output = TextReporter().format(summary)
+
+        #expect(!output.contains("tier"))
+        #expect(output.contains("Overall mutation score: 100.0%\nDetected"))
+    }
+
     @Test("Given survived mutants, when format called, then the undetected section lists file, operator and status")
     func formatListsSurvivedMutants() {
         let summary = RunnerSummary(

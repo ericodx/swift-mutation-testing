@@ -21,6 +21,22 @@ struct QualityGateTests {
         #expect(!result.passed)
     }
 
+    @Test("Given results of two tiers, when evaluated with a minimum, then the overall score is the one compared")
+    func theMinimumAppliesToTheOverallScore() {
+        let results =
+            (0 ..< 3).map {
+                makeExecutionResult(
+                    status: .killed(by: "t"), operatorIdentifier: "NegateConditional", fingerprint: "killed-\($0)")
+            } + [makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects", fingerprint: "s")]
+        let summary = RunnerSummary(results: results, totalDuration: 0)
+
+        let result = gate.evaluate(summary, policy: GatePolicy(minScore: 80), baseline: nil)
+
+        #expect(summary.score(upTo: .standard) == 100)
+        #expect(result.checks == [.minScore(score: 75, minimum: 80)])
+        #expect(!result.passed)
+    }
+
     @Test("Given a drop within the maximum, when evaluated, then the gate passes")
     func dropWithinTheMaximumPasses() {
         let result = gate.evaluate(

@@ -58,6 +58,26 @@ struct MarkdownReporterTests {
         )
     }
 
+    @Test("Given results of two tiers, when formatted, then the tier scores are a list under the score")
+    func tierScoresAreListedUnderTheScore() {
+        let summary = RunnerSummary(
+            results: [
+                makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional"),
+                makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects"),
+            ],
+            totalDuration: 1
+        )
+
+        let output = MarkdownReporter(outputPath: "/dev/null", projectRoot: "/tmp").format(summary)
+
+        #expect(
+            output.contains(
+                "**Mutation score: 50.0%**\n\n- default tier: 100.0%\n"
+                    + "- experimental tier (all operators): 50.0%\n\nDetected"
+            )
+        )
+    }
+
     @Test("Given a failed gate, when formatted, then its checks and new undetected mutants follow the totals")
     func formatsAFailedGate() {
         let survivor = makeExecutionResult(filePath: "/p/Sources/A.swift", line: 4, status: .survived)

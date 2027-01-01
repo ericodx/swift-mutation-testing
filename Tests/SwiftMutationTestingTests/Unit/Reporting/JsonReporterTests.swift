@@ -55,6 +55,71 @@ struct JsonReporterTests {
         #expect(config?["toolVersion"] as? String == Version.number)
     }
 
+    @Test("Given results of two tiers and an identity, when report called, then config carries the score by tier")
+    func configCarriesTheScoreByTier() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("r.json").path
+        let summary = RunnerSummary(
+            results: [
+                makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional"),
+                makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects"),
+                makeExecutionResult(status: .unviable, operatorIdentifier: "SwapTernary"),
+            ],
+            totalDuration: 1
+        )
+
+        try JsonReporter(outputPath: path, projectRoot: dir.path)
+            .report(summary, identity: RunIdentity(planSha256: "abc", shard: nil))
+
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let byTier = (json?["config"] as? [String: Any])?["scoreByTier"] as? [String: Any]
+        #expect(byTier?["default"] as? Double == 100.0)
+        #expect(byTier?["experimental"] as? Double == 50.0)
+        let decoded = try JSONDecoder().decode(MutationReportPayload.self, from: data)
+        #expect(decoded.config?.scoreByTier?["experimental"] == 50.0)
+    }
+
+    @Test("Given results of one tier and an identity, when report called, then config has no score by tier")
+    func configOmitsTheScoreByTierForOneTier() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("r.json").path
+        let summary = RunnerSummary(
+            results: [makeExecutionResult(status: .killed(by: "Suite.test"), operatorIdentifier: "NegateConditional")],
+            totalDuration: 1
+        )
+
+        try JsonReporter(outputPath: path, projectRoot: dir.path)
+            .report(summary, identity: RunIdentity(planSha256: "abc", shard: nil))
+
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let json = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect((json?["config"] as? [String: Any])?["scoreByTier"] == nil)
+    }
+
+    @Test("Given a tier without a valid mutant, when report called, then its score is null")
+    func aTierWithoutValidMutantsIsNull() throws {
+        let dir = try FileHelpers.makeTemporaryDirectory()
+        defer { FileHelpers.cleanup(dir) }
+        let path = dir.appendingPathComponent("r.json").path
+        let summary = RunnerSummary(
+            results: [
+                makeExecutionResult(status: .unviable, operatorIdentifier: "NegateConditional"),
+                makeExecutionResult(status: .survived, operatorIdentifier: "RemoveSideEffects"),
+            ],
+            totalDuration: 1
+        )
+
+        try JsonReporter(outputPath: path, projectRoot: dir.path)
+            .report(summary, identity: RunIdentity(planSha256: "abc", shard: nil))
+
+        let text = try String(contentsOfFile: path, encoding: .utf8)
+        #expect(text.contains("\"default\" : null"))
+        #expect(text.contains("\"experimental\" : 0"))
+    }
+
     @Test("Given no identity, when report called, then there is no config object")
     func noIdentityNoConfig() throws {
         let dir = try FileHelpers.makeTemporaryDirectory()
