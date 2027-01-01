@@ -5,8 +5,14 @@ enum ToolRequests {
     static let skipPackageValidation = ["-skipPackagePluginValidation", "-skipMacroValidation"]
     static let noIndexStore = ["COMPILER_INDEX_STORE_ENABLE=NO"]
 
+    #if os(macOS)
+        static let noSPMIndexStore = ["--disable-index-store"]
+    #else
+        static let noSPMIndexStore: [String] = []
+    #endif
+
     static func swiftBuildTests(in sandbox: Sandbox, timeout: Double) -> ProcessRequest {
-        request("/usr/bin/swift", ["build", "--build-tests", "--disable-index-store"], in: sandbox, timeout: timeout)
+        request("/usr/bin/swift", ["build", "--build-tests"] + noSPMIndexStore, in: sandbox, timeout: timeout)
     }
 
     static func swiftTest(
