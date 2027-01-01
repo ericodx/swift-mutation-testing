@@ -3,18 +3,19 @@ import Foundation
 struct ProjectDetector: Sendable {
     let launcher: any ProcessLaunching
     var fileSystem = FileSystem()
+    var supportsXcode = HostPlatform.supportsXcode
 
     func detect(at projectPath: String) async -> DetectedProject {
         let projectURL = URL(fileURLWithPath: fileSystem.projectPath(projectPath))
 
         let found = XcodeContainerLocator.candidates(in: projectURL, fileSystem: fileSystem)
-        if !found.workspaces.isEmpty || !found.projects.isEmpty {
+        if supportsXcode, !found.workspaces.isEmpty || !found.projects.isEmpty {
             return await detectXcode(at: projectURL, candidates: found)
         }
 
         let hasPackage = fileSystem.fileExists(projectURL.appendingPathComponent("Package.swift").path)
         let nested = XcodeContainerLocator.nestedCandidates(in: projectURL, fileSystem: fileSystem)
-        if !hasPackage, !nested.workspaces.isEmpty || !nested.projects.isEmpty {
+        if supportsXcode, !hasPackage, !nested.workspaces.isEmpty || !nested.projects.isEmpty {
             return await detectXcode(at: projectURL, candidates: nested)
         }
 

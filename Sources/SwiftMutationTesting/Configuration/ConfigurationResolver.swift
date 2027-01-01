@@ -29,6 +29,7 @@ struct ConfigurationResolver: Sendable {
 
     var fileSystem = FileSystem()
     var warn: @Sendable (String) -> Void = StandardError.write
+    var supportsXcode = HostPlatform.supportsXcode
 
     func resolve(
         cliArguments: ParsedArguments,
@@ -109,6 +110,10 @@ struct ConfigurationResolver: Sendable {
         let namesContainer = Self.containerFlags(cli: cliArguments, fileValues: fileValues) != (nil, nil)
         if scheme == nil && destination == nil && !namesContainer && hasSPMPackage(at: projectPath) {
             return .spm
+        }
+
+        guard supportsXcode else {
+            throw UsageError(message: HostPlatform.xcodeUnsupported)
         }
 
         guard let scheme else {
