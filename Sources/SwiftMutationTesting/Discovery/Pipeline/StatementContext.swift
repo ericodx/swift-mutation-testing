@@ -16,8 +16,8 @@ enum StatementContext {
     }
 
     private final class NestedBlockEraser: SyntaxRewriter {
-        override func visit(_ node: CodeBlockItemListSyntax) -> CodeBlockItemListSyntax { [] }
-        override func visit(_ node: MemberBlockItemListSyntax) -> MemberBlockItemListSyntax { [] }
-        override func visit(_ node: SwitchCaseListSyntax) -> SwitchCaseListSyntax { [] }
+        override func visit(_: CodeBlockItemListSyntax) -> CodeBlockItemListSyntax { [] }
+        override func visit(_: MemberBlockItemListSyntax) -> MemberBlockItemListSyntax { [] }
+        override func visit(_: SwitchCaseListSyntax) -> SwitchCaseListSyntax { [] }
     }
 }
